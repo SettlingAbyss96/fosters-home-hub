@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# A test bench for the house's logic: Home Assistant itself (the same version as the VM, 2026.10.0)
+# A test bench for the house's logic: Home Assistant itself (2026.10.0, the newest the test package supports)
 # in a virtual environment on the Hub, so tests/ can load the real packages, freeze the clock at
 # 4:55 on a Tuesday and watch what the automations actually do. Not a copy of the template engine,
 # the real one. tools/test.sh runs it, and tools/ha-apps.sh won't deploy if it fails.

@@ -241,7 +241,12 @@ class Core:
     def restore(self) -> None:
         """Holds and commands from before a restart, from the arbiter sensor's last state (the
         template one's, the first time). Anything recorded since startup wins"""
-        stored = restore_state(self.hass).last_states.get("sensor.light_arbiter")
+        data = restore_state(self.hass)
+        # 2026.11 replaced last_states with async_get_stored_state
+        if hasattr(data, "async_get_stored_state"):
+            stored = data.async_get_stored_state("sensor.light_arbiter")
+        else:
+            stored = data.last_states.get("sensor.light_arbiter")
         if stored is None:
             return
         attrs = stored.state.attributes

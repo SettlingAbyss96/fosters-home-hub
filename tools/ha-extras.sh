@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
 # The community pieces Home Assistant doesn't ship, pinned by version and sha256, no HACS. Which
 # ones get installed is extras.install in house.toml:
-#   - mushroom: Mushroom 5.2.3, the cards the dashboard is built from. Every house needs this one
-#   - moonraker: Moonraker 1.13.4 (custom integration) for a Klipper printer, added at
+#   - mushroom: Mushroom 5.3.0, the cards the dashboard is built from. Every house needs this one
+#   - moonraker: Moonraker 1.14.0 (custom integration) for a Klipper printer, added at
 #     klipper.moonraker as "Klipper" with no API key (Moonraker trusts the LAN by default)
 #   - bambu: Bambu Lab 2.4.1 (greghesp/ha-bambulab, MIT). Local over the printer's own MQTT, FTP
 #     and camera ports with the access code from its screen, which you type in when you add it;
 #     Bambu's cloud only if the cloud option is picked at setup. Its one Python requirement,
 #     beautifulsoup4, Home Assistant installs itself. Bambu's Cloudflare blocks anything before 2.4.0
-#   - oura: Oura Ring 2.10.3 (louispires, MIT), the ring straight from Oura's API instead of waiting
+#   - oura: Oura Ring 2.12.0 (louispires, MIT), the ring straight from Oura's API instead of waiting
 #     for its app to sync into the phone's health app. Talks to api.ouraring.com and nothing else,
 #     no Python requirements. Needs your own Oura developer app (redirect URI
 #     https://my.home-assistant.io/redirect/oauth), whose client ID and secret you enter under
-#     Application credentials. 2.10.3 for its fix to setup timing out on a restart
+#     Application credentials. 2.12.0 for its fix to the daily totals being written twice
 #   - hass_agent: HASS.Agent integration 2.1.3 (hass-agent, MIT), the Home Assistant half of
 #     HASS.Agent on a Windows computer: the computer as a media player (TTS and music through its
 #     speakers) and a notify target. Sensors and commands come over MQTT without it, this is the
@@ -24,7 +24,7 @@
 #   - piper_jarvis: the Jarvis voice for Piper (jgkawell/jarvis on Hugging Face, MIT), medium and
 #     high, into /share/piper where the Piper app looks for custom voices. Only the fallback, when
 #     Kokoro (host/74-kokoro.sh) isn't there
-#   - audi: Audi Connect 2.5.1 (audiconnect/audi_connect_ha), the car: plugged in, charging, the
+#   - audi: Audi Connect 2.5.2 (audiconnect/audi_connect_ha), the car: plugged in, charging, the
 #     battery and when it'll be done, for the idle-fee reminders (packages/car.yaml). You sign in
 #     with the myAudi login under Devices & Services and pick your region. Talks to Audi and
 #     Volkswagen Group hosts only, one Python requirement, beautifulsoup4, the same one Bambu has.
@@ -41,22 +41,22 @@ trap 'rm -rf .tmp-extras' EXIT
 want=" $(python tools/house.py get extras.install mushroom | tr '\n' ' ') "
 wants() { case "$want" in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 
-moonraker_ver=1.13.4
-moonraker_sha=f72f7ad4b2299a991b1ba11c1d7bf600d4713686f3a6bbcbf2afd21b32b08907
+moonraker_ver=1.14.0
+moonraker_sha=3e6b0bd549477f90a6fe233491f9a966962e3ecb5543f4eb9f6b45f136e0028a
 card_ver=2.4.1
 card_sha=6eb544c670480607c75d82321bb5d1932c781098c1f34391084ecefcac23d445
 rcm_ver=0.1.6
 rcm_sha=709f8f1eaec128f9465d98b3774faac4cee4d0b2117f7fa8f373be639e19d80f
-mushroom_ver=5.2.3
-mushroom_sha=631668268e474d5357e0f17f161322499ea5c93a910431477e112653d7aa456b
-oura_ver=2.10.3
-oura_sha=b1146d1eb4549dc681da4bb9f42d4e0d878090fa30f704a01ee0b131eb5c7a90
+mushroom_ver=5.3.0
+mushroom_sha=d2faf441f449489e4997533db248c2061b845eb633011f46d9aa6e78111fa237
+oura_ver=2.12.0
+oura_sha=e7d6b3a8bf154bee85a1341af4acbf46e7796db8197da2b0ebc1fb0e6f5f9015
 hassagent_ver=2.1.3
 hassagent_sha=b9e829645c249449d1d45a2dd2621b80ec120f2a0c1d0989fcbf67b0432b404c
 bambu_ver=2.4.1
 bambu_sha=96033e2a351cdb83b2c08badab7d04c3bff786af462f333116ab9505a117ad9e
-audi_ver=2.5.1
-audi_sha=903bd45ac05dbb711dbaa5b2a25afcefabc732189a008d731da9e59c0ee388ef
+audi_ver=2.5.2
+audi_sha=f65523c96b1979cebfca415c5354984bacfeb14f147d588348098aa67496e69a
 
 fetch() {  # fetch URL FILE SHA256
   curl -fsSL -m 120 -o "$2" "$1"
