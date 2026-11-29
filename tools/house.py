@@ -196,6 +196,8 @@ def problems(house: dict) -> tuple[list[str], list[str]]:
 
 
 def main():
+    # plain \n on Windows too, the shell scripts read this
+    sys.stdout.reconfigure(newline="\n")
     args = sys.argv[1:]
     if not args:
         sys.exit(__doc__)

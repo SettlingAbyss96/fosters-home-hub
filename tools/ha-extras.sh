@@ -4,10 +4,10 @@
 #   - mushroom: Mushroom 5.2.3, the cards the dashboard is built from. Every house needs this one
 #   - moonraker: Moonraker 1.13.4 (custom integration) for a Klipper printer, added at
 #     klipper.moonraker as "Klipper" with no API key (Moonraker trusts the LAN by default)
-#   - bambu: Bambu Lab 2.2.26 (greghesp/ha-bambulab, MIT). Local over the printer's own MQTT, FTP
+#   - bambu: Bambu Lab 2.4.1 (greghesp/ha-bambulab, MIT). Local over the printer's own MQTT, FTP
 #     and camera ports with the access code from its screen, which you type in when you add it;
 #     Bambu's cloud only if the cloud option is picked at setup. Its one Python requirement,
-#     beautifulsoup4, Home Assistant installs itself
+#     beautifulsoup4, Home Assistant installs itself. Bambu's Cloudflare blocks anything before 2.4.0
 #   - oura: Oura Ring 2.10.3 (louispires, MIT), the ring straight from Oura's API instead of waiting
 #     for its app to sync into the phone's health app. Talks to api.ouraring.com and nothing else,
 #     no Python requirements. Needs your own Oura developer app (redirect URI
@@ -53,8 +53,8 @@ oura_ver=2.10.3
 oura_sha=b1146d1eb4549dc681da4bb9f42d4e0d878090fa30f704a01ee0b131eb5c7a90
 hassagent_ver=2.1.3
 hassagent_sha=b9e829645c249449d1d45a2dd2621b80ec120f2a0c1d0989fcbf67b0432b404c
-bambu_ver=2.2.26
-bambu_sha=7d2d8c7d3ba5faf08a6ccc6bc870bda4cb8ce3fbf362d92119f3185dca802626
+bambu_ver=2.4.1
+bambu_sha=96033e2a351cdb83b2c08badab7d04c3bff786af462f333116ab9505a117ad9e
 audi_ver=2.5.1
 audi_sha=903bd45ac05dbb711dbaa5b2a25afcefabc732189a008d731da9e59c0ee388ef
 
