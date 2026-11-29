@@ -772,10 +772,18 @@ def step_lights():
         labels += [f"light_{l['layer']}"] + [f"light_{r}" for r in l["roles"]]
         kw = {"labels": sorted(set(labels))}
         if l["name"]:
-            kw["name"] = l["name"]
             kw["aliases"] = list(dict.fromkeys([l["name"].lower()] + [a.lower() for a in l["aliases"]]))
         if l["area"]:
             kw["area_id"] = room.get(l["area"].lower())
+        # since 2026.11 a light made after the update shows as device name + its own name, so a new
+        # one on its own device gets its name, and then its room, through the device. Older ones kept theirs
+        shown = (states().get(want) or {}).get("attributes", {}).get("friendly_name")
+        if l["name"] and e.get("device_id") and e["platform"] != "switch_as_x" and (e.get("name") is None or shown != l["name"]):
+            ws({"type": "config/device_registry/update", "device_id": e["device_id"], "name_by_user": l["name"],
+                **({"area_id": kw["area_id"]} if kw.get("area_id") else {})})
+            kw.update(name=None, area_id=None)
+        elif l["name"]:
+            kw["name"] = l["name"]
         update_entity(want, **kw)
         expose([want])
         say(f"{want}: {l['name'] or ''}, {l['area'] or 'no room'}, {'/'.join([l['layer']] + l['roles'])}")
