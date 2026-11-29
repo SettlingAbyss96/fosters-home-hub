@@ -167,7 +167,8 @@ def plan(spec: Mapping, view: View, curve: Mapping, p: Mapping, *, kelvin: Any, 
             # point up never lands, and the next minute would ask again for as long as the curve
             # holds still. The curve moving on makes a new step
             last = (sent or {}).get(e)
-            colour_there = step_k is None or (now_k > 0 and abs(now_k - step_k) <= 30)
+            # against the target, not this minute's step, or a slow curve drifts off 30 K at a time
+            colour_there = k_want is None or (now_k > 0 and abs(now_k - k_want) <= 30)
             if last and number(last.get("level")) == step_level and number(last.get("from")) == now_level and colour_there:
                 continue
         out.append({"entity": e, "level": step_level, "kelvin": step_k, "dims": can_dim, "ct": ct, "colour": colour})

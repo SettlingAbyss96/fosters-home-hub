@@ -324,7 +324,7 @@ async def test_a_step_a_lamp_didnt_take_isnt_sent_again(house_at):
     sent = [lvl for lvl, _ in brightness_commands(house, since)]
     assert sent.count(78) == 2, f"from 74, which got it to 77, and once from 77, which didn't take: {sent}"
     since = len(house.light_calls)
-    await house.advance(minutes=5)
+    await house.advance(minutes=15)    # past the ten minutes the arbiter remembers a command for
     assert not [c for c in house.light_calls[since:] if c[0] == LAMP], "the step it didn't take isn't sent again"
 
 

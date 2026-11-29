@@ -210,6 +210,7 @@ class Core:
         self.view = HouseView(hass)
         self.arbiter = Arbiter()
         self.ours: dict[str, float] = {}        # contexts our own commands went out with, and when
+        self.settled: dict[str, dict] = {}      # last command per light that's had time to land, kept an hour
         self._watchers: list[Callable[[], None]] = []
         self.belief_listeners: list[Callable[[float], None]] = []   # binary_sensor.asleep
         self._flush_pending = False
@@ -432,10 +433,12 @@ class Core:
         if isinstance(layers, str):
             layers = [layers]
         now = self.now()
-        sent = {e: c for e, c in self.arbiter.commands.items()
-                if now - float(c.get("at", 0)) >= float(c.get("fade", 0)) + p["command_settle_seconds"]}
+        # the arbiter forgets a command after ten minutes, and a step that didn't take would go out again
+        self.settled.update({e: c for e, c in self.arbiter.commands.items()
+                             if now - float(c.get("at", 0)) >= float(c.get("fade", 0)) + p["command_settle_seconds"]})
+        self.settled = {e: c for e, c in self.settled.items() if now - float(c.get("at", 0)) < 3600}
         lights = plan(spec, view, curve, p, kelvin=kelvin, hs=hs, blending=blending, only_on=truthy(data.get("only_on")),
-                      layers=layers, printing=view.attr("binary_sensor.printing", "lights") or [], sent=sent)
+                      layers=layers, printing=view.attr("binary_sensor.printing", "lights") or [], sent=self.settled)
 
         if truthy(data.get("dry_run")):
             held = {}
