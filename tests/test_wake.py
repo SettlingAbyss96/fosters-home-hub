@@ -209,6 +209,18 @@ async def test_words_older_than_the_night_are_written_again(house_at):
     assert "Car: The car's done" in house.called("ai_task.generate_data")[-1].data["instructions"]
 
 
+async def test_a_dead_key_is_the_houses_own_briefing_straight_away(house_at):
+    # an expired API key leaves both agents unavailable, and the briefing used to wait on them anyway
+    house = await house_at(f"{TUESDAY} 04:50", {"input_select.house_mode": "Night", **DIGEST,
+                                                "ai_task.jarvis_writer": "unavailable",
+                                                "conversation.jarvis_cloud": "unavailable"})
+    await house.advance(minutes=37)                   # 5:27, up
+    house.set("binary_sensor.hub_500_motion", "on")
+    await house.advance(seconds=5)
+    assert not house.called("conversation.process") and not house.called("ai_task.generate_data")
+    spoken = [str(c.data.get("message", "")) for c in house.called("assist_satellite.announce")]
+    assert [m for m in spoken if m.startswith("Good morning.") and "It's 5:2" not in m], spoken
+
 async def test_asking_again_is_todays_briefing_in_full(house_at):
     # asked again after it's been said, it's the whole briefing, not the house's short version
     house = await house_at(f"{TUESDAY} 04:50", {"input_select.house_mode": "Night", **DIGEST})

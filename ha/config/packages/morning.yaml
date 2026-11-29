@@ -228,10 +228,11 @@ script:
     mode: single
     sequence:
       # stale words (binary_sensor.morning_briefing_words_fresh) get written again, and they get
-      # twenty-five seconds
+      # twenty-five seconds. Only from agents that are up: a dead API key leaves them unavailable
       - if: >-
           {{ not is_state('binary_sensor.morning_briefing_words_fresh', 'on')
-             and (states.conversation.jarvis_cloud is not none or states.ai_task.jarvis_writer is not none) }}
+             and (states.conversation.jarvis_cloud is not none and not is_state('conversation.jarvis_cloud', 'unavailable')
+                  or states.ai_task.jarvis_writer is not none and not is_state('ai_task.jarvis_writer', 'unavailable')) }}
         then:
           - variables:
               before: "{{ state_attr('sensor.morning_briefing_words', 'written_at') | float(0) }}"
@@ -300,7 +301,8 @@ script:
              and (said is none or as_local(said).date() < now().date())
              and (force | default(false) | bool
                   or not (is_state('sensor.morning_briefing_words', 'ready') and now().timestamp() - w < 90 * 60))
-             and (states.conversation.jarvis_cloud is not none or states.ai_task.jarvis_writer is not none) }}
+             and (states.conversation.jarvis_cloud is not none and not is_state('conversation.jarvis_cloud', 'unavailable')
+                  or states.ai_task.jarvis_writer is not none and not is_state('ai_task.jarvis_writer', 'unavailable')) }}
       - action: script.morning_briefing_text
         response_variable: house
       - variables:
@@ -324,7 +326,7 @@ script:
             house's maintenance or chores, no reminders. Mention last night's sleep only if the notes do. Don't end on a question and
             don't offer anything. Notes: {{ (house.notes | trim) or 'Nothing in particular.' }}
       # the kit, from the digest on the Hub, when there's a Hub address and a writer for it
-      - if: "{{ states.ai_task.jarvis_writer is not none and states('input_text.hub_address') not in ['', 'unknown', 'unavailable'] }}"
+      - if: "{{ states.ai_task.jarvis_writer is not none and not is_state('ai_task.jarvis_writer', 'unavailable') and states('input_text.hub_address') not in ['', 'unknown', 'unavailable'] }}"
         then:
           - action: rest_command.digest_kit
             continue_on_error: true
@@ -375,7 +377,7 @@ script:
                     {% set w = (wrote if wrote is defined and wrote is mapping else {}).get('data') %}
                     {{ w | trim if w is string else '' }}
       # no kit, or nothing written from it: the cloud agent looks the news up, the old way
-      - if: "{{ words | length <= 20 and states.conversation.jarvis_cloud is not none }}"
+      - if: "{{ words | length <= 20 and states.conversation.jarvis_cloud is not none and not is_state('conversation.jarvis_cloud', 'unavailable') }}"
         then:
           - variables:
               kit: {}
@@ -532,7 +534,8 @@ intent_script:
       # answer to "good morning"
       - if: >-
           {{ not said_today and not is_state('binary_sensor.morning_briefing_words_fresh', 'on')
-             and (states.conversation.jarvis_cloud is not none or states.ai_task.jarvis_writer is not none) }}
+             and (states.conversation.jarvis_cloud is not none and not is_state('conversation.jarvis_cloud', 'unavailable')
+                  or states.ai_task.jarvis_writer is not none and not is_state('ai_task.jarvis_writer', 'unavailable')) }}
         then:
           - variables:
               before: "{{ state_attr('sensor.morning_briefing_words', 'written_at') | float(0) }}"

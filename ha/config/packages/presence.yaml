@@ -353,7 +353,8 @@ script:
       # sign, not the road), they get twenty-five seconds
       - if: >-
           {{ not back and not is_state('sensor.welcome_home_words', 'ready')
-             and (states.conversation.jarvis_cloud is not none or states.ai_task.jarvis_writer is not none) }}
+             and (states.conversation.jarvis_cloud is not none and not is_state('conversation.jarvis_cloud', 'unavailable')
+                  or states.ai_task.jarvis_writer is not none and not is_state('ai_task.jarvis_writer', 'unavailable')) }}
         then:
           - if: "{{ is_state('script.welcome_home_prepare', 'off') }}"
             then:
@@ -425,7 +426,8 @@ script:
              and not (is_state('sensor.welcome_home_words', 'ready')
                       and t - state_attr('sensor.welcome_home_words', 'written_at') | float(0) < 40 * 60)
              and t - state_attr('sensor.welcome_home_words', 'full_at') | float(0) >= 3 * 3600
-             and (states.conversation.jarvis_cloud is not none or states.ai_task.jarvis_writer is not none) }}
+             and (states.conversation.jarvis_cloud is not none and not is_state('conversation.jarvis_cloud', 'unavailable')
+                  or states.ai_task.jarvis_writer is not none and not is_state('ai_task.jarvis_writer', 'unavailable')) }}
       - if: "{{ states('calendar.work') not in ['unavailable', 'unknown'] }}"
         then:
           - action: calendar.get_events
@@ -502,7 +504,7 @@ script:
           kit: {}
           words: ""
       # the kit, from the digest on the Hub, when there's a Hub address and a writer for it
-      - if: "{{ states.ai_task.jarvis_writer is not none and states('input_text.hub_address') not in ['', 'unknown', 'unavailable'] }}"
+      - if: "{{ states.ai_task.jarvis_writer is not none and not is_state('ai_task.jarvis_writer', 'unavailable') and states('input_text.hub_address') not in ['', 'unknown', 'unavailable'] }}"
         then:
           - action: rest_command.digest_kit
             continue_on_error: true
@@ -547,7 +549,7 @@ script:
                     {% set w = (wrote if wrote is defined and wrote is mapping else {}).get('data') %}
                     {{ w | trim if w is string else '' }}
       # no kit, or nothing written from it: the cloud agent looks the news up, the old way
-      - if: "{{ words | length <= 20 and states.conversation.jarvis_cloud is not none }}"
+      - if: "{{ words | length <= 20 and states.conversation.jarvis_cloud is not none and not is_state('conversation.jarvis_cloud', 'unavailable') }}"
         then:
           - variables:
               kit: {}
