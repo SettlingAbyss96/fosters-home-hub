@@ -144,8 +144,13 @@ template:
             {% if paused %}{% set a.out = a.out + ['Paused: ' ~ paused] %}{% endif %}
             {% if states('sensor.next_wake_up').startswith('Problem') %}
               {% set a.out = a.out + ['Wake-up ' ~ states('sensor.next_wake_up') | lower] %}{% endif %}
+            {# an automation or script that's run again since its last error is over it #}
             {% set err = states('input_datetime.house_error_at') | as_datetime(none) %}
-            {% if err is not none and (now() - as_local(err)).total_seconds() < 12 * 3600 %}
+            {% set src = states('input_text.house_error_from') %}
+            {% set kind = 'automation' if '.automation.' in src else 'script' if '.script.' in src else '' %}
+            {% set ran = state_attr(kind ~ '.' ~ src.split('.')[-1], 'last_triggered') if kind else none %}
+            {% if err is not none and (now() - as_local(err)).total_seconds() < 12 * 3600
+                  and not (ran is not none and as_local(ran) > as_local(err) + timedelta(seconds=30)) %}
               {% set a.out = a.out + ['Error in ' ~ states('input_text.house_error_from').split('.')[-1] | replace('_', ' ')] %}{% endif %}
             {% set ups = states.update | selectattr('state', 'eq', 'on') | list | count %}
             {% if ups %}{% set a.out = a.out + [ups ~ ' update' ~ ('s' if ups != 1) ~ ' to install'] %}{% endif %}

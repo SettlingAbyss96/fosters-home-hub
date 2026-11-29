@@ -75,6 +75,11 @@ input_datetime:
     has_date: true
     has_time: true
   house_error_at:
+    name: "Last error"
+    icon: mdi:alert-octagon-outline
+    has_date: true
+    has_time: true
+  house_error_alerted_at:
     name: "Last error alert"
     icon: mdi:alert-octagon-outline
     has_date: true
@@ -229,19 +234,19 @@ automation:
         {% set msg = trigger.event.data.message | default([]) | join(' ') %}
         {{ not (trigger.event.data.name is search('[.](light_set|lights_look)$')
                 and msg is search('Channel is closed|timed out|Timeout|not responding|NodeNotResolving|unavailable', ignorecase=true)) }}
-      - >-
-        {% set at = states('input_datetime.house_error_at') | as_datetime(none) %}
-        {{ trigger.event.data.name != states('input_text.house_error_from')
-           or at is none or (now() - as_local(at)).total_seconds() > 6 * 3600 }}
     actions:
       - variables:
           source: "{{ trigger.event.data.name }}"
+          alerted: >-
+            {% set at = states('input_datetime.house_error_alerted_at') | as_datetime(none) %}
+            {{ source == states('input_text.house_error_from')
+               and at is not none and (now() - as_local(at)).total_seconds() <= 6 * 3600 }}
           what: >-
             {% set id = source.split('.')[-1] %}
-            {% set ent = states.automation | selectattr('attributes.id', 'defined') | selectattr('attributes.id', 'eq', id) | list %}
-            {{ ent[0].name if ent else ('script ' ~ id if '.script.' in source else id) }}
+            {{ state_attr('automation.' ~ id, 'friendly_name') or ('script ' ~ id if '.script.' in source else id) }}
           message: "{{ (trigger.event.data.message | first | default('') | string)[:200] }}"
           alarm: "{{ 'wake_up' in source and 3 <= now().hour < 10 }}"
+      # every error, so the attention line can tell when it's stopped (glance.yaml)
       - action: input_text.set_value
         target:
           entity_id: input_text.house_error_from
@@ -250,6 +255,12 @@ automation:
       - action: input_datetime.set_datetime
         target:
           entity_id: input_datetime.house_error_at
+        data:
+          datetime: "{{ now().strftime('%Y-%m-%d %H:%M:%S') }}"
+      - condition: "{{ not alerted }}"
+      - action: input_datetime.set_datetime
+        target:
+          entity_id: input_datetime.house_error_alerted_at
         data:
           datetime: "{{ now().strftime('%Y-%m-%d %H:%M:%S') }}"
       - if: "{{ alarm }}"
