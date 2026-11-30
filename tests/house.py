@@ -65,7 +65,7 @@ LIGHTS = [
 ]
 AREAS = ["Living Room", "Kitchen", "Bathroom", "Bedroom", "Hall"]
 DOORS = {"binary_sensor.bedroom_door": "bedroom", "binary_sensor.bathroom_door": "bathroom"}
-LABELS = ["light_ambient", "light_task", "light_accent", "light_sunrise", "light_bedside", "light_no_dim",
+LABELS = ["light_ambient", "light_task", "light_accent", "light_sunrise", "light_dawn", "light_bedside", "light_no_dim",
           "light_no_fade", "light_stand_in", "light_keep", "room_door", "vacuum_room"]
 HOME_WIFI = "HomeNet"
 

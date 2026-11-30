@@ -22,7 +22,9 @@
 #   1. 30 minutes out: the sunrise lights (labelled light_sunrise, usually the bedroom overhead)
 #      fade up from 28% to 100% on a curve (slow at first, the way eyes see it). 28% because plenty
 #      of dimmable bulbs don't glow at all below about that, so a sunrise from 2% spends its first
-#      half in the dark. Switching it off by hand stops the fade, not the rest
+#      half in the dark. Switching it off by hand stops the fade, not the rest. With a colour lamp
+#      labelled light_dawn, the first 12 minutes are that lamp alone, deep red at 2% going to amber,
+#      and the sunrise lights start after it, over the last 18, while it goes to a warm white
 #   2. wake time: Morning (most lights on, packages/lights.yaml), the sunrise lights full and the
 #      bedside lamp (light_bedside) on, and Jarvis says good morning on the Hub. If the computer's
 #      awake, Jarvis says it out of the computer too (best effort: one that's asleep or has its lid
@@ -240,22 +242,109 @@ script:
       - action: input_boolean.turn_on
         target:
           entity_id: input_boolean.waking_up
-      # 1. the sunrise: one step a minute from the bulbs' first glow (floor) to full, squared so
-      # the start is slow. A sunrise light switched off by hand drops out, and the fade stops when
-      # they're all off, or when the wake-up is called off
+      # the dawn lamps (light_dawn, colour ones): the first 40% of the sunrise is theirs alone, red
+      # warming to amber, then the sunrise lights come up under them for the brightness while they
+      # go to a warm white. Without one it's the sunrise lights alone, the whole way, as it was
+      - variables:
+          dawn: "{{ label_entities('light_dawn') | select('match', 'light[.]') | list }}"
+          span: "{{ [as_timestamp(wake_at) - started_ts | float(0), 60] | max }}"
+      - variables:
+          nd: >-
+            {{ (([(started_ts | float(0) + 0.4 * span | float - now().timestamp()) / 60, 0] | max) | round(0) | int)
+               if dawn | count > 0 and n | int >= 5 else 0 }}
+      - variables:
+          nm: "{{ [n | int - nd | int, 1] | max }}"
+      # 1a. dawn: the dawn lamps alone, one step a minute. One switched off by hand drops out
       - repeat:
           while:
-            - "{{ repeat.index <= n }}"
+            - "{{ repeat.index <= nd | int }}"
             - condition: state
               entity_id: input_boolean.waking_up
               state: "on"
-            - "{{ repeat.index == 1 or expand(sunrise) | selectattr('state', 'eq', 'on') | list | count > 0 }}"
+            - "{{ repeat.index == 1 or expand(dawn) | selectattr('state', 'eq', 'on') | list | count > 0 }}"
           sequence:
             - variables:
-                level: "{{ (floor + (100 - floor) * ((repeat.index - 1) / ([n - 1, 1] | max)) ** 2) | round(0) | int }}"
+                dawn_lit: >-
+                  {{ dawn if repeat.index == 1
+                     else expand(dawn) | selectattr('state', 'eq', 'on') | map(attribute='entity_id') | list }}
+            - repeat:
+                for_each: "{{ dawn_lit }}"
+                sequence:
+                  - variables:
+                      # by the clock, so a restart mid-sunrise carries on at the right colour
+                      p: "{{ [[(now().timestamp() - started_ts | float(0)) / span | float, 0] | max, 1] | min }}"
+                  - if: "{{ p < 0.75 }}"
+                    then:
+                      - action: script.light_set
+                        continue_on_error: true
+                        data:
+                          entity: "{{ repeat.item }}"
+                          level: "{{ (2 + 58 * (p / 0.75) ** 1.5) | round(0) | int }}"
+                          hs: "{{ [(28 * p / 0.75) | round(1), 100 if p < 0.35 else (100 - 34 * ([(p - 0.35) / 0.4, 1] | min)) | round(1)] }}"
+                          fade: 55
+                          priority: 1
+                          hold: "{% from 'control.jinja' import param %}{{ param('alarm_hold_minutes') }}"
+                          source: wake-up
+                    else:
+                      - action: script.light_set
+                        continue_on_error: true
+                        data:
+                          entity: "{{ repeat.item }}"
+                          level: "{{ (60 + 40 * (p - 0.75) / 0.25) | round(0) | int }}"
+                          kelvin: "{{ (2700 + 500 * (p - 0.75) / 0.25) | round(0) | int }}"
+                          fade: 55
+                          priority: 1
+                          hold: "{% from 'control.jinja' import param %}{{ param('alarm_hold_minutes') }}"
+                          source: wake-up
+            - delay: "00:01:00"
+      # 1. the sunrise: one step a minute from the bulbs' first glow (floor) to full, squared so
+      # the start is slow. A sunrise light switched off by hand drops out, and the fade stops when
+      # they're all off (and the dawn lamps too), or when the wake-up is called off
+      - repeat:
+          while:
+            - "{{ repeat.index <= nm | int }}"
+            - condition: state
+              entity_id: input_boolean.waking_up
+              state: "on"
+            - "{{ repeat.index == 1 or expand(sunrise + dawn) | selectattr('state', 'eq', 'on') | list | count > 0 }}"
+          sequence:
+            - variables:
+                level: "{{ (floor + (100 - floor) * ((repeat.index - 1) / ([nm | int - 1, 1] | max)) ** 2) | round(0) | int }}"
                 lit: >-
                   {{ sunrise if repeat.index == 1
                      else expand(sunrise) | selectattr('state', 'eq', 'on') | map(attribute='entity_id') | list }}
+                dawn_lit: >-
+                  {{ dawn if repeat.index == 1 and nd | int == 0
+                     else expand(dawn) | selectattr('state', 'eq', 'on') | map(attribute='entity_id') | list }}
+            - repeat:
+                for_each: "{{ dawn_lit }}"
+                sequence:
+                  - variables:
+                      # by the clock, so a restart mid-sunrise carries on at the right colour
+                      p: "{{ [[(now().timestamp() - started_ts | float(0)) / span | float, 0] | max, 1] | min }}"
+                  - if: "{{ p < 0.75 }}"
+                    then:
+                      - action: script.light_set
+                        continue_on_error: true
+                        data:
+                          entity: "{{ repeat.item }}"
+                          level: "{{ (2 + 58 * (p / 0.75) ** 1.5) | round(0) | int }}"
+                          hs: "{{ [(28 * p / 0.75) | round(1), 100 if p < 0.35 else (100 - 34 * ([(p - 0.35) / 0.4, 1] | min)) | round(1)] }}"
+                          fade: 55
+                          priority: 1
+                          hold: "{% from 'control.jinja' import param %}{{ param('alarm_hold_minutes') }}"
+                          source: wake-up
+                    else:
+                      - action: script.light_set
+                        continue_on_error: true
+                        data:
+                          entity: "{{ repeat.item }}"
+                          level: "{{ (60 + 40 * (p - 0.75) / 0.25) | round(0) | int }}"
+                          kelvin: "{{ (2700 + 500 * (p - 0.75) / 0.25) | round(0) | int }}"
+                          fade: 55
+                          priority: 1
+                          hold: "{% from 'control.jinja' import param %}{{ param('alarm_hold_minutes') }}"
+                          source: wake-up
             - repeat:
                 for_each: "{{ lit }}"
                 sequence:

@@ -24,6 +24,39 @@ async def test_the_alarm_runs_by_itself(house_at):
     assert house.phoned("Time to get up")
 
 
+async def test_a_dawn_lamp_starts_the_sunrise_in_colour(house_at):
+    house = await house_at(f"{TUESDAY} 04:50", {"input_select.house_mode": "Night"})
+    house.job("light.living_room_lamp", "dawn")             # the bench's colour lamp
+    await house.advance(minutes=7)                           # 4:57, two minutes in
+    lamp = "light.living_room_lamp"
+    assert house.is_on(lamp) and house.attr(lamp, "color_mode") == "hs"
+    assert house.attr(lamp, "hs_color")[0] < 8 and house.level(lamp) <= 10, "deep red and dim"
+    assert not house.is_on("light.bedroom_light"), "the dawn lamp's alone for the first 12 minutes"
+
+    await house.advance(minutes=13)                          # 5:10, halfway
+    assert house.is_on("light.bedroom_light"), "the sunrise light's under it now"
+    assert 10 < house.attr(lamp, "hs_color")[0] < 25 and house.level(lamp) > 20, "warming to amber"
+
+    await house.advance(minutes=12)                          # 5:22
+    assert house.attr(lamp, "color_mode") == "color_temp", "a warm white by the end"
+    await house.advance(minutes=4)                           # 5:26
+    assert house.said("Good morning")
+    assert house.level("light.bedroom_light") == 100
+
+async def test_a_restart_mid_dawn_carries_on_at_the_right_colour(house_at):
+    house = await house_at(f"{TUESDAY} 04:50", {"input_select.house_mode": "Night"})
+    house.job("light.living_room_lamp", "dawn")
+    await house.advance(minutes=10)                          # 5:00, five minutes in
+    await house.hass.services.async_call("script", "turn_off", {"entity_id": "script.wake_up"}, blocking=True)
+    await house.hass.services.async_call("automation", "trigger", {"entity_id": "automation.wake_up_carries_on_after_a_restart"})
+    await house.advance(minutes=2)                           # 5:02, the 45 seconds and a step
+    lamp = "light.living_room_lamp"
+    assert house.state("script.wake_up") == "on"
+    assert house.attr(lamp, "hs_color")[0] > 5, "on where the clock says, not back at the start"
+    assert not house.is_on("light.bedroom_light"), "still the dawn part"
+    await house.advance(minutes=8)                           # 5:10
+    assert house.is_on("light.bedroom_light")
+
 @pytest.mark.expect_errors("didn't answer")
 async def test_a_dead_bedroom_light_doesnt_stop_the_alarm(house_at):
     house = await house_at(f"{TUESDAY} 04:50", {"input_select.house_mode": "Night"})

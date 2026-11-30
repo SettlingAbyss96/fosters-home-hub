@@ -97,7 +97,8 @@ names = ["Living Room", "Kitchen", "Bedroom", "Bathroom"]
 # with a lamp on it is a switch: give its switch entity and it gets wrapped as a light (Switch as X),
 # so "turn off the lights" and the looks treat the lamp like a lamp.
 #   layer   ambient (lamps), task (overheads) or accent (decoration), docs/lighting.md
-#   roles   any of: sunrise (the wake-up fades it up), bedside (on with the alarm, left on at Night
+#   roles   any of: sunrise (the wake-up fades it up), dawn (a colour lamp that starts the sunrise
+#           alone, red to amber, before the sunrise lights), bedside (on with the alarm, left on at Night
 #           if it's on), no_dim (a dimmer switch on bulbs that can't dim), no_fade (a lamp whose
 #           firmware can't fade: every command goes straight there, and the blend's steps are small
 #           enough that nobody sees one land), stand_in (a task light that takes over the room's

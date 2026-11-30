@@ -341,6 +341,14 @@ level looks like it jumps at the start and crawls at the end, and squaring it ev
 
 *Dashed is what the bulb is told, solid is roughly what it looks like.*
 
+A colour lamp with the dawn job changes the first part. For the first 40% (12 minutes of 30) it's
+that lamp on its own, deep red at 2% and warming to amber as it comes up, which is about as close to
+an actual dawn as a bulb gets. Then the sunrise lights start their climb under it, squeezed into
+the last 18 minutes, because they're the ones with the lumens, and the lamp drifts to a warm white
+and full by the wake time. A colour lamp also goes far dimmer than a white bulb on a dimmer, so the
+2% red really is barely there, which is the point. The lamp's colour goes by the clock, not by step,
+so a restart halfway through picks it up where it should be instead of starting the red over.
+
 At the wake time the house goes to Morning, the sunrise lights and the bedside lamp go full, and
 Jarvis says good morning. Then it wants proof. The Hub seeing someone counts, so does "I'm up" or
 "good morning", typing at the computer, or the bedroom door opening. Until then it escalates. With
