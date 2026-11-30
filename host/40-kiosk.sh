@@ -36,6 +36,9 @@ fi
 # older installs predate KIOSK_PATH and opened on Home Assistant's own overview
 grep -q '^KIOSK_PATH=' /etc/default/ha-kiosk ||
   printf '# The dashboard the screen opens on, from ha/dashboards/ (the rooms page of home-hub)\nKIOSK_PATH=/home-hub/home\n' >>/etc/default/ha-kiosk
+# Only added when it's missing, so a 0 the watchdog wrote after a freeze stays 0
+grep -q '^KIOSK_GPU=' /etc/default/ha-kiosk ||
+  printf '# 1 draws with the GPU, 0 in software. The watchdog sets 0 if the screen freezes with it on\nKIOSK_GPU=1\n' >>/etc/default/ha-kiosk
 
 # Every window maximized with no decorations at all. Maximized and not fullscreen on purpose:
 # labwc draws a fullscreen window over the layer the keyboard lives on, so in Chromium's --kiosk
@@ -103,13 +106,20 @@ sed -i 's/"exited_cleanly":false/"exited_cleanly":true/; s/"exit_type":"[^"]*"/"
 # --enable-wayland-ime with text-input v3 is what lets a focused text field ask for the keyboard.
 # The debugging port is what ha-kiosk-page talks to. Chromium binds it to 127.0.0.1 only, and
 # anything already on the Hub could do worse than drive a browser.
-# --disable-gpu: Chromium draws in software and hands labwc plain shared-memory buffers. With the
-# GPU on, the screen froze now and then (labwc stopped presenting frames with "Atomic commit failed:
-# Device or resource busy" on DP-1), most reliably a few minutes after opening a sensor's history
-# dialog, whose chart redraws constantly. A dashboard is light work for this CPU
+# The GPU. In October the screen froze now and then with it on (labwc stopped presenting frames
+# with "Atomic commit failed: Device or resource busy" on DP-1), so for a while Chromium drew in
+# software. That was slow in a way you could feel: the CPU took 30 to 95 ms to put each frame
+# together at 1920 x 1080, so a tap took 220 to 320 ms to show and a new page stuttered at about
+# 15 frames a second. My best guess is the freezes were labwc handing Chromium's buffers straight
+# to the panel (direct scanout), which WLR_SCENE_DISABLE_DIRECT_SCANOUT in the service has stopped
+# since the same day, and with that set the GPU went ten minutes of the old freeze recipe without
+# a missed frame. I can't prove that's the whole story, hence the fallback. A frame takes
+# 10 ms at worst now. KIOSK_GPU=0 goes back to software, and the watchdog does that by itself if
+# the screen ever freezes with the GPU on
+if [ "${KIOSK_GPU:-1}" = 1 ]; then gpu=--enable-gpu-rasterization; else gpu=--disable-gpu; fi
 exec chromium \
   --app="$HA_URL${KIOSK_PATH:-}" --start-maximized --ozone-platform=wayland \
-  --disable-gpu \
+  "$gpu" \
   --enable-wayland-ime --wayland-text-input-version=3 \
   --remote-debugging-port=9222 \
   --user-data-dir="$profile" \
@@ -234,6 +244,12 @@ if timeout 10 runuser -u "$u" -- env XDG_RUNTIME_DIR=/run/user/$id WAYLAND_DISPL
 elif [ -f "$state" ]; then
   echo "compositor not answering twice in a row, restarting the kiosk"
   rm -f "$state"
+  # a freeze with the GPU on is the old kind, so come back drawing in software (slower, but it
+  # stays up). Setting KIOSK_GPU=1 again in /etc/default/ha-kiosk tries the GPU next restart
+  if grep -q '^KIOSK_GPU=1' /etc/default/ha-kiosk; then
+    sed -i 's/^KIOSK_GPU=1/KIOSK_GPU=0/' /etc/default/ha-kiosk
+    echo "it froze with the GPU on, so it's drawing in software from now on (KIOSK_GPU=0)"
+  fi
   systemctl restart ha-kiosk
 else
   touch "$state"

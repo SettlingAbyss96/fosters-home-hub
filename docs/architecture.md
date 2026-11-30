@@ -149,7 +149,7 @@ gutter with one corner radius, so nothing leaves a gap.
 own theme variables, so an update doesn't quietly break it the way CSS hacks do. Hub is the
 default theme for every device (`packages/screen.yaml` sets it at startup). Hub wall is the same
 look for the Hub's screen, minus the blur. A blur over a smooth gradient looks no different from no
-blur, and the screen's browser draws in software, so it would just be wasted work. The wallpaper is
+blur, so it would just be wasted work. The wallpaper is
 three radial gradients rather than a picture, sharp at any size and free to draw. The type is San
 Francisco on an iPhone and Inter everywhere else, because Apple's licence doesn't let San Francisco
 be served to a Linux box.
@@ -160,6 +160,14 @@ background with their state, and button-card can. A house's dashboards carry the
 `ha-extras.sh` installs button-card, kiosk-mode (which hides the header on the wall dashboard) and
 Inter, pinned like everything else. kiosk-mode really does need a new release for nearly every Home
 Assistant update, so I check its notes before updating either.
+
+Speed is part of the look, and most of it is not waiting. The Hub's screen draws with its GPU, so a
+frame takes 10 ms at worst rather than the 95 the CPU needed ([lessons.md](lessons.md)). Anything
+you can tap sinks a little under the finger, which is only a transform and costs nothing to draw. A
+tile flips the moment it's tapped and the light catches up, because lights take anything from 0.1
+to 0.8 s to answer and a tile that waits for them reads as a screen that didn't hear you. The flip
+is a class on the card that comes off when the real state arrives, or after 5 s if it never does,
+so the tile can't end up lying about a light.
 
 ## What keeps working when something breaks
 

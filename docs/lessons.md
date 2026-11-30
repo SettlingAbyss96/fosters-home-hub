@@ -27,10 +27,18 @@ something else first.
   better anyway, since the page shrinks above the keyboard instead of hiding under it
 - The kiosk can freeze. labwc stops presenting frames while everything still looks alive
   (`Atomic commit failed: Device or resource busy` on DP-1), most reliably a few minutes after
-  opening a constantly redrawing history chart. Chromium draws in software (`--disable-gpu`), labwc
-  skips direct scanout (`WLR_SCENE_DISABLE_DIRECT_SCANOUT=1`), and a watchdog takes a tiny
-  screenshot every minute and restarts the kiosk after two failures, because a frozen one can still
-  answer simple questions
+  opening a constantly redrawing history chart. labwc skips direct scanout
+  (`WLR_SCENE_DISABLE_DIRECT_SCANOUT=1`), and a watchdog takes a tiny screenshot every minute and
+  restarts the kiosk after two failures, because a frozen one can still answer simple questions
+- Drawing in software was the other half of that fix for seven weeks, and it's why the screen felt
+  sluggish. The CPU took up to 95 ms to put one 1920 x 1080 frame together, so a tap took 220 to
+  320 ms to show and a new page came in at about 15 frames a second. With the GPU back on (and
+  direct scanout still off) a frame takes 10 ms at worst and the old freeze recipe ran ten minutes
+  clean. If it ever does freeze again, the watchdog puts the kiosk back in software by itself
+- A light takes 0.1 to 0.8 s to answer a command (the Govee lamp is the slow one, the bedroom
+  dimmer has taken 3 s), and a tile that waits for the answer feels broken even when nothing is.
+  The house's tiles flip the moment they're tapped and the real state confirms it, the way the Home
+  app does, and they go back if nothing has changed after 5 s
 - 8 GB is tight, and the VM is the one that hoards it. Given 4 GB, it filled 2 of them with its own
   disk cache while the Hub pushed most of Kokoro and a good part of Parakeet out to swap, so the
   first sentence after a quiet spell took 1.9 s to start instead of 0.8, all of it the voice coming
