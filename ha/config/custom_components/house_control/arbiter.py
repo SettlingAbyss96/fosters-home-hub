@@ -24,7 +24,7 @@ COMMAND_MEMORY_SECONDS = 600   # what was asked of a light is forgotten after te
 
 class Arbiter:
     """The holds and the command memory, keyed by light. A hold is {priority, until, source} with
-    until in epoch seconds, a command {level, fade, from, at, source}"""
+    until in epoch seconds, a command {level, fade, from, at, source, colour}"""
 
     def __init__(self, holds: dict | None = None, commands: dict | None = None) -> None:
         self.holds: dict[str, dict] = dict(holds or {})
@@ -50,10 +50,16 @@ class Arbiter:
         else:
             self.holds.pop(entity, None)
 
-    def command(self, entity: str, level: int, start: int, fade: float, source: str, now: float) -> None:
+    def command(self, entity: str, level: int, start: int, fade: float, source: str, now: float,
+                colour: bool = False) -> None:
         self.prune(now)
         self.commands[entity] = {"level": int(level), "fade": float(fade), "from": int(start),
-                                 "at": round(now, 1), "source": source}
+                                 "at": round(now, 1), "source": source, "colour": bool(colour)}
+
+    def asked_colour(self, entity: str, now: float, match_seconds: float) -> bool:
+        """Whether the house asked this light for a colour lately, so a colour it reports is the house's"""
+        c = self.commands.get(entity)
+        return bool(c and c.get("colour") and now - float(c.get("at", 0)) < match_seconds)
 
     # -- the gate -----------------------------------------------------------------------------
     def holding(self, entity: str, priority: int, override: bool, now: float) -> dict | None:
@@ -94,6 +100,23 @@ class Arbiter:
         same_level = not want_on or brightness is None or abs(level - asked) <= tolerance_pct
         return ((fading and since < float(c.get("fade", 0)) + settle_seconds)
                 or (same_state and same_level and since < match_seconds))
+
+
+COLOUR_MODES = ("hs", "xy", "rgb", "rgbw", "rgbww")
+
+
+def colour_change(was: dict, now: dict) -> bool:
+    """A lamp that's on going into a colour, or to another one: hue 20 degrees or saturation 20 off.
+    Back to a white doesn't count, that's the house's own colour or a lamp back from a restart"""
+    if now.get("color_mode") not in COLOUR_MODES:
+        return False
+    if was.get("color_mode") not in COLOUR_MODES:
+        return True
+    a, b = was.get("hs_color"), now.get("hs_color")
+    if not a or not b:
+        return False
+    hue = abs(float(a[0]) - float(b[0])) % 360
+    return min(hue, 360 - hue) > 20 or abs(float(a[1]) - float(b[1])) > 20
 
 
 def real_change(was_on: bool, was_brightness: int | None, on: bool, brightness: int | None) -> bool:

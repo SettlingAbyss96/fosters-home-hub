@@ -67,6 +67,31 @@ async def test_a_light_reporting_back_isnt_a_hand(house_at):
     assert manual(house, "light.living_room_lamp"), "switching it off is a person"
 
 
+async def test_a_colour_picked_in_the_app_stays(house_at):
+    # a colour at the same brightness used to slip past the by-hand check, and the next blend tick
+    # painted the lamp white again
+    house = await house_at(f"{TUESDAY} 17:00", {"input_select.house_mode": "Day", "input_text.lights_look": "day"})
+    await house.run("light_set", entity="light.living_room_lamp", level=60, kelvin=3000)
+    await house.advance(seconds=30)
+    house.by_hand("light.living_room_lamp", "on", 60, app=True, hs=(240, 100))
+    await house.settle()
+    assert manual(house, "light.living_room_lamp"), "picking a colour is a person"
+    await house.advance(minutes=3)                      # three blend ticks
+    assert house.attr("light.living_room_lamp", "color_mode") == "hs"
+    assert tuple(house.attr("light.living_room_lamp", "hs_color")) == (240, 100)
+
+
+async def test_a_colour_the_house_asked_for_isnt_a_hand(house_at):
+    house = await house_at(f"{TUESDAY} 17:00", {"input_select.house_mode": "Day"})
+    await house.run("light_set", entity="light.living_room_lamp", level=60, kelvin=3000)
+    await house.advance(seconds=30)
+    await house.run("light_set", entity="light.living_room_lamp", level=60, hs=[0, 100])
+    await house.advance(seconds=5)
+    house.report("light.living_room_lamp", "on", 60, kelvin=3000)    # an update from before the colour
+    house.report("light.living_room_lamp", "on", 60, hs=(0, 100))    # and the colour, late
+    await house.settle()
+    assert not manual(house, "light.living_room_lamp")
+
 async def test_the_dashboard_counts_as_by_hand(house_at):
     house = await house_at(f"{TUESDAY} 18:00", {"input_select.house_mode": "Day"})
     house.by_hand("light.kitchen_light", "on", 100, app=True)

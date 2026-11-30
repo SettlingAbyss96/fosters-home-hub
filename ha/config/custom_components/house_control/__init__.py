@@ -19,7 +19,7 @@ Services:
   house_control.light_set   one light, through the gate (what script.light_set does)
   house_control.look        a look, or with dry_run its plan (what script.lights_look does)
 Events, so anything can take part, the arbiter included:
-  light_commanded  {entity, level, from, fade, source, priority}   what was just asked of a light
+  light_commanded  {entity, level, from, fade, source, priority, colour}   what was just asked of a light
   light_hold       {entity, priority, minutes, source}             nothing weaker may change it for a while
   light_release    {entity}                                        let go of it ("all": all but the alarm's)
   light_manual     {entity, state, brightness, by}                 a person changed it ("wall" or "app")
@@ -48,7 +48,7 @@ from homeassistant.helpers.template import Template
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.util import dt as dt_util
 
-from .arbiter import Arbiter, real_change
+from .arbiter import Arbiter, colour_change, real_change
 from .curve import bed_and_wake, calm_from, light_curve
 from .looks import fraction, level_of, nothing, number, plan
 
@@ -273,7 +273,7 @@ class Core:
         if d.get("entity"):
             level = number(d.get("level"))
             self.arbiter.command(d["entity"], level, number(d.get("from", level)), fraction(d.get("fade")),
-                                 str(d.get("source", "?")), self.now())
+                                 str(d.get("source", "?")), self.now(), colour=bool(d.get("colour")))
             self.changed()
 
     @callback
@@ -312,11 +312,18 @@ class Core:
         if new.context.parent_id is not None or new.context.id in self.ours or not self.view.runs(entity):
             return
         was_b, b = old.attributes.get("brightness"), new.attributes.get("brightness")
-        if not real_change(old.state == "on", was_b, new.state == "on", b):
+        level_moved = real_change(old.state == "on", was_b, new.state == "on", b)
+        # a colour picked in the app or by voice is a person too, or the next blend tick paints it white
+        colour_moved = old.state == new.state == "on" and colour_change(dict(old.attributes), dict(new.attributes))
+        if not (level_moved or colour_moved):
             return
-        p = self.p
-        if self.arbiter.explained(entity, new.state == "on", b, self.now(), tolerance_pct=p["command_match_pct"],
-                                  settle_seconds=p["command_settle_seconds"], match_seconds=p["command_match_seconds"]):
+        p, now = self.p, self.now()
+        explained = not level_moved or self.arbiter.explained(
+            entity, new.state == "on", b, now, tolerance_pct=p["command_match_pct"],
+            settle_seconds=p["command_settle_seconds"], match_seconds=p["command_match_seconds"])
+        if colour_moved:
+            explained = explained and self.arbiter.asked_colour(entity, now, p["command_match_seconds"])
+        if explained:
             return
         ctx = Context(parent_id=new.context.id)
         self.hass.bus.async_fire("light_manual", {
@@ -361,11 +368,12 @@ class Core:
             self.arbiter.release(entity, now)
             self.hass.bus.async_fire("light_release", {"entity": entity}, context=context)
         start = level_of(view, entity)
-        self.arbiter.command(entity, level, start, fade, who, now)
+        self.arbiter.command(entity, level, start, fade, who, now, colour=hs is not None and level > 0)
         self.ours[context.id] = now
         self.changed()
         self.hass.bus.async_fire("light_commanded", {"entity": entity, "level": level, "from": start, "fade": fade,
-                                                     "source": who, "priority": pr}, context=context)
+                                                     "source": who, "priority": pr,
+                                                     "colour": hs is not None and level > 0}, context=context)
 
         target = {"entity_id": entity}
         brightness_now = view.attr(entity, "brightness") if view.is_on(entity) and view.attr(entity, "brightness") else 3
