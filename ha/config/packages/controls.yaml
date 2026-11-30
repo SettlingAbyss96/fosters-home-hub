@@ -128,7 +128,7 @@ template:
         state: >-
           {% set w = state_attr('sensor.bedtime_plan', 'wake') | as_datetime(none) %}
           {% set workday = state_attr('sensor.bedtime_plan', 'workday') %}
-          {% set setting = states('input_select.wake_up_workdays' if workday else 'input_select.wake_up_weekends') %}
+          {% set setting = state_attr('sensor.bedtime_plan', 'setting') or states('input_select.wake_up_workdays' if workday else 'input_select.wake_up_weekends') %}
           {% set once = is_state('input_boolean.wake_up_once', 'on') %}
           {% if w is none %}Problem: no wake time in the plan
           {% elif states.automation | selectattr('attributes.id', 'defined') | selectattr('attributes.id', 'in', ['wake_up_starts', 'wake_up_backstop'])

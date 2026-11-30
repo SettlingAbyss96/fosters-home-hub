@@ -148,8 +148,9 @@ automation:
       - variables:
           # (times stay inside one template: through a variable they come out as text)
           workday: "{{ state_attr('sensor.bedtime_plan', 'workday') | default(false) }}"
-          setting: "{{ states('input_select.wake_up_workdays' if workday else 'input_select.wake_up_weekends') }}"
-          skipped: "{{ is_state('input_boolean.skip_wake_up', 'on') }}"
+          setting: "{{ state_attr('sensor.bedtime_plan', 'setting') or states('input_select.wake_up_workdays' if workday else 'input_select.wake_up_weekends') }}"
+          # a day set to No alarm (packages/alarms.yaml) is you saying so too
+          skipped: "{{ is_state('input_boolean.skip_wake_up', 'on') or state_attr('sensor.bedtime_plan', 'chosen_off') == true }}"
       - if: "{{ workday and setting == 'Off' and not skipped }}"
         then:
           - action: input_boolean.turn_on

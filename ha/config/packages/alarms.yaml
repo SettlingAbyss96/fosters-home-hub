@@ -1,0 +1,319 @@
+# Alarm times. The wake-up (packages/wake.yaml) goes off at the wake time in the bedtime plan
+# (packages/bedtime.yaml), and on its own that's a sum: on a workday, when you need to be at work
+# worked backwards, on a day off, your usual time from the ring. That's the right answer most
+# mornings, and the wrong one for the gym on a Wednesday, an early flight, or a lie-in you've earned.
+# So on top of the sum:
+#   - each day of the week is Planned (the sum), Set time (input_datetime.wake_<day>_at, every week)
+#     or No alarm
+#   - one morning can have a time of its own, just this once (input_datetime.wake_once_at, through
+#     script.wake_once_set, the nudges or voice), and that beats the week
+#   - "Don't wake me tomorrow" (input_boolean.skip_wake_up) still skips the next one
+# The plan does the choosing, so the wake-up, the backstop and everything else that asks about the
+# morning get the same answer. A time set on purpose is an alarm even on a day that's set to Off.
+# sensor.wake_ups_this_week lays the next seven mornings out for the Alarms page of the dashboard, and
+# script.wake_up_preview runs the sunrise in a few minutes to see what it looks like.
+input_select:
+  wake_monday:
+    name: "Monday"
+    icon: mdi:calendar-week
+    options: ["Planned", "Set time", "No alarm"]
+  wake_tuesday:
+    name: "Tuesday"
+    icon: mdi:calendar-week
+    options: ["Planned", "Set time", "No alarm"]
+  wake_wednesday:
+    name: "Wednesday"
+    icon: mdi:calendar-week
+    options: ["Planned", "Set time", "No alarm"]
+  wake_thursday:
+    name: "Thursday"
+    icon: mdi:calendar-week
+    options: ["Planned", "Set time", "No alarm"]
+  wake_friday:
+    name: "Friday"
+    icon: mdi:calendar-week
+    options: ["Planned", "Set time", "No alarm"]
+  wake_saturday:
+    name: "Saturday"
+    icon: mdi:calendar-weekend
+    options: ["Planned", "Set time", "No alarm"]
+  wake_sunday:
+    name: "Sunday"
+    icon: mdi:calendar-weekend
+    options: ["Planned", "Set time", "No alarm"]
+
+input_datetime:
+  wake_monday_at:
+    name: "Monday's time"
+    icon: mdi:alarm
+    has_date: false
+    has_time: true
+  wake_tuesday_at:
+    name: "Tuesday's time"
+    icon: mdi:alarm
+    has_date: false
+    has_time: true
+  wake_wednesday_at:
+    name: "Wednesday's time"
+    icon: mdi:alarm
+    has_date: false
+    has_time: true
+  wake_thursday_at:
+    name: "Thursday's time"
+    icon: mdi:alarm
+    has_date: false
+    has_time: true
+  wake_friday_at:
+    name: "Friday's time"
+    icon: mdi:alarm
+    has_date: false
+    has_time: true
+  wake_saturday_at:
+    name: "Saturday's time"
+    icon: mdi:alarm
+    has_date: false
+    has_time: true
+  wake_sunday_at:
+    name: "Sunday's time"
+    icon: mdi:alarm
+    has_date: false
+    has_time: true
+  # long ago means none
+  wake_once_at:
+    name: "Just this once"
+    icon: mdi:alarm-plus
+    has_date: true
+    has_time: true
+
+template:
+  # The next seven mornings, from the one the plan's on. The first is the plan's own (it knows
+  # tomorrow's meetings), the rest are the same sum without them
+  - sensor:
+      - name: "Wake-ups this week"
+        unique_id: wake_ups_this_week
+        icon: mdi:calendar-clock
+        state: >-
+          {% set ns = namespace(next=none) %}
+          {% for d in this.attributes.get('days', []) if this is defined %}
+            {% if ns.next is none and d.what != 'nothing' and not d.skipped and (d.at | as_datetime(none)) is not none and d.at | as_datetime > now() %}
+              {% set ns.next = d %}
+            {% endif %}
+          {% endfor %}
+          {{ (ns.next.day ~ ' ' ~ ns.next.time) if ns.next is not none else 'None' }}
+        attributes:
+          days: >-
+            {% set plan_wake = state_attr('sensor.bedtime_plan', 'wake') | as_datetime(none) %}
+            {% set first = (now() + timedelta(days=1 if now().hour >= 12 else 0)).date() %}
+            {% set once = states('input_datetime.wake_once_at') | as_datetime(none) %}
+            {% set once = as_local(once) if once is not none else none %}
+            {% set drive = states('input_number.commute_minutes') | int(30) + states('input_number.arrive_early_minutes') | int(10) %}
+            {% set prep = states('input_number.morning_prep_minutes') | int(45) %}
+            {% set arrive = (states('input_datetime.work_arrival') or '09:00:00')[:5] %}
+            {% set usual = (state_attr('sensor.usual_wake_time', 'weekend_minutes') or 540) | int %}
+            {% set ns = namespace(out=[]) %}
+            {% for i in range(7) %}
+              {% set d = today_at('00:00') + timedelta(days=(first - now().date()).days + i) %}
+              {% set dname = d.strftime('%A') | lower %}
+              {% set mode = states('input_select.wake_' ~ dname) %}
+              {% set at = states('input_datetime.wake_' ~ dname ~ '_at') %}
+              {% if i == 0 and plan_wake is not none and as_local(plan_wake).date() == d.date() %}
+                {% set w = as_local(plan_wake) %}
+                {% set workday = state_attr('sensor.bedtime_plan', 'workday') == true %}
+                {% set why = state_attr('sensor.bedtime_plan', 'reason') %}
+                {% set source = state_attr('sensor.bedtime_plan', 'source') or 'plan' %}
+                {% set planned = state_attr('sensor.bedtime_plan', 'setting') %}
+              {% else %}
+                {% set planned = none %}
+                {% set workday = d.weekday() < 5 and not (i == 0 and is_state('input_boolean.day_off_tomorrow', 'on')) %}
+                {% if once is not none and once.date() == d.date() %}
+                  {% set w = d + timedelta(minutes=once.hour * 60 + once.minute) %}{% set why = 'set for this once' %}{% set source = 'once' %}
+                {% elif mode == 'Set time' and at | regex_match('^\\d\\d:\\d\\d') %}
+                  {% set w = d + timedelta(minutes=(at[:2] | int) * 60 + (at[3:5] | int)) %}{% set why = 'every ' ~ d.strftime('%A') %}{% set source = 'week' %}
+                {% elif workday %}
+                  {% set w = d + timedelta(minutes=(arrive[:2] | int) * 60 + (arrive[3:5] | int) - drive - prep) %}
+                  {% set why = 'settled at work by ' ~ (arrive | regex_replace('^0', '')) %}{% set source = 'plan' %}
+                {% else %}
+                  {% set w = d + timedelta(minutes=usual) %}{% set why = 'usual weekend wake' %}{% set source = 'plan' %}
+                {% endif %}
+              {% endif %}
+              {% set kind = states('input_select.wake_up_workdays' if workday else 'input_select.wake_up_weekends') %}
+              {% set setting = planned or ('Off' if mode == 'No alarm' and source != 'once'
+                               else 'Sunrise and alarm' if source != 'plan' and kind == 'Off' else kind) %}
+              {% set what = {'Sunrise and alarm': 'sunrise and alarm', 'Sunrise only': 'sunrise only'}.get(setting, 'nothing') %}
+              {% set ns.out = ns.out + [{'date': d.date() | string, 'day': d.strftime('%a'), 'name': d.strftime('%A'),
+                                         'time': w.strftime('%-I:%M'), 'at': w.isoformat(), 'what': what, 'why': why,
+                                         'source': source, 'mode': mode, 'workday': workday,
+                                         'skipped': i == 0 and is_state('input_boolean.skip_wake_up', 'on')}] %}
+            {% endfor %}
+            {{ ns.out }}
+
+script:
+  wake_once_set:
+    alias: "Wake me at"
+    description: "Sets the wake-up for one morning only: the next time it's that time, or on the date given. The weekly times stay as they are."
+    mode: queued
+    fields:
+      time:
+        name: Time
+        description: "When to be woken, like 06:30"
+        required: true
+        selector:
+          time:
+      date:
+        name: Date
+        description: "Which morning, if not the next one"
+        selector:
+          date:
+    sequence:
+      - variables:
+          at: >-
+            {% set t = today_at(time[:5]) %}
+            {% if date is defined and date %}{% set t = as_local(as_datetime(date ~ ' ' ~ time[:5] ~ ':00')) %}
+            {% elif t <= now() %}{% set t = t + timedelta(days=1) %}{% endif %}
+            {{ t.strftime('%Y-%m-%d %H:%M:%S') }}
+      - action: input_datetime.set_datetime
+        target:
+          entity_id: input_datetime.wake_once_at
+        data:
+          datetime: "{{ at }}"
+      # a time for the next morning means you do want waking
+      - if: "{{ (as_local(as_datetime(at)) - now()).total_seconds() < 24 * 3600 }}"
+        then:
+          - action: input_boolean.turn_off
+            target:
+              entity_id: input_boolean.skip_wake_up
+
+  wake_once_clear:
+    alias: "Back to the usual wake-up"
+    description: "Drops a time set for just this once, so the morning goes back to the week's time."
+    mode: queued
+    sequence:
+      - action: input_datetime.set_datetime
+        target:
+          entity_id: input_datetime.wake_once_at
+        data:
+          datetime: "2000-01-01 00:00:00"
+
+  # earlier or later than whatever the next morning has now, as a time for just this once
+  wake_nudge:
+    alias: "Wake-up earlier or later"
+    mode: queued
+    fields:
+      minutes:
+        name: Minutes
+        description: "Later by this much, earlier if it's negative"
+        required: true
+        selector:
+          number: {min: -120, max: 120, step: 5}
+    sequence:
+      - variables:
+          at: >-
+            {% set w = state_attr('sensor.bedtime_plan', 'wake') | as_datetime(none) %}
+            {{ (as_local(w) + timedelta(minutes=minutes | int(0))).strftime('%Y-%m-%d %H:%M:%S') if w is not none else '' }}
+      - condition: "{{ at != '' and as_local(as_datetime(at)) > now() }}"
+      - action: input_datetime.set_datetime
+        target:
+          entity_id: input_datetime.wake_once_at
+        data:
+          datetime: "{{ at }}"
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.skip_wake_up
+
+  # The sunrise squeezed into a few minutes, the same curves as the real one (packages/wake.yaml),
+  # then the bedroom back the way it was, holds and all. No voice and no Morning, it's just the light
+  wake_up_preview:
+    alias: "Preview the sunrise"
+    description: "Runs the wake-up's sunrise in a few minutes to see it, then puts the bedroom back."
+    mode: single
+    fields:
+      minutes:
+        name: Minutes
+        selector:
+          number: {min: 2, max: 30, step: 1}
+    sequence:
+      - variables:
+          dawn: "{{ label_entities('light_dawn') | select('match', 'light[.]') | list }}"
+          sunrise: "{{ label_entities('light_sunrise') | select('match', 'light[.]') | list }}"
+          gap: "{{ ((minutes | default(5) | float(5)) * 3) | round(1) }}"
+          # (minutes * 60 / 20 steps)
+          holds: "{{ state_attr('sensor.light_arbiter', 'holds') or {} }}"
+      - action: scene.create
+        data:
+          scene_id: before_sunrise_preview
+          snapshot_entities: "{{ dawn + sunrise }}"
+      - repeat:
+          count: 21
+          sequence:
+            - variables:
+                p: "{{ (repeat.index - 1) / 20 }}"
+            - repeat:
+                for_each: "{{ dawn }}"
+                sequence:
+                  - if: "{{ p < 0.75 }}"
+                    then:
+                      - action: script.light_set
+                        continue_on_error: true
+                        data:
+                          entity: "{{ repeat.item }}"
+                          level: "{{ (2 + 58 * (p / 0.75) ** 1.5) | round(0) | int }}"
+                          hs: "{{ [(28 * p / 0.75) | round(1), 100 if p < 0.35 else (100 - 34 * ([(p - 0.35) / 0.4, 1] | min)) | round(1)] }}"
+                          fade: 0
+                          priority: 1
+                          hold: "{{ gap / 60 + 2 }}"
+                          source: preview
+                    else:
+                      - action: script.light_set
+                        continue_on_error: true
+                        data:
+                          entity: "{{ repeat.item }}"
+                          level: "{{ (60 + 40 * (p - 0.75) / 0.25) | round(0) | int }}"
+                          kelvin: "{{ (2700 + 500 * (p - 0.75) / 0.25) | round(0) | int }}"
+                          fade: 0
+                          priority: 1
+                          hold: "{{ gap / 60 + 2 }}"
+                          source: preview
+            # the sunrise lights: off while a dawn lamp has the room, then 28% to full, squared
+            - variables:
+                start: "{{ 0.4 if dawn | count > 0 else 0 }}"
+            - if: "{{ p >= start or repeat.index == 1 }}"
+              then:
+                - repeat:
+                    for_each: "{{ sunrise }}"
+                    sequence:
+                      - action: script.light_set
+                        continue_on_error: true
+                        data:
+                          entity: "{{ repeat.item }}"
+                          level: "{{ (28 + 72 * ((p - start) / (1 - start)) ** 2) | round(0) | int if p >= start else 0 }}"
+                          fade: "{{ gap if p >= start else 0 }}"
+                          priority: 1
+                          hold: "{{ gap / 60 + 2 }}"
+                          source: preview
+            - if: "{{ repeat.index < 21 }}"
+              then:
+                - delay:
+                    seconds: "{{ gap }}"
+      - delay: "00:00:15"
+      # back as it was: the snapshot, then each light's hold from before (a hand's, say) or none
+      - action: scene.turn_on
+        continue_on_error: true
+        target:
+          entity_id: scene.before_sunrise_preview
+      - delay: "00:00:03"
+      - repeat:
+          for_each: "{{ dawn + sunrise }}"
+          sequence:
+            - event: light_release
+              event_data:
+                entity: "{{ repeat.item }}"
+            - variables:
+                was: "{{ holds.get(repeat.item) }}"
+            - if: "{{ was and was.until | float(0) > now().timestamp() }}"
+              then:
+                - event: light_hold
+                  event_data:
+                    entity: "{{ repeat.item }}"
+                    priority: "{{ was.priority }}"
+                    minutes: "{{ ((was.until | float - now().timestamp()) / 60) | round(1) }}"
+                    source: "{{ was.source }}"

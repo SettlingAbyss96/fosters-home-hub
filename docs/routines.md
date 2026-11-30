@@ -367,9 +367,20 @@ $`w`$ the wake time:
 
 The watch after you're up runs for 45 minutes. "Quiet" means no motion, no lights switched, the
 phone still on the charger and the bathroom not occupied (a shower is allowed). Workdays get all of
-it, days off get nothing unless you change the setting on the Routines page. "Don't wake me
+it, days off get nothing unless you change the setting on the Alarms page. "Don't wake me
 tomorrow" skips one morning. Switching the sunrise light off mid-sunrise stops the fade but not the
 wake time, because a half-asleep person will absolutely try that.
+
+The wake time being a sum is great right up until it isn't. The gym on a Wednesday, a flight, a
+dentist at 8 all want a time you just pick, so `alarms.yaml` puts two things on top of the plan.
+Each day of the week is Planned (the sum), Set time (the same time every week) or No alarm, and any
+one morning can have a time of its own, just this once, which beats the week. The plan does the
+choosing, so the wake-up, the backstop and the "you dozed off" check all get the same answer instead
+of three slightly different ones. A time you set on purpose is the full alarm even on a day that's
+normally off, since setting 7:00 on a Saturday and then sleeping through it because Saturdays are
+Off would be a pretty stupid way for this to fail. The Alarms page shows the next wake-up big, with
+15 minutes either way, skip, and a preview button that runs the whole sunrise in five minutes and
+then puts the bedroom back, holds and all. Jarvis can set one too ("wake me at 6:30").
 
 Then the backstop, because one chain of logic is one chain that can break, and an alarm that errors
 every minute from its first tick looks, from bed, exactly like no alarm. It shares nothing with the

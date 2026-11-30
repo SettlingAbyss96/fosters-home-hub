@@ -10,6 +10,8 @@
 #     have to be somewhere doesn't, so that's the anchor
 #   - other days: the usual weekend wake time, learned from the ring (sensor.usual_wake_time)
 #   - either way, earlier if tomorrow's first meeting on calendar.work needs it
+#   - unless that day of the week has a set time, or the morning has one just this once, which
+#     beat all of the above (packages/alarms.yaml)
 # The starting values (tools/ha-apps.sh) are a 9:00 start, 10 minutes early, a 30-minute commute,
 # 45 minutes of morning and 8 hours of sleep. Yours go on the Routines page of the dashboard.
 #
@@ -85,7 +87,13 @@ template:
       - trigger: state
         entity_id: [sensor.usual_wake_time, input_number.sleep_goal, input_number.morning_prep_minutes,
                     input_number.commute_minutes, input_number.arrive_early_minutes, input_datetime.work_arrival,
-                    input_boolean.day_off_tomorrow]
+                    input_boolean.day_off_tomorrow, input_select.wake_up_workdays, input_select.wake_up_weekends,
+                    input_datetime.wake_once_at,
+                    input_select.wake_monday, input_select.wake_tuesday, input_select.wake_wednesday,
+                    input_select.wake_thursday, input_select.wake_friday, input_select.wake_saturday,
+                    input_select.wake_sunday, input_datetime.wake_monday_at, input_datetime.wake_tuesday_at,
+                    input_datetime.wake_wednesday_at, input_datetime.wake_thursday_at, input_datetime.wake_friday_at,
+                    input_datetime.wake_saturday_at, input_datetime.wake_sunday_at]
       - trigger: event
         event_type: bedtime_plan_refresh
     action:
@@ -127,12 +135,30 @@ template:
               {% set need = first.hour * 60 + first.minute - drive - prep %}
               {% if need < wake %}{% set wake = need %}{% set why = 'first meeting at ' ~ first.strftime('%-I:%M') %}{% endif %}
             {% endif %}
+            {# a time set for just this once beats the week's, and the week's set time beats the sum #}
+            {% set dname = d.strftime('%A') | lower %}
+            {% set mode = states('input_select.wake_' ~ dname) %}
+            {% set at = states('input_datetime.wake_' ~ dname ~ '_at') %}
+            {% set once = states('input_datetime.wake_once_at') | as_datetime(none) %}
+            {% set once = as_local(once) if once is not none else none %}
+            {% set source = 'plan' %}
+            {% if once is not none and once.date() == d.date() %}
+              {% set wake = once.hour * 60 + once.minute %}{% set why = 'set for this once' %}{% set source = 'once' %}
+            {% elif mode == 'Set time' and at | regex_match('^\\d\\d:\\d\\d') %}
+              {% set wake = (at[:2] | int) * 60 + (at[3:5] | int) %}{% set why = 'every ' ~ d.strftime('%A') %}{% set source = 'week' %}
+            {% endif %}
+            {# what the morning does: the kind of day's setting, except a day set to No alarm is off,
+               and a time set on purpose is an alarm even on a day that's normally off #}
+            {% set kind = states('input_select.wake_up_workdays' if workday else 'input_select.wake_up_weekends') %}
+            {% set chosen_off = mode == 'No alarm' and source != 'once' %}
+            {% set setting = 'Off' if chosen_off else ('Sunrise and alarm' if source != 'plan' and kind == 'Off' else kind) %}
             {% set latency = states('sensor.oura_ring_sleep_latency') | float(15) %}
             {% set goal = states('input_number.sleep_goal') | float(8) %}
             {% set wake_at = d + timedelta(minutes=wake) %}
             {% set bed_at = wake_at - timedelta(minutes=goal * 60 + latency) %}
             {{ {'wake': wake_at.isoformat(), 'bed': bed_at.isoformat(), 'nudge': (bed_at - timedelta(minutes=30)).isoformat(),
-                'why': why, 'goal': goal, 'latency': latency | round(0) | int, 'workday': workday} }}
+                'why': why, 'goal': goal, 'latency': latency | round(0) | int, 'workday': workday,
+                'source': source, 'setting': setting, 'chosen_off': chosen_off} }}
     sensor:
       - name: "Bedtime plan"
         unique_id: bedtime_plan
@@ -146,6 +172,12 @@ template:
           sleep_goal: "{{ plan.goal }}"
           falling_asleep_minutes: "{{ plan.latency }}"
           workday: "{{ plan.workday }}"
+          # where the wake time came from: plan (the sum), week (the day's set time) or once
+          # (packages/alarms.yaml)
+          source: "{{ plan.source }}"
+          # what that morning does, for the wake-up and everything that asks about it
+          setting: "{{ plan.setting }}"
+          chosen_off: "{{ plan.chosen_off }}"
 
 automation:
   - id: bedtime_nudge

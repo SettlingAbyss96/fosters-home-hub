@@ -74,6 +74,8 @@ DEFAULTS = [
     ("input_datetime.house_error_at", "input_datetime/set_datetime", {"datetime": "2000-01-01 00:00:00"}),
     ("input_datetime.house_error_alerted_at", "input_datetime/set_datetime", {"datetime": "2000-01-01 00:00:00"}),
     ("input_datetime.wake_up_backstop_at", "input_datetime/set_datetime", {"datetime": "2000-01-01 00:00:00"}),
+    # midnight today would be a wake-up time for this morning (packages/alarms.yaml)
+    ("input_datetime.wake_once_at", "input_datetime/set_datetime", {"datetime": "2000-01-01 00:00:00"}),
     ("input_select.wake_up_workdays", "input_select/select_option", {"option": "Sunrise and alarm"}),
     ("input_select.wake_up_weekends", "input_select/select_option", {"option": "Off"}),
     ("input_select.vacuum_when_leaving", "input_select/select_option", {"option": "Ask"}),
@@ -91,6 +93,9 @@ DEFAULTS = [
     ("input_boolean.auto_desk", "input_boolean/turn_on", {}),
     ("input_boolean.auto_journal", "input_boolean/turn_on", {}),
 ]
+# the days of the week the alarm times go by (packages/alarms.yaml), and a set time to start from
+DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+DEFAULTS += [(f"input_datetime.wake_{d}_at", "input_datetime/set_datetime", {"time": "06:30:00"}) for d in DAYS]
 
 # the labels the packages read (packages/lights.yaml, packages/vacuum.yaml)
 LABELS = {f"light_{x}": f"Light {x.replace('_', ' ')}" for x in housefile.LAYERS + housefile.ROLES}
@@ -1148,6 +1153,7 @@ def step_exposure():
             "script.movie_night", "script.movie_end", "script.calm_mode", "script.evening_mode", "script.morning_mode",
             "script.day_mode", "script.goodnight", "script.leaving_home", "input_select.house_mode", "input_boolean.guest_mode",
             "sensor.health_trends", "sensor.bedtime_plan", "sensor.usual_wake_time", "sensor.next_wake_up", "sensor.paused",
+            "sensor.wake_ups_this_week", "script.wake_once_set", "script.wake_once_clear",
             "binary_sensor.someone_home", "script.remind_me", "sensor.reminders", "script.vacuum_later", "script.vacuum_clean",
             "timer.vacuum_later", "binary_sensor.washer_running", "sensor.washer_current_status", "sensor.washer_remaining_time",
             "input_datetime.washer_done_at", "input_datetime.doorbell_last_ring", "binary_sensor.at_the_desk",
@@ -1166,7 +1172,9 @@ def step_exposure():
             "input_text.house_mode_by",
             "input_number.computer_volume_before", "script.wake_up_bedroom_full", "script.wake_up_computer_back",
             "sensor.home_assistant_started", "input_datetime.doorbell_last_lingering", "input_datetime.house_error_at",
-            "input_datetime.house_error_alerted_at",
+            "input_datetime.house_error_alerted_at", "script.wake_nudge", "script.wake_up_preview",
+            "input_datetime.wake_once_at"]
+           + [f"input_select.wake_{d}" for d in DAYS] + [f"input_datetime.wake_{d}_at" for d in DAYS] + [
             "input_text.house_error_from", "input_datetime.vacuum_asked_at", "input_datetime.wake_up_backstop_at",
             "script.tv_open_app", "script.tv_power", "script.tv_volume", "script.tv_mute", "media_player.fire_tv",
             "remote.fire_tv_remote", "binary_sensor.tv_picture", "binary_sensor.tv_muted", "input_boolean.jarvis_muted",

@@ -261,7 +261,7 @@ automation:
         before: "12:00:00"
       - >-
         {% set w = state_attr('sensor.bedtime_plan', 'wake') | as_datetime(none) %}
-        {% set setting = states('input_select.wake_up_workdays' if state_attr('sensor.bedtime_plan', 'workday') else 'input_select.wake_up_weekends') %}
+        {% set setting = state_attr('sensor.bedtime_plan', 'setting') or states('input_select.wake_up_workdays' if state_attr('sensor.bedtime_plan', 'workday') else 'input_select.wake_up_weekends') %}
         {% set alarm_morning = (setting != 'Off' or is_state('input_boolean.wake_up_once', 'on')) and is_state('input_boolean.skip_wake_up', 'off') %}
         {{ trigger.platform == 'time' or w is none or as_local(w).date() != now().date()
            or now() >= (w if alarm_morning else w - timedelta(minutes=45)) }}
