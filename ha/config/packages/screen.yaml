@@ -1,0 +1,44 @@
+# What the dashboards need that isn't about the house itself: the theme, a clock to redraw the big
+# time on the screen every minute, and which room the wall screen is showing.
+#
+# The theme (themes/hub.yaml) is the house's look, after Apple's Home app: dark glass cards over a
+# soft wallpaper, one corner radius, Apple's own dark-mode colours and the system font (San
+# Francisco on an iPhone, Inter everywhere else, tools/ha-extras.sh). "Hub" is for phones and the
+# computer, "Hub wall" is the same sized for the Hub's own screen (1280 x 720 at its 1.5 scale)
+frontend:
+  themes: !include_dir_merge_named ../themes
+
+input_select:
+  # the wall screen's room switcher: All shows the favourites
+  wall_room:
+    name: "Wall screen room"
+    icon: mdi:view-grid-outline
+    options: ["All", "Living room", "Bedroom", "Kitchen", "Cafe"]
+
+template:
+  # the time as text, so a card that draws it gets a state change every minute
+  - sensor:
+      - name: "Clock"
+        unique_id: clock
+        icon: mdi:clock-outline
+        state: "{{ now().strftime('%H:%M') }}"
+
+automation:
+  # Hub as every device's theme unless someone picks another in their profile. A theme set on a page
+  # only colours that page; the font and the pop-up sheets come from the default
+  - id: screen_theme
+    alias: "The house's theme"
+    triggers:
+      - trigger: homeassistant
+        event: start
+    actions:
+      - action: frontend.set_theme
+        continue_on_error: true
+        data:
+          name: Hub
+          mode: dark
+      - action: frontend.set_theme
+        continue_on_error: true
+        data:
+          name: Hub
+          mode: light

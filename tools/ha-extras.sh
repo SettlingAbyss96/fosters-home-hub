@@ -2,6 +2,12 @@
 # The community pieces Home Assistant doesn't ship, pinned by version and sha256, no HACS. Which
 # ones get installed is extras.install in house.toml:
 #   - mushroom: Mushroom 5.3.0, the cards the dashboard is built from. Every house needs this one
+#   - button_card: button-card 7.1.0 (custom-cards, MIT), the cards a dashboard can lay out exactly:
+#     the big clock, weather and alarm widgets and the tiles that go white when they're on
+#   - kiosk_mode: kiosk-mode 16.0.0 (NemesisRE, MIT), hides the header on the wall screen's dashboard.
+#     Each Home Assistant release tends to need a new one, so check its notes when updating
+#   - inter: the Inter font 4.1 (rsms, SIL Open Font License), the house theme's typeface where the
+#     system one isn't Apple's (an iPhone uses its own San Francisco), into www/inter with its licence
 #   - moonraker: Moonraker 1.14.0 (custom integration) for a Klipper printer, added at
 #     klipper.moonraker as "Klipper" with no API key (Moonraker trusts the LAN by default)
 #   - bambu: Bambu Lab 2.4.1 (greghesp/ha-bambulab, MIT). Local over the printer's own MQTT, FTP
@@ -48,6 +54,13 @@ card_sha=6eb544c670480607c75d82321bb5d1932c781098c1f34391084ecefcac23d445
 rcm_ver=0.1.6
 rcm_sha=709f8f1eaec128f9465d98b3774faac4cee4d0b2117f7fa8f373be639e19d80f
 mushroom_ver=5.3.0
+buttoncard_ver=7.1.0
+buttoncard_sha=24ba0493a96c59b95740ef326bc1adb85f84f8d310843c94b06e60ae923bd359
+kiosk_ver=16.0.0
+kiosk_sha=ee5878b391cda9c2b3d1f8a89b045f9b8b63e8f917c2889611cedc7f8009b5c6
+inter_ver=4.1
+inter_sha=693b77d4f32ee9b8bfc995589b5fad5e99adf2832738661f5402f9978429a8e3
+inter_license_sha=262481e844521b326f5ecd053e59b98c8b2da78c8ee1bdbb6e8174305e54935a
 mushroom_sha=d2faf441f449489e4997533db248c2061b845eb633011f46d9aa6e78111fa237
 oura_ver=2.12.0
 oura_sha=e7d6b3a8bf154bee85a1341af4acbf46e7796db8197da2b0ebc1fb0e6f5f9015
@@ -82,6 +95,17 @@ fi
 if wants mushroom; then
   fetch "https://github.com/piitaya/lovelace-mushroom/releases/download/v$mushroom_ver/mushroom.js" \
     .tmp-extras/config/www/mushroom.js "$mushroom_sha"
+fi
+if wants button_card; then
+  fetch "https://github.com/custom-cards/button-card/releases/download/v$buttoncard_ver/button-card.js"     .tmp-extras/config/www/button-card.js "$buttoncard_sha"
+fi
+if wants kiosk_mode; then
+  fetch "https://github.com/NemesisRE/kiosk-mode/releases/download/v$kiosk_ver/kiosk-mode.js"     .tmp-extras/config/www/kiosk-mode.js "$kiosk_sha"
+fi
+if wants inter; then
+  mkdir -p .tmp-extras/config/www/inter
+  fetch "https://raw.githubusercontent.com/rsms/inter/v$inter_ver/docs/font-files/InterVariable.woff2"     .tmp-extras/config/www/inter/InterVariable.woff2 "$inter_sha"
+  fetch "https://raw.githubusercontent.com/rsms/inter/v$inter_ver/LICENSE.txt"     .tmp-extras/config/www/inter/LICENSE.txt "$inter_license_sha"
 fi
 if wants oura; then
   fetch "https://codeload.github.com/louispires/Oura-Home-Assistant-Integration/tar.gz/refs/tags/v$oura_ver" \
@@ -155,14 +179,19 @@ fi
 resources=""
 wants mushroom && resources="$resources mushroom.js?v=$mushroom_ver"
 wants vacuum_map && resources="$resources xiaomi-vacuum-map-card.js?v=$card_ver"
-for res in $resources; do
+wants button_card && resources="$resources button-card.js?v=$buttoncard_ver"
+wants kiosk_mode && resources="$resources kiosk-mode.js?v=$kiosk_ver"
+# the font's @font-face rules (ha/config/www/hub/fonts.css), a stylesheet rather than a module
+wants inter && resources="$resources hub/fonts.css?v=$inter_ver:css"
+for entry in $resources; do
+  res=${entry%:css}; kind=module; [ "$res" != "$entry" ] && kind=css
   existing=$(ha ws '{"type":"lovelace/resources"}' | python -c "
 import json, sys
 print(next((r['id'] for r in json.load(sys.stdin) if '/${res%%\?*}' in r['url']), ''))")
   if [ -z "$existing" ]; then
-    ha ws "{\"type\":\"lovelace/resources/create\",\"res_type\":\"module\",\"url\":\"/local/$res\"}" >/dev/null
+    ha ws "{\"type\":\"lovelace/resources/create\",\"res_type\":\"$kind\",\"url\":\"/local/$res\"}" >/dev/null
   else
-    ha ws "{\"type\":\"lovelace/resources/update\",\"resource_id\":\"$existing\",\"res_type\":\"module\",\"url\":\"/local/$res\"}" >/dev/null
+    ha ws "{\"type\":\"lovelace/resources/update\",\"resource_id\":\"$existing\",\"res_type\":\"$kind\",\"url\":\"/local/$res\"}" >/dev/null
   fi
 done
 

@@ -44,6 +44,16 @@ template:
                         else ('Rain for the next 12 hours' if raining
                         else (('Rain from ' ~ t(ns.start)) if ns.start else 'No rain coming')) %}
           {% if today %}High {{ today.temperature | round(0) | int }}° · Low {{ today.templow | round(0) | int }}° · {% endif %}{{ rain }}
+        # the same, in pieces, for the screen's weather widget (packages/screen.yaml)
+        attributes:
+          high: "{{ (daily['weather.forecast_home'].forecast[0].temperature | round(0) | int) if daily is defined and daily['weather.forecast_home'].forecast else none }}"
+          low: "{{ (daily['weather.forecast_home'].forecast[0].templow | round(0) | int) if daily is defined and daily['weather.forecast_home'].forecast else none }}"
+          hours: >-
+            {% set ns = namespace(out=[]) %}
+            {% for h in (hourly['weather.forecast_home'].forecast if hourly is defined else [])[:6] %}
+              {% set ns.out = ns.out + [[as_timestamp(h.datetime) | timestamp_custom('%-I %p'), h.condition, h.temperature | round(0) | int]] %}
+            {% endfor %}
+            {{ ns.out }}
 
   # Work, as busy or free and nothing else. The calendar is whatever gets added as "Work"
   # (calendar.work, from a free/busy iCal address in house.toml, tools/ha-apps.sh). Titles stay off

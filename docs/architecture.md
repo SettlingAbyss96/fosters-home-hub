@@ -136,6 +136,31 @@ it would make, and only the ones that really are changes. `tools/push.sh` copies
 scripts there as root. Everything third party is pinned: Python packages by version, models and
 community pieces by sha256.
 
+## The look
+
+A dashboard is read in about a second, from across the room as often as up close, so it gets one
+obvious thing to look at first and a fixed grid for everything else. The idea is borrowed from
+Apple's Home app and widgets. The time, the date and the weather are the biggest things on the
+screen. Tiles are dark glass when off and flip to near-white when on, which is the biggest change in
+brightness a tile can make and the easiest thing to read from the sofa. Every card sits on one
+gutter with one corner radius, so nothing leaves a gap.
+
+`themes/hub.yaml` is the colours, the glass, the corners and the type, all through Home Assistant's
+own theme variables, so an update doesn't quietly break it the way CSS hacks do. Hub is the
+default theme for every device (`packages/screen.yaml` sets it at startup). Hub wall is the same
+look for the Hub's screen, minus the blur. A blur over a smooth gradient looks no different from no
+blur, and the screen's browser draws in software, so it would just be wasted work. The wallpaper is
+three radial gradients rather than a picture, sharp at any size and free to draw. The type is San
+Francisco on an iPhone and Inter everywhere else, because Apple's licence doesn't let San Francisco
+be served to a Linux box.
+
+The big widgets and the tiles are button-card templates. Built-in tiles can't change their
+background with their state, and button-card can. A house's dashboards carry the templates
+(`hub_tile`, `hub_capsule`, `hub_scene`, `hub_date`, `hub_weather`, `hub_alarm`, `hub_printer`), and
+`ha-extras.sh` installs button-card, kiosk-mode (which hides the header on the wall dashboard) and
+Inter, pinned like everything else. kiosk-mode really does need a new release for nearly every Home
+Assistant update, so I check its notes before updating either.
+
 ## What keeps working when something breaks
 
 Every piece here will fail at some point, so the question is what's left when it does:

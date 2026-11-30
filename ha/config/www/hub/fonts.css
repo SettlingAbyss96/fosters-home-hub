@@ -1,0 +1,9 @@
+/* Inter, from this house's own www/inter (tools/ha-extras.sh), for the Hub themes (themes/hub.yaml).
+   An iPhone draws its own San Francisco first and never loads this */
+@font-face {
+  font-family: "Inter";
+  src: url("/local/inter/InterVariable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
