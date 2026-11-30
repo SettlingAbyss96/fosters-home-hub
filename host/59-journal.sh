@@ -11,6 +11,7 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 
 install -D -m 755 "$here/hub/hub_journal.py" /usr/local/lib/ha-hub/hub_journal.py
+install -D -m 644 "$here/hub/hub_places.py" /usr/local/lib/ha-hub/hub_places.py
 questions="$here/hub/journal.toml"
 [ -f "$questions" ] || questions="$here/hub/journal.example.toml"
 install -D -m 644 "$questions" /usr/local/lib/ha-hub/journal.toml

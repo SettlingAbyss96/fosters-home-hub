@@ -10,6 +10,8 @@
 #           far short of the goal, how regular, whether it's drifting week on week, weekends
 #           against weeknights, runs of short nights, how long it takes to drop off, deep sleep
 #   body    HRV, resting heart rate, skin temperature against the ring's own baseline, steps
+#   places  from the Hub (hub/hub_places.py): new places, ones you've stopped going to, how far you
+#           range, driving, the commute and its route, evenings out
 #   life    time out of the house, the washer (finished cycles: the running flag flickers several
 #           times a load), the desk, the TV
 #   vacuum  for its own page: runs that didn't mop, the part due next, when the water runs out
@@ -95,7 +97,7 @@ template:
       - trigger: event
         event_type: lately_refresh
       - trigger: state
-        entity_id: [sensor.sleep_log, sensor.vacuum_last_run]
+        entity_id: [sensor.sleep_log, sensor.vacuum_last_run, sensor.places_patterns]
         not_from: [unknown, unavailable]
     actions:
       # at startup history_stats may not have answered yet
@@ -288,6 +290,8 @@ template:
                                          ' h', 0, tol, '', 'a usual week lately', 'more', 'less', false, [before, tol * 3] | max) | from_json] %}
               {% endif %}
             {% endfor %}
+            {# -- places and trips, worked out on the Hub (hub/hub_places.py, packages/journal.yaml) -- #}
+            {% set f.l = f.l + (state_attr('sensor.places_patterns', 'facts') or []) %}
             {# -- the vacuum, for its own page: what it does quietly -- #}
             {% set runs = state_attr('sensor.vacuum_last_run', 'runs') or [] %}
             {% set pick = namespace(w=[], f=[]) %}

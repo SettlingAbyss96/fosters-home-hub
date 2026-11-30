@@ -1,6 +1,7 @@
 # How did it go? The journal on the Hub (hub/hub_journal.py, installed by host/59-journal.sh, the
-# math in docs/journal.md) gets every position the phone reports (the automation at the bottom) and
-# works out where you stayed and what kind of place it was. Once the welcome home's been said, Jarvis
+# math in docs/journal.md) gets every position the phone reports (the automation at the bottom), with
+# what the phone was doing and which Wi-Fi it was on, and works out where you stayed and what kind of
+# place it was, and the trips between. Once the welcome home's been said, Jarvis
 # asks about the trip: work once a day (a zone called Work in Home Assistant), anywhere new,
 # somewhere familiar only after a while, and never a doctor's, a petrol station or anywhere with no
 # name on the map, which is mostly other people's houses.
@@ -17,6 +18,20 @@
 # guests in (guest mode), not at night, not while Jarvis is muted. "Jarvis, note ..." adds a line any
 # time, "ask me about my day" asks now, and "what's in my journal today" reads today's back.
 # "Jarvis asks how it went" (packages/controls.yaml) switches the asking off
+# The places and trips the journal finds in those positions, and the patterns in them (hub/hub_places.py):
+# new places, ones you've stopped going to, how far you range, driving, the commute and its route,
+# evenings out. Every ten minutes; packages/lately.yaml puts its lines with the rest
+rest:
+  - resource_template: "http://{{ states('input_text.hub_address') }}:10231/patterns"
+    scan_interval: 600
+    timeout: 60
+    sensor:
+      - name: "Places patterns"
+        unique_id: places_patterns
+        icon: mdi:map-marker-path
+        value_template: "{{ value_json.updated | default('') }}"
+        json_attributes: [facts, today, places, usual_weeks, away_days]
+
 rest_command:
   journal_point:
     url: "http://{{ states('input_text.hub_address') }}:10231/point"
@@ -317,5 +332,11 @@ automation:
         data:
           point: >-
             {% set a = trigger.to_state.attributes %}
+            {% set g = 'sensor.phone_geocoded_location' %}
+            {% set street = state_attr(g, 'Thoroughfare') %}
+            {% set town = state_attr(g, 'Locality') %}
             {{ {'t': now().timestamp() | round(1), 'lat': a.latitude, 'lon': a.longitude, 'acc': a.gps_accuracy | default(0),
-                'zone': trigger.to_state.state, 'aoi': state_attr('sensor.phone_geocoded_location', 'Areas Of Interest')} }}
+                'zone': trigger.to_state.state, 'aoi': state_attr(g, 'Areas Of Interest'),
+                'act': states('sensor.phone_activity'), 'ssid': states('sensor.phone_ssid'), 'bssid': states('sensor.phone_bssid'),
+                'src': states('sensor.phone_last_update_trigger'),
+                'addr': (street ~ (', ' ~ town if town and town != 'N/A' else '')) if street and street != 'N/A' else none} }}

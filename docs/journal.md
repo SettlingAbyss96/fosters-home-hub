@@ -111,6 +111,44 @@ talking, keeps it listening until the three minutes are up. The satellite's own 
 running while it listens too, so saying "Jarvis" in the middle of an answer starts a whole other
 conversation.
 
+## Places, trips and the patterns in them
+
+The same positions also go into a timeline, the way Google's Timeline and Apple's Significant
+Locations are described: visits and the routes between them. Neither says how it's done, but the
+research all does it the same way, and so does this (`hub/hub_places.py`, served as `GET /patterns`).
+Positions worse than 150 m go, and so does any jump faster than a car. A stay is a run of positions
+in one zone, within 120 m of where the run started, or on the same Wi-Fi access point, which beats
+GPS indoors, where it wanders through the walls. Stays join up into the places the journal already
+keeps, so the same spot keeps the same name, and a place with no name on the map borrows the street
+the phone's own reverse geocode gave it, which reads better than "somewhere with no name".
+
+Whatever's between two stays is a trip, with its length along the positions, its time, how it was
+made, and the grid squares it crossed, about 280 m a side, so two drives to work can be told apart
+by their route. How it was made comes from the phone's motion chip and the Wi-Fi. A network that's
+mostly on while the phone says it's driving is the car's, and being on it away from home is never a
+stay, so a traffic jam doesn't become a visit. Parked in the drive the car's Wi-Fi still reaches the
+phone, which took a while to see: it broke a month of evenings at home into four-hour drives until
+the car's network stopped counting inside a zone. Over 150 km in a trip at over 150 km/h is a
+flight, and hours with no position at all is a gap, not a drive.
+
+The patterns are the last 7 days against a usual week, which is the median of three ordinary weeks
+before it. A week with more than a day spent over 150 km from home was a trip away, and says nothing
+about your habits, so it's skipped, looking back up to eight weeks for three that weren't, and the
+places on a trip can never turn up as somewhere you've stopped going. What comes out, each as a
+line for the Trends page (`packages/lately.yaml`): how many places you went and which were new, a
+regular you haven't been to for well past its usual gap, the radius of gyration (how spread out the
+places you spent time at were), driving and walking time, the commute each way and whether it took
+the usual route, when you got home from work, evenings out, and time at unnamed places, which is
+mostly other people's homes. Driving time is the distance at town speed when a drive took far
+longer than that, because the phone doesn't always report a five-minute stop.
+
+How good it can be is set by the phone. iOS sends a position when the phone has moved a few hundred
+metres, on entering or leaving a zone, and when the app wakes, about 30 a day here, accurate to 5 m
+at the median and 22 m at the 90th percentile. Arrival and departure times are the softest part,
+because a position can arrive minutes after the fact. Zones are what make them sharp: the phone
+itself watches a zone's edge and says the moment it's crossed. So a place you go to often is worth
+a zone.
+
 ## What stays in the house
 
 Asking how the cafe was means the house knowing you were at a cafe, which is exactly the kind of

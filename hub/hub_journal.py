@@ -29,12 +29,16 @@ about where you've been goes anywhere, and the questions are written here, not b
   GET  /journal?days=7  the entries, newest first
   GET  /today           today's entries as one spoken paragraph
   GET  /status
+  GET  /patterns        places, trips and the patterns in them (hub_places.py), as lines like sensor.lately's
 
   hub_journal.py                  the service, on 10231 (fenced to the VM, host/59-journal.sh)
   hub_journal.py --import CSV     a location log you already keep (time, zone, latitude, longitude,
                                   accuracy), as history
   hub_journal.py --map            fetch the map now
   hub_journal.py --stays [DAYS]   the stays it sees, and what it would ask now, without keeping it
+  hub_journal.py --patterns       the places, trips and patterns, printed
+  hub_journal.py --enrich JSON    what the phone was doing and its Wi-Fi, for positions kept before
+                                  it was sent them ({"act"|"ssid"|"bssid"|"addr": [[t, value], ...]})
 """
 import argparse
 import array
@@ -53,6 +57,8 @@ import tomllib
 import urllib.parse
 import urllib.request
 from collections import Counter, deque
+
+import hub_places
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -147,6 +153,12 @@ def connect(path):
             id INTEGER PRIMARY KEY, at REAL, ask INTEGER, places TEXT, question TEXT, answer TEXT);
         CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
     """)
+    # what the phone was doing and which Wi-Fi it was on, for places and trips (hub_places.py)
+    have = {r[1] for r in db.execute("PRAGMA table_info(points)")}
+    for col in ("act", "ssid", "bssid", "src", "addr"):
+        if col not in have:
+            db.execute(f"ALTER TABLE points ADD COLUMN {col} TEXT")
+    db.commit()
     return db
 
 
@@ -172,10 +184,59 @@ def add_point(db, p):
     if isinstance(aoi, list):
         aoi = aoi[0] if aoi else None
     aoi = None if not aoi or str(aoi).strip() in ("N/A", "unknown", "None") else str(aoi).strip()[:80]
-    db.execute("INSERT OR REPLACE INTO points VALUES (?, ?, ?, ?, ?, ?)",
+    extra = [None if str(p.get(k) or "").strip() in ("", "unknown", "unavailable", "None") else str(p.get(k)).strip()[:64]
+             for k in ("act", "ssid", "bssid", "src", "addr")]
+    db.execute("INSERT OR REPLACE INTO points (t, lat, lon, acc, zone, aoi, act, ssid, bssid, src, addr) "
+               "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                (float(p["t"]), float(p["lat"]), float(p["lon"]), float(p.get("acc") or 0),
-                str(p.get("zone") or "not_home"), aoi))
+                str(p.get("zone") or "not_home"), aoi, *extra))
     db.commit()
+
+
+def enrich(db, path):
+    """What the phone was doing and which network it was on, for positions kept before the journal
+    was sent them: {"act": [[t, state], ...], "ssid": [...], "bssid": [...]} from Home Assistant's
+    history, each position getting the state that held at its time"""
+    with open(path, encoding="utf-8") as f:
+        hist = {k: sorted((float(t), s) for t, s in v) for k, v in json.load(f).items() if k in ("act", "ssid", "bssid", "addr")}
+    n = 0
+    for r in db.execute("SELECT t FROM points WHERE act IS NULL AND ssid IS NULL AND addr IS NULL").fetchall():
+        vals = {}
+        for k, rows in hist.items():
+            lo, hi, got = 0, len(rows) - 1, None
+            while lo <= hi:
+                mid = (lo + hi) // 2
+                if rows[mid][0] <= r["t"]:
+                    got, lo = rows[mid][1], mid + 1
+                else:
+                    hi = mid - 1
+            vals[k] = got
+        db.execute("UPDATE points SET act = ?, ssid = ?, bssid = ?, addr = ? WHERE t = ?",
+                   (vals.get("act"), vals.get("ssid"), vals.get("bssid"), vals.get("addr"), r["t"]))
+        n += 1
+    db.commit()
+    return n
+
+
+def patterns(db, cfg, now=None, days=42):
+    """Places, trips and the patterns in them (hub_places.py), for GET /patterns"""
+    now = now or time.time()
+    points = [dict(r) for r in db.execute("SELECT * FROM points WHERE t >= ? ORDER BY t", (now - days * DAY,))]
+    home = home_of(db)
+    segs = hub_places.segments(points, cfg, home, hub_places.car_networks(points))
+    cache = {}
+
+    def info(pid):
+        if pid not in cache:
+            r = db.execute("SELECT name, kind FROM places WHERE id = ?", (pid,)).fetchone()
+            cache[pid] = (r["name"], r["kind"]) if r else (None, None)
+        return cache[pid]
+
+    with LOCK:
+        out = hub_places.patterns(segs, lambda s: place_for(db, cfg, s), info, now, home)
+        db.commit()
+    out["updated"] = datetime.fromtimestamp(now).isoformat(timespec="seconds")
+    return out
 
 
 def import_csv(db, path):
@@ -187,7 +248,7 @@ def import_csv(db, path):
                 continue
             try:
                 t = datetime.fromisoformat(r[0]).timestamp()
-                db.execute("INSERT OR IGNORE INTO points VALUES (?, ?, ?, ?, ?, NULL)",
+                db.execute("INSERT OR IGNORE INTO points (t, lat, lon, acc, zone, aoi) VALUES (?, ?, ?, ?, ?, NULL)",
                            (t, float(r[2]), float(r[3]), float(r[4] or 0), r[1] or "not_home"))
                 n += 1
             except ValueError:
@@ -761,6 +822,8 @@ def serve(cfg, db_path, port):
                     self.reply(200, today(db))
                 elif u.path == "/status":
                     self.reply(200, status(db, cfg))
+                elif u.path == "/patterns":
+                    self.reply(200, patterns(db, cfg))
                 else:
                     self.reply(404, {"error": "no such thing"})
             finally:
@@ -810,8 +873,17 @@ def main():
     p.add_argument("--import", dest="csv", help="the location log, as history: nothing in it gets asked about")
     p.add_argument("--map", action="store_true", help="fetch the map now")
     p.add_argument("--stays", type=float, nargs="?", const=7, help="print the stays of the last DAYS and what it would ask")
+    p.add_argument("--enrich", help="what the phone was doing and its Wi-Fi, for older positions (JSON from Home Assistant's history)")
+    p.add_argument("--patterns", action="store_true", help="print the places, trips and patterns")
     a = p.parse_args()
     cfg = load_config(a.config)
+    if a.enrich or a.patterns:
+        db = connect(a.db)
+        if a.enrich:
+            log("enriched:", enrich(db, a.enrich))
+        if a.patterns:
+            print(json.dumps(patterns(db, cfg), indent=1, default=str))
+        return
     if a.csv or a.map or a.stays is not None:
         db = connect(a.db)
         if a.csv:
