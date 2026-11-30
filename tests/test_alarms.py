@@ -1,6 +1,10 @@
 """Alarm times on top of the plan (packages/alarms.yaml), through the same trigger path a real morning
 takes. The bench's workday wake is 5:25 (tests/house.py), so the sunrise starts at 4:55."""
 
+import asyncio
+
+from homeassistant.core import ServiceCall, SupportsResponse
+
 TUESDAY = "2026-10-13"
 SATURDAY = "2026-10-17"
 
@@ -89,3 +93,28 @@ async def test_the_preview_puts_the_bedroom_back(house_at):
     assert holds.get("light.living_room_lamp", {}).get("source") == "manual", "the hand's hold is back"
     assert house.called("scene.turn_on"), "and the lights back as they were"
     assert not house.said("Good morning")
+
+
+
+async def test_two_changes_while_the_calendar_answers_both_count(house_at):
+    # the plan stops to ask the work calendar. When that was the sensor's own action, it ran one at
+    # a time: a second change while the first was waiting got turned away, and the sensor rendered
+    # with no plan at all (a restart's one-minute wait did the same)
+    house = await house_at(f"{TUESDAY} 20:00", {"input_select.house_mode": "Evening", "calendar.work": "off"})
+    answer = asyncio.Event()
+
+    async def slow_calendar(call: ServiceCall):
+        await answer.wait()
+        return {"calendar.work": {"events": []}}
+
+    house.hass.services.async_register("calendar", "get_events", slow_calendar, supports_response=SupportsResponse.ONLY)
+    house.set("input_select.wake_thursday", "No alarm")       # tonight plans Wednesday, so not this one
+    await house.settle()
+    await house.hass.services.async_call("input_datetime", "set_datetime",
+                                         {"entity_id": "input_datetime.wake_wednesday_at", "time": "06:15:00"}, blocking=True)
+    house.set("input_select.wake_wednesday", "Set time")
+    await house.settle()
+    answer.set()
+    await house.advance(seconds=30)
+    assert house.state("sensor.bedtime_plan") not in ("unavailable", "unknown")
+    assert house.attr("sensor.bedtime_plan", "wake").startswith("2026-10-14T06:15"), "the last change got through"

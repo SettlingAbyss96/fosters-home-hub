@@ -1173,7 +1173,7 @@ def step_exposure():
             "input_number.computer_volume_before", "script.wake_up_bedroom_full", "script.wake_up_computer_back",
             "sensor.home_assistant_started", "input_datetime.doorbell_last_lingering", "input_datetime.house_error_at",
             "input_datetime.house_error_alerted_at", "script.wake_nudge", "script.wake_up_preview",
-            "input_datetime.wake_once_at"]
+            "input_datetime.wake_once_at", "binary_sensor.wake_up_set_once"]
            + [f"input_select.wake_{d}" for d in DAYS] + [f"input_datetime.wake_{d}_at" for d in DAYS] + [
             "input_text.house_error_from", "input_datetime.vacuum_asked_at", "input_datetime.wake_up_backstop_at",
             "script.tv_open_app", "script.tv_power", "script.tv_volume", "script.tv_mute", "media_player.fire_tv",

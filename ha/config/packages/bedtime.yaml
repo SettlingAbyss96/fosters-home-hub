@@ -79,7 +79,40 @@ input_datetime:
     has_time: true
 
 template:
+  # The plan itself is worked out by the automation below (bedtime_plan_works_out) and handed over
+  # in an event. It used to be this trigger template's own action, and those run one at a time:
+  # two changes close together (a restart, a deploy setting eight helpers) turned the second away,
+  # and the sensor rendered with no plan and went unavailable. An automation can queue them
   - trigger:
+      - trigger: event
+        event_type: bedtime_plan_worked_out
+    sensor:
+      - name: "Bedtime plan"
+        unique_id: bedtime_plan
+        icon: mdi:bed-clock
+        device_class: timestamp
+        state: "{{ trigger.event.data.bed }}"
+        attributes:
+          wake: "{{ trigger.event.data.wake }}"
+          nudge_at: "{{ trigger.event.data.nudge }}"
+          reason: "{{ trigger.event.data.why }}"
+          sleep_goal: "{{ trigger.event.data.goal }}"
+          falling_asleep_minutes: "{{ trigger.event.data.latency }}"
+          workday: "{{ trigger.event.data.workday }}"
+          # where the wake time came from: plan (the sum), week (the day's set time) or once
+          # (packages/alarms.yaml)
+          source: "{{ trigger.event.data.source }}"
+          # what that morning does, for the wake-up and everything that asks about it
+          setting: "{{ trigger.event.data.setting }}"
+          chosen_off: "{{ trigger.event.data.chosen_off }}"
+
+
+automation:
+  - id: bedtime_plan_works_out
+    alias: "Bedtime plan: work it out"
+    mode: queued
+    max: 25
+    triggers:
       - trigger: homeassistant
         event: start
       - trigger: time
@@ -96,7 +129,7 @@ template:
                     input_datetime.wake_saturday_at, input_datetime.wake_sunday_at]
       - trigger: event
         event_type: bedtime_plan_refresh
-    action:
+    actions:
       - if: "{{ trigger.platform == 'homeassistant' }}"
         then:
           - delay: "00:01:00"
@@ -159,27 +192,19 @@ template:
             {{ {'wake': wake_at.isoformat(), 'bed': bed_at.isoformat(), 'nudge': (bed_at - timedelta(minutes=30)).isoformat(),
                 'why': why, 'goal': goal, 'latency': latency | round(0) | int, 'workday': workday,
                 'source': source, 'setting': setting, 'chosen_off': chosen_off} }}
-    sensor:
-      - name: "Bedtime plan"
-        unique_id: bedtime_plan
-        icon: mdi:bed-clock
-        device_class: timestamp
-        state: "{{ plan.bed }}"
-        attributes:
+      - event: bedtime_plan_worked_out
+        event_data:
           wake: "{{ plan.wake }}"
-          nudge_at: "{{ plan.nudge }}"
-          reason: "{{ plan.why }}"
-          sleep_goal: "{{ plan.goal }}"
-          falling_asleep_minutes: "{{ plan.latency }}"
+          bed: "{{ plan.bed }}"
+          nudge: "{{ plan.nudge }}"
+          why: "{{ plan.why }}"
+          goal: "{{ plan.goal }}"
+          latency: "{{ plan.latency }}"
           workday: "{{ plan.workday }}"
-          # where the wake time came from: plan (the sum), week (the day's set time) or once
-          # (packages/alarms.yaml)
           source: "{{ plan.source }}"
-          # what that morning does, for the wake-up and everything that asks about it
           setting: "{{ plan.setting }}"
           chosen_off: "{{ plan.chosen_off }}"
 
-automation:
   - id: bedtime_nudge
     alias: "Bedtime nudge"
     mode: single

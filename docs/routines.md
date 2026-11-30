@@ -378,9 +378,15 @@ one morning can have a time of its own, just this once, which beats the week. Th
 choosing, so the wake-up, the backstop and the "you dozed off" check all get the same answer instead
 of three slightly different ones. A time you set on purpose is the full alarm even on a day that's
 normally off, since setting 7:00 on a Saturday and then sleeping through it because Saturdays are
-Off would be a pretty stupid way for this to fail. The Alarms page shows the next wake-up big, with
-15 minutes either way, skip, and a preview button that runs the whole sunrise in five minutes and
-then puts the bedroom back, holds and all. Jarvis can set one too ("wake me at 6:30").
+Off would be a pretty stupid way for this to fail. The Alarms page is the next wake-up big, 15
+minutes either way and skip under it, the week as one strip, and everything else a tap away,
+including a preview that runs the whole sunrise in five minutes and then puts the bedroom back,
+holds and all. Jarvis can set one too ("wake me at 6:30").
+
+The plan used to be worked out inside the template sensor itself, and those run one at a time.
+Change two things close together (or anything in the minute after a restart, while it waited for
+the calendar) and the second got turned away, and the sensor went unavailable. Now an automation
+works it out, queued, and hands it to the sensor.
 
 Then the backstop, because one chain of logic is one chain that can break, and an alarm that errors
 every minute from its first tick looks, from bed, exactly like no alarm. It shares nothing with the

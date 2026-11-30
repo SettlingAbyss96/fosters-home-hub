@@ -86,6 +86,13 @@ input_datetime:
     has_time: true
 
 template:
+  # on while the next morning has a time of its own, so the dashboard can offer to undo it
+  - binary_sensor:
+      - name: "Wake-up set once"
+        unique_id: wake_up_set_once
+        icon: mdi:alarm-plus
+        state: "{{ state_attr('sensor.bedtime_plan', 'source') == 'once' }}"
+
   # The next seven mornings, from the one the plan's on. The first is the plan's own (it knows
   # tomorrow's meetings), the rest are the same sum without them
   - sensor:

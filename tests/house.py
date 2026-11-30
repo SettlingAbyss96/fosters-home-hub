@@ -258,6 +258,9 @@ class House:
             domain, name = service.split("/")
             if hass.states.get(entity) is not None and hass.services.has_service(domain, name):
                 await hass.services.async_call(domain, name, {"entity_id": entity, **data}, blocking=True)
+        # what those set off (the bedtime plan working itself out) finishes first, so a test's own
+        # states land on top instead of under it
+        await house.settle()
         for entity, value in (states or {}).items():
             house.set(entity, value)
         await house.settle()
