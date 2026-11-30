@@ -1,0 +1,94 @@
+"""Patterns (packages/patterns.yaml): each night against its plan, each morning from the alarm to the
+door, a bedtime target that steps from where you really are, and the runways that put the time on
+the screen when it matters."""
+from datetime import date, timedelta
+
+TUESDAY = "2026-10-13"
+
+
+async def plan_tonight(house, hhmm):
+    await house.hass.services.async_call("input_datetime", "set_datetime",
+                                         {"entity_id": "input_datetime.tonight_plan", "datetime": f"{TUESDAY} {hhmm}:00"}, blocking=True)
+    await house.settle()
+
+
+async def test_minutes_on_a_screen_past_the_plan_are_counted(house_at):
+    house = await house_at(f"{TUESDAY} 21:00", {"sensor.computer_monitor_power_state": "PowerOn",
+                                                "sensor.computer_session_state": "Unlocked", "binary_sensor.tv_picture": "off"})
+    await plan_tonight(house, "21:30")
+    await house.advance(minutes=20)
+    assert float(house.state("input_number.tonight_screen_minutes")) == 0, "before the plan doesn't count"
+    await house.advance(minutes=30)
+    assert 18 <= float(house.state("input_number.tonight_screen_minutes")) <= 21
+    house.set("sensor.computer_session_state", "Locked")
+    await house.advance(minutes=10)
+    n = float(house.state("input_number.tonight_screen_minutes"))
+    await house.advance(minutes=10)
+    assert float(house.state("input_number.tonight_screen_minutes")) == n, "a locked computer isn't a screen"
+
+
+async def test_the_night_is_written_down_with_its_plan(house_at):
+    house = await house_at(f"{TUESDAY} 21:00", {"sensor.computer_monitor_power_state": "PowerOn",
+                                                "sensor.computer_session_state": "Unlocked"})
+    await plan_tonight(house, "21:30")
+    await house.advance(minutes=60)
+    # the ring syncs the night the next morning
+    house.set("sensor.oura_ring_total_sleep_duration", "5.5")
+    house.set("sensor.oura_ring_bedtime_start", "2026-10-14T05:30:00+00:00")   # 1:30 AM local
+    house.set("sensor.oura_ring_bedtime_end", "2026-10-14T11:10:00+00:00")
+    await house.settle()
+    (n,) = house.hass.states.get("sensor.sleep_log").attributes["nights"]
+    assert n["night"] == TUESDAY and n["bed"] == 450 and n["plan"] == 210
+    assert 25 <= n["pc"] <= 31
+
+
+async def test_a_morning_from_the_alarm_to_the_door(house_at):
+    house = await house_at(f"{TUESDAY} 05:00", {"person.resident": "home", "sensor.seen_up": "2026-10-12T23:00:00+00:00"})
+    await house.hass.services.async_call("input_boolean", "turn_on", {"entity_id": "input_boolean.waking_up"}, blocking=True)
+    await house.advance(minutes=40)
+    house.set("sensor.seen_up", "2026-10-13T09:40:00+00:00")
+    await house.advance(minutes=60)
+    assert house.state("binary_sensor.morning_runway") == "on"
+    house.set("person.resident", "not_home")
+    await house.settle()
+    m = house.hass.states.get("sensor.morning_log").attributes["mornings"][-1]
+    assert m["alarm"] == 300 and m["up"] == 340 and m["left"] == 400
+    assert house.state("binary_sensor.morning_runway") == "off"
+
+
+def week(bed, n=7):
+    end = date.fromisoformat(TUESDAY) - timedelta(days=1)
+    return [{"night": (end - timedelta(days=n - 1 - i)).isoformat(), "wd": (end - timedelta(days=n - 1 - i)).weekday(),
+             "bed": bed, "up": 300, "hours": 5.0, "score": 60, "readiness": 60, "hrv": 45, "rhr": 55, "latency": 15,
+             "deep": 1.0, "temp": 0, "plan": 210, "tv": 120 if i % 2 else 0, "pc": 0} for i in range(n)]
+
+
+async def test_the_target_steps_from_where_you_are(house_at):
+    house = await house_at(f"{TUESDAY} 19:00", {})
+    house.hass.bus.async_fire("sleep_log_seed", {"nights": week(450)})          # asleep around 1:30
+    await plan_tonight(house, "21:30")
+    from homeassistant.util import dt as dt_util
+    t = dt_util.as_local(dt_util.parse_datetime(house.hass.states.get("sensor.bedtime_target").state))
+    assert (t.date().isoformat(), t.hour, t.minute) == ("2026-10-14", 1, 15), t
+    assert house.state("binary_sensor.evening_runway") == "off", "three hours before 1:15 is 10:15"
+    await house.advance(minutes=200)
+    house.set("binary_sensor.asleep", "off")     # the empty bench house looks asleep by now; someone's up
+    await house.settle()
+    assert house.state("binary_sensor.evening_runway") == "on"
+
+
+async def test_the_pattern_lines(house_at):
+    house = await house_at(f"{TUESDAY} 12:00", {})
+    house.hass.bus.async_fire("sleep_log_seed", {"nights": week(450, 35)})
+    ms = [{"date": (date.fromisoformat(TUESDAY) - timedelta(days=i)).isoformat(), "wd": (date.fromisoformat(TUESDAY) - timedelta(days=i)).weekday(),
+           "alarm": 300, "up": 360 if i < 7 else 320, "left": 400 + i} for i in range(1, 29)]
+    house.hass.bus.async_fire("morning_log_seed", {"mornings": list(reversed(ms))})
+    await house.settle()
+    house.hass.bus.async_fire("lately_refresh")
+    await house.settle()
+    f = {x["key"]: x for x in house.hass.states.get("sensor.lately").attributes["facts"]}
+    assert f["past_plan"]["text"] == "Asleep after the planned bedtime on 7 of the last 7 nights"
+    assert f["past_plan"]["vs"] == "typically 4 h after it" and f["past_plan"]["tone"] == "bad"
+    assert f["screens_after"]["text"].startswith("Past the plan: the TV on 3 nights")
+    assert f["alarm_to_up"]["text"] == "1 h from the alarm to first seen up, usually" and f["alarm_to_up"]["tone"] == "bad"
+    assert f["leaving"]["text"].startswith("Out of the door between")

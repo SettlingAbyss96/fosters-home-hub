@@ -1,0 +1,326 @@
+# Lately: the things that change without you deciding they should. A dashboard already says what's
+# on and what's running, and what you chose to do (print something, run the vacuum) you know about.
+# What nobody notices is the drift: going to sleep 40 minutes later than a month ago, a fortnight of
+# lower HRV, a week out of the house twice as much as usual, laundry that used to be every four days
+# and is now every nine. sensor.lately puts those lines together once an hour, each one the number,
+# how far it is from your own usual, and whether that's good, bad or only different
+# (custom_templates/lately.jinja):
+#
+#   sleep   from the nightly log (packages/health.yaml): when you fall asleep and wake, hours, how
+#           far short of the goal, how regular, whether it's drifting week on week, weekends
+#           against weeknights, runs of short nights, how long it takes to drop off, deep sleep
+#   body    HRV, resting heart rate, skin temperature against the ring's own baseline, steps
+#   life    time out of the house, the washer (finished cycles: the running flag flickers several
+#           times a load), the desk, the TV
+#   vacuum  for its own page: runs that didn't mop, the part due next, when the water runs out
+#
+# "Usual" is the three weeks before this one for the house's hours and counts, and the four weeks
+# before the last seven nights for sleep and the body, so one odd week is measured against something
+# steadier than another week. The Trends page shows every line, Home the four that moved furthest.
+#
+# The hours and counts are history_stats over the recorder, rolling windows, so they're right from
+# the first start instead of a week later
+sensor:
+  - platform: history_stats
+    name: "Lately home"
+    unique_id: lately_home
+    entity_id: person.resident
+    state: home
+    type: time
+    start: "{{ now() - timedelta(days=7) }}"
+    end: "{{ now() }}"
+  - platform: history_stats
+    name: "Lately home before"
+    unique_id: lately_home_before
+    entity_id: person.resident
+    state: home
+    type: time
+    start: "{{ now() - timedelta(days=28) }}"
+    end: "{{ now() - timedelta(days=7) }}"
+  - platform: history_stats
+    name: "Lately desk"
+    unique_id: lately_desk
+    entity_id: binary_sensor.at_the_desk
+    state: "on"
+    type: time
+    start: "{{ now() - timedelta(days=7) }}"
+    end: "{{ now() }}"
+  - platform: history_stats
+    name: "Lately desk before"
+    unique_id: lately_desk_before
+    entity_id: binary_sensor.at_the_desk
+    state: "on"
+    type: time
+    start: "{{ now() - timedelta(days=28) }}"
+    end: "{{ now() - timedelta(days=7) }}"
+  - platform: history_stats
+    name: "Lately TV"
+    unique_id: lately_tv
+    entity_id: binary_sensor.tv_picture
+    state: "on"
+    type: time
+    start: "{{ now() - timedelta(days=7) }}"
+    end: "{{ now() }}"
+  - platform: history_stats
+    name: "Lately TV before"
+    unique_id: lately_tv_before
+    entity_id: binary_sensor.tv_picture
+    state: "on"
+    type: time
+    start: "{{ now() - timedelta(days=28) }}"
+    end: "{{ now() - timedelta(days=7) }}"
+  - platform: history_stats
+    name: "Lately washer"
+    unique_id: lately_washer
+    entity_id: sensor.washer_current_status
+    state: end
+    type: count
+    start: "{{ now() - timedelta(days=7) }}"
+    end: "{{ now() }}"
+  - platform: history_stats
+    name: "Lately washer before"
+    unique_id: lately_washer_before
+    entity_id: sensor.washer_current_status
+    state: end
+    type: count
+    start: "{{ now() - timedelta(days=28) }}"
+    end: "{{ now() - timedelta(days=7) }}"
+
+template:
+  - triggers:
+      - trigger: homeassistant
+        event: start
+      - trigger: time_pattern
+        minutes: 7
+      - trigger: event
+        event_type: lately_refresh
+      - trigger: state
+        entity_id: [sensor.sleep_log, sensor.vacuum_last_run]
+        not_from: [unknown, unavailable]
+    actions:
+      # at startup history_stats may not have answered yet
+      - if: "{{ trigger.platform == 'homeassistant' }}"
+        then:
+          - delay: "00:02:00"
+    sensor:
+      - name: "Lately"
+        unique_id: lately
+        icon: mdi:chart-timeline-variant
+        state: "{{ now().isoformat() }}"
+        attributes:
+          facts: >-
+            {% from 'lately.jinja' import fact, hours, clock, dur, stats %}
+            {% set f = namespace(l=[]) %}
+            {% set P = ['trends', 'home'] %}
+            {# -- sleep, from the nightly log: the last 7 nights against the 28 before them -- #}
+            {% set log = (state_attr('sensor.sleep_log', 'nights') or []) | selectattr('hours', 'gt', 2) | list %}
+            {% set w, p = log[-7:], log[-35:-7] %}
+            {% set fresh = w and ((now().date() - (w[-1].night | as_datetime).date()).days <= 3) %}
+            {% if fresh and w | count >= 4 and p | count >= 5 %}
+              {% set bw, bp = stats(w, 'bed') | from_json, stats(p, 'bed') | from_json %}
+              {% set f.l = f.l + [fact('bedtime', P, 'mdi:bed-clock', 'Asleep around ' ~ clock(bw.mean + 1080), bw.mean, bp.mean,
+                                       '', 0, 20, 'down', 'the four weeks before', 'later', 'earlier', true, 60) | from_json] %}
+              {% set uw, up = stats(w, 'up') | from_json, stats(p, 'up') | from_json %}
+              {% set f.l = f.l + [fact('waketime', ['trends'], 'mdi:weather-sunset-up', 'Up around ' ~ clock(uw.mean), uw.mean, up.mean,
+                                       '', 0, 20, '', 'the four weeks before', 'later', 'earlier', true, 60) | from_json] %}
+              {% set hw, hp = stats(w, 'hours') | from_json, stats(p, 'hours') | from_json %}
+              {% set f.l = f.l + [fact('sleep_hours', P, 'mdi:sleep', hours(hw.mean) ~ ' h asleep a night', hw.mean, hp.mean,
+                                       ' h', 1, 0.25, 'up', 'the four weeks before', 'more', 'less', false, 1) | from_json] %}
+              {# how far short of the goal, which an average hides #}
+              {% set goal = states('input_number.sleep_goal') | float(8) %}
+              {% set short = namespace(h=0) %}
+              {% for n in w %}{% set short.h = short.h + [goal - n.hours | float(0), 0] | max %}{% endfor %}
+              {% if short.h >= 2 %}
+                {% set f.l = f.l + [{'key': 'sleep_debt', 'pages': P, 'icon': 'mdi:battery-low',
+                                     'text': hours(short.h) ~ ' h short of your ' ~ hours(goal) ~ ' h goal over ' ~ w | count ~ ' nights',
+                                     'vs': 'about ' ~ dur(short.h * 60 / w | count) ~ ' a night', 'dir': 'down', 'tone': 'bad',
+                                     'score': [short.h / 7, 3] | min | round(2)}] %}{% endif %}
+              {# how regular: the spread of bedtimes #}
+              {% if (bw.sd - bp.sd) | abs >= 15 %}
+                {% set f.l = f.l + [{'key': 'regularity', 'pages': ['trends'], 'icon': 'mdi:sine-wave',
+                                     'text': 'Bedtimes spread over about ' ~ dur(bw.sd * 2),
+                                     'vs': ('less' if bw.sd > bp.sd else 'more') ~ ' regular than the four weeks before (' ~ dur(bp.sd * 2) ~ ')',
+                                     'dir': 'up' if bw.sd > bp.sd else 'down', 'tone': 'bad' if bw.sd > bp.sd else 'good',
+                                     'score': [(bw.sd - bp.sd) | abs / 45, 3] | min | round(2)}] %}{% endif %}
+              {# the drift: a line through the last five weeks of bedtimes and hours #}
+              {% set all5 = log[-35:] %}
+              {% set ba, ha = stats(all5, 'bed') | from_json, stats(all5, 'hours') | from_json %}
+              {% if all5 | count >= 14 and ba.week | abs >= 10 %}
+                {% set f.l = f.l + [{'key': 'bed_drift', 'pages': P, 'icon': 'mdi:trending-up' if ba.week > 0 else 'mdi:trending-down',
+                                     'text': 'Falling asleep ' ~ dur(ba.week) ~ (' later' if ba.week > 0 else ' earlier') ~ ' every week',
+                                     'vs': 'the trend since ' ~ (all5[0].night | as_datetime).strftime('%-d %B'),
+                                     'dir': 'up' if ba.week > 0 else 'down', 'tone': 'bad' if ba.week > 0 else 'good',
+                                     'score': [ba.week | abs / 15, 3] | min | round(2)}] %}{% endif %}
+              {% if all5 | count >= 14 and ha.week | abs >= 0.15 %}
+                {% set f.l = f.l + [{'key': 'hours_drift', 'pages': P, 'icon': 'mdi:trending-down' if ha.week < 0 else 'mdi:trending-up',
+                                     'text': 'Sleep ' ~ ('shrinking' if ha.week < 0 else 'growing') ~ ' by ' ~ dur(ha.week * 60) ~ ' every week',
+                                     'vs': 'the trend since ' ~ (all5[0].night | as_datetime).strftime('%-d %B'),
+                                     'dir': 'down' if ha.week < 0 else 'up', 'tone': 'bad' if ha.week < 0 else 'good',
+                                     'score': [ha.week | abs / 0.25, 3] | min | round(2)}] %}{% endif %}
+              {# weekends against weeknights: Friday and Saturday nights against the rest #}
+              {% set ends = log[-28:] | selectattr('wd', 'in', [4, 5]) | list %}
+              {% set days_ = log[-28:] | rejectattr('wd', 'in', [4, 5]) | list %}
+              {% if ends | count >= 2 and days_ | count >= 4 %}
+                {% set gap = (stats(ends, 'bed') | from_json).mean - (stats(days_, 'bed') | from_json).mean %}
+                {% if gap | abs >= 45 %}
+                  {% set f.l = f.l + [{'key': 'weekend', 'pages': ['trends'], 'icon': 'mdi:calendar-weekend',
+                                       'text': 'Weekend nights asleep ' ~ dur(gap) ~ (' later' if gap > 0 else ' earlier') ~ ' than weeknights',
+                                       'vs': 'over the last four weeks', 'dir': 'up' if gap > 0 else 'down', 'tone': 'neutral',
+                                       'score': [gap | abs / 120, 1] | min | round(2)}] %}{% endif %}
+              {% endif %}
+              {# a run of short nights, which an average smooths over #}
+              {% set run = namespace(n=0, on=true) %}
+              {% for n in log | reverse %}{% if run.on and n.hours | float(0) < 6 %}{% set run.n = run.n + 1 %}{% else %}{% set run.on = false %}{% endif %}{% endfor %}
+              {% if run.n >= 3 %}
+                {% set f.l = f.l + [{'key': 'short_run', 'pages': P, 'icon': 'mdi:alert-circle-outline',
+                                     'text': run.n ~ ' nights in a row under 6 h', 'vs': 'the last one ' ~ hours(log[-1].hours) ~ ' h',
+                                     'dir': 'down', 'tone': 'bad', 'score': [run.n / 2, 3] | min}] %}{% endif %}
+              {% set late = w | selectattr('bed', 'ge', 480) | list | count %}
+              {% set late_before = (p | selectattr('bed', 'ge', 480) | list | count) * 7 / p | count %}
+              {% if late >= 3 %}
+                {% set f.l = f.l + [fact('late_nights', ['trends'], 'mdi:weather-night', late ~ ' of the last ' ~ w | count ~ ' nights asleep after 2 AM',
+                                         late, late_before, '', 0, 1.5, 'down', 'a usual week before', 'more', 'fewer', false, 3) | from_json] %}{% endif %}
+              {% set lw, lp = stats(w, 'latency') | from_json, stats(p, 'latency') | from_json %}
+              {% set f.l = f.l + [fact('latency', ['trends'], 'mdi:timer-sand', dur(lw.mean) ~ ' to fall asleep', lw.mean, lp.mean,
+                                       '', 0, 5, 'down', 'the four weeks before', 'longer', 'shorter', true, 15) | from_json] %}
+              {% set dw, dp = stats(w, 'deep') | from_json, stats(p, 'deep') | from_json %}
+              {% set f.l = f.l + [fact('deep', ['trends'], 'mdi:waves', dur(dw.mean * 60) ~ ' of deep sleep a night', dw.mean * 60, dp.mean * 60,
+                                       '', 0, 10, 'up', 'the four weeks before', 'more', 'less', true, 30) | from_json] %}
+              {# -- the body, which tends to know before you do -- #}
+              {% set vw, vp = stats(w, 'hrv') | from_json, stats(p, 'hrv') | from_json %}
+              {% if vp.mean > 0 %}
+                {% set f.l = f.l + [fact('hrv', P, 'mdi:heart-pulse', 'HRV ' ~ vw.mean | round(0) | int ~ ' ms', vw.mean, vp.mean,
+                                         ' ms', 0, [vp.mean * 0.08, 3] | max, 'up', 'the four weeks before', 'higher', 'lower', false, vp.mean * 0.2) | from_json] %}{% endif %}
+              {% set rw, rp = stats(w, 'rhr') | from_json, stats(p, 'rhr') | from_json %}
+              {% if rp.mean > 0 %}
+                {% set f.l = f.l + [fact('rhr', P, 'mdi:heart', 'Resting heart rate ' ~ rw.mean | round(0) | int, rw.mean, rp.mean,
+                                         ' bpm', 0, 2, 'down', 'the four weeks before', 'higher', 'lower', false, 5) | from_json] %}{% endif %}
+              {% set temps = log[-3:] | map(attribute='temp') | map('float', 0) | list %}
+              {% if temps and temps[-1] | abs >= 0.4 %}
+                {% set f.l = f.l + [{'key': 'temp', 'pages': P, 'icon': 'mdi:thermometer',
+                                     'text': 'Skin temperature ' ~ ('%+.1f' | format(temps[-1])) ~ ' °C off your normal last night',
+                                     'vs': ('three nights running' if temps | select('ge', 0.3) | list | count == 3 else "against the ring's own baseline"),
+                                     'dir': 'up' if temps[-1] > 0 else 'down', 'tone': 'bad' if temps[-1] > 0 else 'neutral',
+                                     'score': [temps[-1] | abs / 0.4, 3] | min | round(2)}] %}{% endif %}
+            {% endif %}
+            {# -- the evening against its plan, and the mornings (packages/patterns.yaml) -- #}
+            {% set pw = (log | selectattr('plan', 'defined') | list)[-7:] %}
+            {% if pw | count >= 4 %}
+              {% set lt = namespace(l=[]) %}
+              {% for n in pw %}{% set lt.l = lt.l + [n.bed - n.plan] %}{% endfor %}
+              {% set over = lt.l | select('gt', 30) | list | count %}
+              {% set med = (lt.l | sort)[lt.l | count // 2] %}
+              {% set f.l = f.l + [{'key': 'past_plan', 'pages': P, 'icon': 'mdi:clock-alert-outline',
+                                   'text': 'Asleep after the planned bedtime on ' ~ over ~ ' of the last ' ~ pw | count ~ ' nights',
+                                   'vs': 'typically ' ~ dur(med) ~ (' after it' if med >= 0 else ' before it'),
+                                   'dir': 'up' if over else 'same', 'tone': 'bad' if over * 2 >= pw | count else ('good' if over == 0 else 'neutral'),
+                                   'score': (over / pw | count * 2) | round(2)}] %}
+              {% set tvn = pw | selectattr('tv', 'ge', 20) | list | count %}
+              {% set pcn = pw | selectattr('pc', 'ge', 20) | list | count %}
+              {% set busy = pw | selectattr('tv', 'defined') | list %}
+              {% set mins = busy | map(attribute='tv') | sum + busy | map(attribute='pc') | sum %}
+              {% set used = (busy | selectattr('tv', 'ge', 20) | list + busy | selectattr('pc', 'ge', 20) | list) | map(attribute='night') | unique | list | count %}
+              {% if tvn + pcn > 0 %}
+                {% set f.l = f.l + [{'key': 'screens_after', 'pages': P, 'icon': 'mdi:television-classic',
+                                     'text': 'Past the plan: the TV on ' ~ tvn ~ ' night' ~ ('' if tvn == 1 else 's') ~ ', the computer ' ~ pcn,
+                                     'vs': 'about ' ~ dur(mins / [used, 1] | max) ~ ' of screens after it on those nights',
+                                     'dir': 'up', 'tone': 'bad' if used >= 3 else 'neutral', 'score': (used / 3) | round(2)}] %}
+              {% endif %}
+            {% endif %}
+            {% set ms = state_attr('sensor.morning_log', 'mornings') or [] %}
+            {% set wu = ms | selectattr('alarm', 'defined') | selectattr('up', 'defined') | list %}
+            {% set mw, mp = wu[-7:], wu[-28:-7] %}
+            {% if mw | count >= 3 and mp | count >= 3 %}
+              {% set a = namespace(w=[], p=[]) %}
+              {% for m in mw %}{% set a.w = a.w + [m.up - m.alarm] %}{% endfor %}
+              {% for m in mp %}{% set a.p = a.p + [m.up - m.alarm] %}{% endfor %}
+              {% set lw, lp = (a.w | sort)[a.w | count // 2], (a.p | sort)[a.p | count // 2] %}
+              {% set f.l = f.l + [fact('alarm_to_up', P, 'mdi:alarm', dur(lw) ~ ' from the alarm to first seen up, usually', lw, lp,
+                                       '', 0, 15, 'down', 'the weeks before', 'longer', 'shorter', true, 45) | from_json] %}
+            {% endif %}
+            {% set lv = (ms | selectattr('wd', 'lt', 5) | selectattr('left', 'defined') | list)[-10:] %}
+            {% if lv | count >= 4 %}
+              {% set need = (today_at(states('input_datetime.work_arrival')) - timedelta(minutes=states('input_number.arrive_early_minutes') | int(0)
+                             + states('input_number.commute_minutes') | int(0))) %}
+              {% set nm = need.hour * 60 + need.minute %}
+              {% set lefts = lv | map(attribute='left') | list %}
+              {% set late = lefts | select('gt', nm + 5) | list | count %}
+              {% set f.l = f.l + [{'key': 'leaving', 'pages': P, 'icon': 'mdi:door-open',
+                                   'text': 'Out of the door between ' ~ clock(lefts | min) ~ ' and ' ~ clock(lefts | max) ~ ' on workdays',
+                                   'vs': 'after ' ~ clock(nm) ~ ', the time to leave, on ' ~ late ~ ' of the last ' ~ lv | count,
+                                   'dir': 'same', 'tone': 'bad' if late * 2 >= lv | count else 'neutral',
+                                   'score': ((lefts | max - lefts | min) / 120) | round(2)}] %}
+            {% endif %}
+            {% set h = 'sensor.health_trends' %}
+            {% set st7, st30 = state_attr(h, 'steps_7d'), state_attr(h, 'steps_30d') %}
+            {% if st7 is number and st30 is number and st30 > 0 %}
+              {% set f.l = f.l + [fact('steps', P, 'mdi:shoe-print', '{:,}'.format(st7 | round(0) | int) ~ ' steps a day',
+                                       st7, st30, '', 0, 800, 'up', 'your 30-day average', 'more', 'fewer', false, st30 * 0.3) | from_json] %}{% endif %}
+            {# -- life: this week against a usual week of the three before -- #}
+            {% macro have(es) %}{{ expand(es) | map(attribute='state') | select('is_number') | list | count == es | count }}{% endmacro %}
+            {% if have(['sensor.lately_home', 'sensor.lately_home_before']) == 'True' %}
+              {% set away = [168 - states('sensor.lately_home') | float, 0] | max %}
+              {% set away_before = [(504 - states('sensor.lately_home_before') | float) / 3, 0] | max %}
+              {% set f.l = f.l + [fact('away', P, 'mdi:map-marker-path', 'Out of the house ' ~ hours(away) ~ ' h this week', away, away_before,
+                                       ' h', 0, 5, '', 'a usual week lately', 'more', 'less', false, [away_before, 10] | max) | from_json] %}
+            {% endif %}
+            {% if have(['sensor.lately_washer', 'sensor.lately_washer_before']) == 'True' %}
+              {% set n = states('sensor.lately_washer') | int %}
+              {% set before = states('sensor.lately_washer_before') | float / 3 %}
+              {% set f.l = f.l + [fact('laundry', P, 'mdi:washing-machine', n ~ ' load' ~ ('' if n == 1 else 's') ~ ' of washing this week',
+                                       n, before | round(1), '', 0, 1, '', 'a usual week lately', 'more', 'fewer', false, [before, 1] | max) | from_json] %}
+              {% set last = states('input_datetime.washer_done_at') | as_datetime(none) %}
+              {% set usual_gap = (21 / states('sensor.lately_washer_before') | float) if states('sensor.lately_washer_before') | float > 0 else none %}
+              {% if last is not none and as_local(last).year > 2000 and usual_gap is not none %}
+                {% set since = (now() - as_local(last)).total_seconds() / 86400 %}
+                {% if since >= [usual_gap * 1.5, 4] | max %}
+                  {% set f.l = f.l + [{'key': 'laundry_gap', 'pages': P, 'icon': 'mdi:tshirt-crew-outline',
+                                       'text': since | round(0) | int ~ ' days since the last wash',
+                                       'vs': 'usually about every ' ~ usual_gap | round(0) | int ~ ' days', 'dir': 'up', 'tone': 'neutral',
+                                       'score': [since / usual_gap - 1, 2] | min | round(2)}] %}{% endif %}
+              {% endif %}
+            {% endif %}
+            {% for key, icon, label, tol in [('desk', 'mdi:desk', 'At the desk', 3), ('tv', 'mdi:television', 'TV on', 2)] %}
+              {% set a, b = 'sensor.lately_' ~ key, 'sensor.lately_' ~ key ~ '_before' %}
+              {% if have([a, b]) == 'True' %}
+                {% set before = states(b) | float / 3 %}
+                {% set f.l = f.l + [fact(key, P, icon, label ~ ' ' ~ hours(states(a)) ~ ' h this week', states(a), before,
+                                         ' h', 0, tol, '', 'a usual week lately', 'more', 'less', false, [before, tol * 3] | max) | from_json] %}
+              {% endif %}
+            {% endfor %}
+            {# -- the vacuum, for its own page: what it does quietly -- #}
+            {% set runs = state_attr('sensor.vacuum_last_run', 'runs') or [] %}
+            {% set pick = namespace(w=[], f=[]) %}
+            {% for r in runs %}{% set t = r.end | as_datetime(none) %}{% if t is not none %}
+              {% if t > now() - timedelta(days=7) %}{% set pick.w = pick.w + [r] %}{% endif %}
+              {% if t > now() - timedelta(days=14) %}{% set pick.f = pick.f + [r] %}{% endif %}{% endif %}{% endfor %}
+            {% set dry = pick.w | rejectattr('mopped') | list | count %}
+            {% if pick.w and dry %}
+              {% set f.l = f.l + [{'key': 'unmopped', 'pages': ['vacuum', 'home'], 'icon': 'mdi:water-off',
+                                   'text': dry ~ ' of ' ~ pick.w | count ~ ' cleans this week went without mopping', 'vs': 'the clean tank was dry or the mop was off',
+                                   'dir': 'down', 'tone': 'bad', 'score': 2}] %}{% endif %}
+            {% set per_week = (pick.f | map(attribute='minutes') | sum) / 60 / 2 %}
+            {% set parts = [('the sensors', 'sensor.robot_vacuum_sensor_time_left'), ('the filter', 'sensor.robot_vacuum_filter_time_left'),
+                            ('the main brush', 'sensor.robot_vacuum_main_brush_time_left'), ('the side brush', 'sensor.robot_vacuum_side_brush_time_left')] %}
+            {% set due = namespace(name=none, hours=999999) %}
+            {% for name, e in parts if states(e) | is_number and states(e) | float < due.hours %}
+              {% set due.name, due.hours = name, states(e) | float %}{% endfor %}
+            {% if due.name and per_week > 0 %}
+              {% set weeks_left = due.hours / per_week %}
+              {% set when = 'now' if due.hours < 1 else ('this week' if weeks_left < 1 else 'in about ' ~ (weeks_left | round(0) | int) ~ ' week' ~ ('' if weeks_left | round(0) == 1 else 's')) %}
+              {% set f.l = f.l + [{'key': 'upkeep', 'pages': ['vacuum'], 'icon': 'mdi:wrench-clock',
+                                   'text': 'Next for the vacuum: ' ~ due.name ~ ', ' ~ when,
+                                   'vs': 'at ' ~ hours(per_week) ~ ' h of cleaning a week', 'dir': 'same',
+                                   'tone': 'bad' if weeks_left < 1 else 'neutral', 'score': 0}] %}
+            {% endif %}
+            {% set size, used = states('input_number.vacuum_clean_tank_size') | float(0), states('counter.vacuum_clean_tank') | float(0) %}
+            {% set washes14 = pick.f | map(attribute='washes') | sum %}
+            {% if size > 0 and washes14 > 0 %}
+              {% set per_day = washes14 / 14 %}
+              {% set days = ((size - used) / per_day) | round(0) | int %}
+              {% set f.l = f.l + [{'key': 'clean_water', 'pages': ['vacuum'], 'icon': 'mdi:water',
+                                   'text': "The clean water's empty" if days <= 0 else ('The clean water lasts until about ' ~ (now() + timedelta(days=days)).strftime('%A')),
+                                   'vs': 'at ' ~ (per_day * 7) | round(0) | int ~ ' mop washes a week', 'dir': 'same',
+                                   'tone': 'bad' if days <= 1 else 'neutral', 'score': 0}] %}
+            {% endif %}
+            {{ f.l }}

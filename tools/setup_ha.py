@@ -74,6 +74,8 @@ DEFAULTS = [
     # mop pads and dust bag never recorded as changed (packages/vacuum.yaml), not changed today
     ("input_datetime.vacuum_mop_pads_changed", "input_datetime/set_datetime", {"date": "2000-01-01"}),
     ("input_datetime.vacuum_dust_bag_changed", "input_datetime/set_datetime", {"date": "2000-01-01"}),
+    # no plan written down yet (packages/patterns.yaml); 6 PM writes tonight's
+    ("input_datetime.tonight_plan", "input_datetime/set_datetime", {"datetime": "2000-01-01 00:00:00"}),
     ("input_datetime.house_error_at", "input_datetime/set_datetime", {"datetime": "2000-01-01 00:00:00"}),
     ("input_datetime.house_error_alerted_at", "input_datetime/set_datetime", {"datetime": "2000-01-01 00:00:00"}),
     ("input_datetime.wake_up_backstop_at", "input_datetime/set_datetime", {"datetime": "2000-01-01 00:00:00"}),

@@ -1,0 +1,75 @@
+{#- One line of "lately" (packages/lately.yaml): what it is now, how far that is from your own usual,
+    and whether that's good, bad or just different.
+      key, pages   what it is and which dashboard pages show it
+      what         the line itself, with the number in it
+      now, before  the number and the usual it's compared with
+      unit         ' h', ' ms', or '' for a count
+      digits       decimals for the change
+      tol          a change smaller than this is "about the same"
+      better       'up', 'down' or '' (neither)
+      than         what it's compared with, in words
+      more, less   the words for the two directions (later and earlier, for a bedtime)
+      as_time      the change is minutes, said as 41 min or 1 h 20 min
+      scale        how big a change counts as a lot, for ranking (a bedtime an hour off is a lot
+                   whatever the clock says); the usual itself, by default
+    Returns JSON: key, pages, icon, text, vs, dir (up, down, same), tone (good, bad, neutral) and
+    score, which is how far it moved for its kind, what Home uses to pick the biggest changes -#}
+{%- macro fact(key, pages, icon, what, now, before, unit='', digits=0, tol=1, better='', than='your usual lately',
+               more='more', less='less', as_time=false, scale=none) -%}
+{%- set n = now | float(0) -%}
+{%- set b = before | float(0) -%}
+{%- set d = n - b -%}
+{%- set dir = 'same' if d | abs < tol else ('up' if d > 0 else 'down') -%}
+{%- set amt = d | abs | round(digits) -%}
+{%- set amt = dur(amt) if as_time else ((amt | int if digits == 0 else amt) ~ unit) -%}
+{%- if dir == 'same' -%}
+  {%- set vs = 'about the same as ' ~ than -%}
+{%- elif b == 0 and not as_time -%}
+  {%- set vs = 'none ' ~ than -%}
+{%- else -%}
+  {%- set vs = amt ~ ' ' ~ (more if d > 0 else less) ~ ' than ' ~ than -%}
+{%- endif -%}
+{%- set tone = 'neutral' if dir == 'same' or not better else ('good' if dir == better else 'bad') -%}
+{%- set sc = scale if scale is not none else [b | abs, tol * 2] | max -%}
+{%- set score = 0 if dir == 'same' else [d | abs / sc, 3] | min -%}
+{{- {'key': key, 'pages': pages, 'icon': icon, 'text': what, 'vs': vs, 'dir': dir, 'tone': tone,
+     'score': (score * (1.5 if tone == 'bad' else 1)) | round(2)} | to_json -}}
+{%- endmacro -%}
+
+{#- hours as people say them: 0.4 h, 6.5 h, 31 h -#}
+{%- macro hours(h) -%}
+{%- set h = h | float(0) -%}{{ (h | round(1)) if h < 10 else (h | round(0) | int) }}
+{%- endmacro -%}
+
+{#- a clock time from minutes after midnight: 151 is 2:31 AM -#}
+{%- macro clock(m) -%}
+{%- set m = (m | float(0) | round(0) | int) % 1440 -%}
+{%- set h = m // 60 -%}{{ (h % 12 or 12) ~ ':' ~ '%02d' | format(m % 60) ~ (' AM' if h < 12 else ' PM') }}
+{%- endmacro -%}
+
+{#- a length of time from minutes: 41 min, 1 h 20 min -#}
+{%- macro dur(m) -%}
+{%- set m = m | float(0) | abs | round(0) | int -%}
+{{- (m ~ ' min') if m < 60 else ((m // 60) ~ ' h' ~ (' ' ~ (m % 60) ~ ' min' if m % 60 else '')) -}}
+{%- endmacro -%}
+
+{#- the mean, spread and weekly drift of one thing in a list of nights: JSON {mean, sd, week},
+    week being how much it moved a week over those nights (a least-squares line through them) -#}
+{%- macro stats(nights, k) -%}
+{%- set xs = nights | map(attribute=k) | map('float', 0) | list -%}
+{%- set n = xs | count -%}
+{%- if n == 0 -%}{{ {'mean': 0, 'sd': 0, 'week': 0} | to_json }}{%- else -%}
+{%- set m = xs | sum / n -%}
+{%- set v = namespace(ss=0, sxy=0, sxx=0, sx=0) -%}
+{%- for x in xs -%}{%- set v.ss = v.ss + (x - m) ** 2 -%}{%- endfor -%}
+{%- set t0 = (nights[0].night | as_datetime).date() -%}
+{%- set days = nights | map(attribute='night') | map('as_datetime') | list -%}
+{%- for i in range(n) -%}{%- set v.sx = v.sx + (days[i].date() - t0).days -%}{%- endfor -%}
+{%- set mx = v.sx / n -%}
+{%- for i in range(n) -%}
+  {%- set dx = (days[i].date() - t0).days - mx -%}
+  {%- set v.sxy = v.sxy + dx * (xs[i] - m) -%}{%- set v.sxx = v.sxx + dx * dx -%}
+{%- endfor -%}
+{{- {'mean': m, 'sd': (v.ss / n) ** 0.5, 'week': (v.sxy / v.sxx * 7) if v.sxx > 0 else 0} | to_json -}}
+{%- endif -%}
+{%- endmacro -%}

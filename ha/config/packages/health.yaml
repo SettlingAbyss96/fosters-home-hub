@@ -73,3 +73,63 @@ template:
           readiness_7d: "{{ (trends.readiness_7 | round(1)) if trends is defined and trends is mapping and trends.get('readiness_7') is not none else this.attributes.get('readiness_7d') }}"
           hrv_7d: "{{ (trends.hrv_7 | round(1)) if trends is defined and trends is mapping and trends.get('hrv_7') is not none else this.attributes.get('hrv_7d') }}"
           steps_7d: "{{ (trends.steps_7 | round(0)) if trends is defined and trends is mapping and trends.get('steps_7') is not none else this.attributes.get('steps_7d') }}"
+          steps_30d: "{{ (trends.steps_30 | round(0)) if trends is defined and trends is mapping and trends.get('steps_30') is not none else this.attributes.get('steps_30d') }}"
+
+  # Sleep log: one line a night, the last 90, for spotting patterns the averages hide (when you go to
+  # bed, how that drifts, weekends against weeknights). The long-term statistics are a number a day
+  # and can't say when you fell asleep, so the house writes it down itself. A night is filed under the
+  # evening it started (asleep at 2 AM on Tuesday is Monday night), and the ring syncs a night in
+  # pieces, so each sync rewrites that night's line rather than adding one. Earlier nights come from
+  # the recorder once, by hand, through sleep_log_seed
+  #   bed   minutes after 6 PM you fell asleep (2:30 AM is 510), so a late night is a bigger number
+  #   up    minutes after midnight you woke
+  - triggers:
+      - trigger: state
+        entity_id: [sensor.oura_ring_bedtime_start, sensor.oura_ring_bedtime_end, sensor.oura_ring_total_sleep_duration,
+                    sensor.oura_ring_sleep_score, sensor.oura_ring_average_sleep_hrv]
+        not_to: [unknown, unavailable]
+      - trigger: event
+        event_type: sleep_log_seed
+        id: seed
+    sensor:
+      - name: "Sleep log"
+        unique_id: sleep_log
+        icon: mdi:bed-clock
+        state: "{{ (this.attributes.nights | default([]) | count) if trigger.id != 'seed' else trigger.event.data.nights | count }}"
+        attributes:
+          nights: >-
+            {% set had = this.attributes.nights | default([]) %}
+            {% if trigger.id == 'seed' %}{{ trigger.event.data.nights }}
+            {% else %}
+              {% set b = states('sensor.oura_ring_bedtime_start') | as_datetime(none) %}
+              {% set e = states('sensor.oura_ring_bedtime_end') | as_datetime(none) %}
+              {% if b is none or e is none or e <= b %}{{ had }}
+              {% else %}
+                {% set bl, el = as_local(b), as_local(e) %}
+                {% set night = (bl - timedelta(hours=12)).date() %}
+                {% set entry = {'night': night | string, 'wd': night.weekday(),
+                                'bed': (bl.hour * 60 + bl.minute - 1080) % 1440, 'up': el.hour * 60 + el.minute,
+                                'hours': states('sensor.oura_ring_total_sleep_duration') | float(0) | round(2),
+                                'score': states('sensor.oura_ring_sleep_score') | int(0),
+                                'readiness': states('sensor.oura_ring_readiness_score') | int(0),
+                                'hrv': states('sensor.oura_ring_average_sleep_hrv') | float(0),
+                                'rhr': states('sensor.oura_ring_lowest_sleep_heart_rate') | float(0),
+                                'latency': states('sensor.oura_ring_sleep_latency') | float(0),
+                                'deep': states('sensor.oura_ring_deep_sleep_duration') | float(0) | round(2),
+                                'temp': states('sensor.oura_ring_temperature_deviation') | float(0)} %}
+                {# the evening against its plan (packages/patterns.yaml): kept from the first write, or taken
+                   from tonight's counts when tonight's plan is this night's #}
+                {% set olds = had | selectattr('night', 'eq', night | string) | list %}
+                {% set old = olds[0] if olds else {} %}
+                {% set pts = state_attr('input_datetime.tonight_plan', 'timestamp') %}
+                {% set pl = as_local(pts | as_datetime) if pts else none %}
+                {% if old.plan is defined %}
+                  {% set entry = dict(entry, plan=old.plan, tv=old.tv, pc=old.pc) %}
+                {% elif pl is not none and (pl - timedelta(hours=12)).date() == night %}
+                  {% set entry = dict(entry, plan=(pl.hour * 60 + pl.minute - 1080) % 1440,
+                                      tv=states('input_number.tonight_tv_minutes') | int(0), pc=states('input_number.tonight_screen_minutes') | int(0)) %}
+                {% endif %}
+                {% set out = (had | rejectattr('night', 'eq', night | string) | list + [entry]) | sort(attribute='night') %}
+                {{ out[-90:] }}
+              {% endif %}
+            {% endif %}

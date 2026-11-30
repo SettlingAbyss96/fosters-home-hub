@@ -1,0 +1,195 @@
+# Patterns: the parts of a day that are hardest to see from inside it, and the screen turned to show
+# them at the moment they matter. The two that go missing most are time in the evening and time in
+# the morning. A bedtime plan built from the alarm backwards can sit hours earlier than when sleep
+# really comes, night after night, with a screen on for most of the gap, and a nudge to be in bed by
+# a time that never happens just gets ignored, which is what nudges that don't match reality are
+# for. Mornings go the same way from the other end: the alarm, then a long stretch before anyone's
+# seen up, then out of the door whenever.
+#
+# So three things here:
+#   - a record of each night against its plan: the plan, and the minutes of TV and of the computer
+#     after it (written into the sleep log, packages/health.yaml), and each morning: the alarm,
+#     first seen up, first out of the door (sensor.morning_log)
+#   - a bedtime target that steps from where you are rather than where the plan says: 15 minutes
+#     earlier than the last week's average, never earlier than the plan, so it's a night you can
+#     actually have and then a little better (sensor.bedtime_target)
+#   - two runways the dashboard shows only when they matter: the evening one from three hours before
+#     the target until you're asleep, with what falling asleep right now would leave before the
+#     alarm, and the morning one from the alarm to the door, counting down to when you need to leave
+#
+# None of this decides anything. The house doesn't diagnose and doesn't nag harder; it puts the time
+# where it can be seen, which is the part that goes missing
+input_datetime:
+  tonight_plan:
+    name: "Tonight's planned bedtime"
+    icon: mdi:bed-clock
+    has_date: true
+    has_time: true
+
+input_number:
+  tonight_tv_minutes:
+    name: "TV after the planned bedtime"
+    icon: mdi:television
+    min: 0
+    max: 1440
+    step: 1
+    mode: box
+  tonight_screen_minutes:
+    name: "Computer after the planned bedtime"
+    icon: mdi:monitor
+    min: 0
+    max: 1440
+    step: 1
+    mode: box
+
+automation:
+  # a new evening at 6 PM: tonight's plan written down, the counts back to 0. The plan can still move
+  # in the evening (a meeting tomorrow), so it follows the sensor until the plan's own time comes
+  - id: patterns_evening
+    alias: "Patterns: tonight's plan"
+    mode: queued
+    triggers:
+      - trigger: time
+        at: "18:00:00"
+        id: reset
+      - trigger: state
+        entity_id: sensor.bedtime_plan
+        id: plan
+    conditions:
+      - "{{ trigger.id == 'reset' or now().hour >= 12 }}"
+    actions:
+      - if: "{{ trigger.id == 'reset' }}"
+        then:
+          - action: input_number.set_value
+            target:
+              entity_id: [input_number.tonight_tv_minutes, input_number.tonight_screen_minutes]
+            data:
+              value: 0
+      - variables:
+          p: "{{ states('sensor.bedtime_plan') | as_datetime(none) }}"
+      - if: "{{ p is not none and p > now() and p - now() < timedelta(hours=14) }}"
+        then:
+          - action: input_datetime.set_datetime
+            target:
+              entity_id: input_datetime.tonight_plan
+            data:
+              timestamp: "{{ p.timestamp() }}"
+
+  # a minute past the plan, awake: which screen was on
+  - id: patterns_night_minute
+    alias: "Patterns: a minute past the planned bedtime"
+    mode: single
+    triggers:
+      - trigger: time_pattern
+        minutes: "/1"
+    conditions:
+      - >-
+        {% set p = state_attr('input_datetime.tonight_plan', 'timestamp') %}
+        {% set p = p | as_datetime if p else none %}
+        {{ p is not none and p <= now() < p + timedelta(hours=10) and not is_state('binary_sensor.asleep', 'on') }}
+    actions:
+      - if: "{{ is_state('binary_sensor.tv_picture', 'on') }}"
+        then:
+          - action: input_number.increment
+            target:
+              entity_id: input_number.tonight_tv_minutes
+      - if: "{{ is_state('sensor.computer_monitor_power_state', 'PowerOn') and is_state('sensor.computer_session_state', 'Unlocked') }}"
+        then:
+          - action: input_number.increment
+            target:
+              entity_id: input_number.tonight_screen_minutes
+
+template:
+  # each morning: when the alarm started, when you were first seen up after it, when you first left
+  # (minutes after midnight). The last 60; earlier ones from the recorder through morning_log_seed
+  - triggers:
+      - trigger: state
+        entity_id: input_boolean.waking_up
+        from: "off"
+        to: "on"
+        id: alarm
+      - trigger: state
+        entity_id: sensor.seen_up
+        not_from: [unknown, unavailable]
+        not_to: [unknown, unavailable]
+        id: up
+      - trigger: state
+        entity_id: person.resident
+        from: home
+        not_to: [unknown, unavailable]
+        id: left
+      - trigger: event
+        event_type: morning_log_seed
+        id: seed
+    sensor:
+      - name: "Morning log"
+        unique_id: morning_log
+        icon: mdi:weather-sunset-up
+        state: "{{ trigger.event.data.mornings | count if trigger.id == 'seed' else this.attributes.mornings | default([]) | count }}"
+        attributes:
+          mornings: >-
+            {% set had = this.attributes.mornings | default([]) %}
+            {% if trigger.id == 'seed' %}{{ trigger.event.data.mornings }}
+            {% else %}
+              {% set today = now().date() | string %}
+              {% set found = had | selectattr('date', 'eq', today) | list %}
+              {% set cur = found[0] if found else {'date': today, 'wd': now().weekday()} %}
+              {% set m = now().hour * 60 + now().minute %}
+              {% if trigger.id == 'alarm' and cur.alarm is not defined %}
+                {% set cur = dict(cur, alarm=m) %}
+              {% elif trigger.id == 'up' and cur.alarm is defined and cur.up is not defined and m >= cur.alarm - 5 %}
+                {% set cur = dict(cur, up=m) %}
+              {% elif trigger.id == 'left' and cur.left is not defined and 4 <= now().hour < 12 %}
+                {% set cur = dict(cur, left=m) %}
+              {% endif %}
+              {% set out = (had | rejectattr('date', 'eq', today) | list + [cur]) | sort(attribute='date') %}
+              {{ out[-60:] }}
+            {% endif %}
+
+  - sensor:
+      # 15 minutes earlier than the last week's average time asleep, rounded to 5 minutes, never
+      # earlier than tonight's plan
+      - name: "Bedtime target"
+        unique_id: bedtime_target
+        icon: mdi:bed-clock
+        device_class: timestamp
+        state: >-
+          {% set ts = state_attr('input_datetime.tonight_plan', 'timestamp') %}
+          {% set p = as_local(ts | as_datetime) if ts else none %}
+          {% if p is none %}{{ none }}{% else %}
+            {% set pm = (p.hour * 60 + p.minute - 1080) % 1440 %}
+            {% set ns = (state_attr('sensor.sleep_log', 'nights') or []) | selectattr('hours', 'gt', 2) | list %}
+            {% set ns = ns[-7:] %}
+            {% set step = (((ns | map(attribute='bed') | sum / ns | count) - 15) / 5) | round(0) * 5 if ns | count >= 3 else pm %}
+            {{ (p + timedelta(minutes=[step, pm] | max - pm)).isoformat() }}
+          {% endif %}
+        attributes:
+          recent: >-
+            {% set ns = ((state_attr('sensor.sleep_log', 'nights') or []) | selectattr('hours', 'gt', 2) | list)[-7:] %}
+            {{ (ns | map(attribute='bed') | sum / ns | count) | round(0) if ns else none }}
+          wake: "{{ state_attr('sensor.bedtime_plan', 'wake') }}"
+          falling_asleep_minutes: "{{ state_attr('sensor.bedtime_plan', 'falling_asleep_minutes') or 15 }}"
+
+  - binary_sensor:
+      # three hours before the target until asleep (or 6 AM)
+      - name: "Evening runway"
+        unique_id: evening_runway
+        icon: mdi:bed-clock
+        state: >-
+          {% set t = states('sensor.bedtime_target') | as_datetime(none) %}
+          {{ t is not none and t - timedelta(hours=3) <= now() < t + timedelta(hours=8) and not is_state('binary_sensor.asleep', 'on') }}
+      # from the alarm until out of the door, on a workday, or two hours past when you needed to go
+      - name: "Morning runway"
+        unique_id: morning_runway
+        icon: mdi:door-open
+        state: >-
+          {% set found = (state_attr('sensor.morning_log', 'mornings') or []) | selectattr('date', 'eq', now().date() | string) | list %}
+          {% set today = found[0] if found else none %}
+          {% set leave = today_at(states('input_datetime.work_arrival')) - timedelta(minutes=states('input_number.arrive_early_minutes') | int(0)
+                         + states('input_number.commute_minutes') | int(0)) %}
+          {{ today is not none and today.alarm is defined and today.left is not defined and now().weekday() < 5
+             and now() < leave + timedelta(hours=2) and is_state('person.resident', 'home') }}
+        attributes:
+          leave_by: >-
+            {{ (today_at(states('input_datetime.work_arrival')) - timedelta(minutes=states('input_number.arrive_early_minutes') | int(0)
+                + states('input_number.commute_minutes') | int(0))).isoformat() }}
