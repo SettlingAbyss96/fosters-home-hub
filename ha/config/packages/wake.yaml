@@ -41,10 +41,12 @@
 #   house not being Away rather than the phone's GPS alone, and the computer only counts as up when
 #   it's unlocked and someone touched it in the last minute and a half, so nothing it does by itself
 #   in the night can switch the alarm off
-#   4. staying up: for 45 minutes after the wake time, if there's been no sign of life for 12
-#      minutes (Hub motion, lights switched, the phone coming off the charger, the TV, the computer)
-#      and the bathroom isn't occupied (a shower is fine), Jarvis asks if you're still with him and
-#      the bedroom goes full again. Five more quiet minutes and it's a critical alert
+#   4. staying up: until the morning's over (an hour after the wake time), if there's been no sign
+#      of life for 12 minutes (Hub motion, lights switched, the phone coming off the charger, the
+#      TV, the computer) and the bathroom isn't occupied (a shower is fine), Jarvis asks if you're
+#      still with him, on the Hub and the computer, nearly as loud as the alarm, and the bedroom
+#      goes full again. Every five quiet minutes after that it's again, at full volume, with a
+#      critical alert. The alarm talking out of the computer never counts as you touching it
 #
 # And a backstop that shares nothing with all of the above but the plan. A start automation that
 # errors every minute from its first tick is all it takes for nothing to happen at all, and you wake
@@ -147,14 +149,31 @@ template:
         icon: mdi:human-greeting
         device_class: timestamp
         state: >-
-          {% set nobody = trigger.platform == 'state' and (
+          {% set ours = namespace(v=false) %}
+          {% if trigger.platform == 'state' and trigger.entity_id == 'sensor.computer_last_active' %}
+            {% set t = trigger.to_state.state | as_datetime(none) %}
+            {% for s in ['script.computer_say', 'script.wake_up_computer_back'] %}
+              {% set c = (state_attr(s, 'last_triggered') ~ '') | as_datetime(none) %}
+              {% if t is not none and c is not none and c - timedelta(seconds=2) <= t <= c + timedelta(seconds=75) %}{% set ours.v = true %}{% endif %}
+            {% endfor %}
+          {% endif %}
+          {# the house talking out of the computer isn't you (packages/estimates.yaml, seen_up) #}
+          {% set nobody = ours.v or trigger.platform == 'state' and (
                (trigger.entity_id == 'binary_sensor.tv_picture' and trigger.to_state.state == 'off')
                or (trigger.entity_id == 'sensor.phone_battery_state' and trigger.to_state.state | lower == 'full')) %}
           {# nobody keeps the last one, if there is one: a fresh house has none yet #}
           {{ (this.state if this is defined and this.state | as_datetime(none) is not none else none) if nobody else now().isoformat() }}
         attributes:
           what: >-
-            {% set nobody = trigger.platform == 'state' and (
+            {% set ours = namespace(v=false) %}
+            {% if trigger.platform == 'state' and trigger.entity_id == 'sensor.computer_last_active' %}
+              {% set t = trigger.to_state.state | as_datetime(none) %}
+              {% for s in ['script.computer_say', 'script.wake_up_computer_back'] %}
+                {% set c = (state_attr(s, 'last_triggered') ~ '') | as_datetime(none) %}
+                {% if t is not none and c is not none and c - timedelta(seconds=2) <= t <= c + timedelta(seconds=75) %}{% set ours.v = true %}{% endif %}
+              {% endfor %}
+            {% endif %}
+            {% set nobody = ours.v or trigger.platform == 'state' and (
                  (trigger.entity_id == 'binary_sensor.tv_picture' and trigger.to_state.state == 'off')
                  or (trigger.entity_id == 'sensor.phone_battery_state' and trigger.to_state.state | lower == 'full')) %}
             {% if nobody %}{{ this.attributes.get('what') if this is defined else none }}
@@ -274,16 +293,18 @@ script:
                 for_each: "{{ dawn_lit }}"
                 sequence:
                   - variables:
-                      # by the clock, so a restart mid-sunrise carries on at the right colour
-                      p: "{{ [[(now().timestamp() - started_ts | float(0)) / span | float, 0] | max, 1] | min }}"
-                  - if: "{{ p < 0.75 }}"
+                      # by the clock, so a restart mid-sunrise carries on at the right colour. Rounded:
+                      # unrounded, the very first step came out as 1.07e-05, which Home
+                      # Assistant keeps as text, and the first dawn step errored (30 November)
+                      p: "{{ ([[(now().timestamp() - started_ts | float(0)) / span | float, 0] | max, 1] | min) | round(4) }}"
+                  - if: "{{ p | float(0) < 0.75 }}"
                     then:
                       - action: script.light_set
                         continue_on_error: true
                         data:
                           entity: "{{ repeat.item }}"
-                          level: "{{ (2 + 58 * (p / 0.75) ** 1.5) | round(0) | int }}"
-                          hs: "{{ [(28 * p / 0.75) | round(1), 100 if p < 0.35 else (100 - 34 * ([(p - 0.35) / 0.4, 1] | min)) | round(1)] }}"
+                          level: "{{ (2 + 58 * (p | float(0) / 0.75) ** 1.5) | round(0) | int }}"
+                          hs: "{{ [(28 * (p | float(0)) / 0.75) | round(1), 100 if p | float(0) < 0.35 else (100 - 34 * ([(p | float(0) - 0.35) / 0.4, 1] | min)) | round(1)] }}"
                           fade: 55
                           priority: 1
                           hold: "{% from 'control.jinja' import param %}{{ param('alarm_hold_minutes') }}"
@@ -293,8 +314,8 @@ script:
                         continue_on_error: true
                         data:
                           entity: "{{ repeat.item }}"
-                          level: "{{ (60 + 40 * (p - 0.75) / 0.25) | round(0) | int }}"
-                          kelvin: "{{ (2700 + 500 * (p - 0.75) / 0.25) | round(0) | int }}"
+                          level: "{{ (60 + 40 * (p | float(0) - 0.75) / 0.25) | round(0) | int }}"
+                          kelvin: "{{ (2700 + 500 * (p | float(0) - 0.75) / 0.25) | round(0) | int }}"
                           fade: 55
                           priority: 1
                           hold: "{% from 'control.jinja' import param %}{{ param('alarm_hold_minutes') }}"
@@ -323,16 +344,18 @@ script:
                 for_each: "{{ dawn_lit }}"
                 sequence:
                   - variables:
-                      # by the clock, so a restart mid-sunrise carries on at the right colour
-                      p: "{{ [[(now().timestamp() - started_ts | float(0)) / span | float, 0] | max, 1] | min }}"
-                  - if: "{{ p < 0.75 }}"
+                      # by the clock, so a restart mid-sunrise carries on at the right colour. Rounded:
+                      # unrounded, the very first step came out as 1.07e-05, which Home
+                      # Assistant keeps as text, and the first dawn step errored (30 November)
+                      p: "{{ ([[(now().timestamp() - started_ts | float(0)) / span | float, 0] | max, 1] | min) | round(4) }}"
+                  - if: "{{ p | float(0) < 0.75 }}"
                     then:
                       - action: script.light_set
                         continue_on_error: true
                         data:
                           entity: "{{ repeat.item }}"
-                          level: "{{ (2 + 58 * (p / 0.75) ** 1.5) | round(0) | int }}"
-                          hs: "{{ [(28 * p / 0.75) | round(1), 100 if p < 0.35 else (100 - 34 * ([(p - 0.35) / 0.4, 1] | min)) | round(1)] }}"
+                          level: "{{ (2 + 58 * (p | float(0) / 0.75) ** 1.5) | round(0) | int }}"
+                          hs: "{{ [(28 * (p | float(0)) / 0.75) | round(1), 100 if p | float(0) < 0.35 else (100 - 34 * ([(p | float(0) - 0.35) / 0.4, 1] | min)) | round(1)] }}"
                           fade: 55
                           priority: 1
                           hold: "{% from 'control.jinja' import param %}{{ param('alarm_hold_minutes') }}"
@@ -342,8 +365,8 @@ script:
                         continue_on_error: true
                         data:
                           entity: "{{ repeat.item }}"
-                          level: "{{ (60 + 40 * (p - 0.75) / 0.25) | round(0) | int }}"
-                          kelvin: "{{ (2700 + 500 * (p - 0.75) / 0.25) | round(0) | int }}"
+                          level: "{{ (60 + 40 * (p | float(0) - 0.75) / 0.25) | round(0) | int }}"
+                          kelvin: "{{ (2700 + 500 * (p | float(0) - 0.75) / 0.25) | round(0) | int }}"
                           fade: 55
                           priority: 1
                           hold: "{% from 'control.jinja' import param %}{{ param('alarm_hold_minutes') }}"
@@ -646,12 +669,18 @@ automation:
         {% set life = states('sensor.last_sign_of_life') | as_datetime(none) %}
         {% set nudged = states('input_datetime.wake_up_nudged') | as_datetime(none) %}
         {{ seen >= states('input_datetime.wake_up_started') and at is not none
-           and now() < as_local(at) + timedelta(minutes=45)
+           and now() < as_local(at) + timedelta(minutes=58)
            and (life is none or (now() - life).total_seconds() > 12 * 60)
            and (nudged is none or (now() - as_local(nudged)).total_seconds() > 5 * 60) }}
+    # As loud as the alarm, and out of the computer too. On 30 November these were the Hub alone at
+    # its everyday volume (and the Hub's in the cafe, not the bedroom) plus phone alerts, which don't
+    # wake me, and they gave up 45 minutes after the wake time. Four went by and I slept through all
+    # of them. Now the first is most of the way up, every one after is full, the computer says it in
+    # the bedroom, and they keep coming until the morning's over (wake_up_ends, an hour in)
     actions:
       - variables:
           second: "{{ states('input_datetime.wake_up_nudged') >= states('input_datetime.wake_up_seen') }}"
+          said: "Still with me«, sir»? It's {{ now().strftime('%-I:%M') }}."
       - action: input_datetime.set_datetime
         target:
           entity_id: input_datetime.wake_up_nudged
@@ -659,13 +688,27 @@ automation:
           datetime: "{{ now().strftime('%Y-%m-%d %H:%M:%S') }}"
       - action: script.wake_up_bedroom_full
         continue_on_error: true
+      - action: media_player.volume_set
+        continue_on_error: true
+        target:
+          entity_id: media_player.hub_500_voice_media_player
+        data:
+          volume_level: "{{ 1.0 if second else 0.9 }}"
       - action: assist_satellite.announce
         continue_on_error: true
         target:
           entity_id: assist_satellite.hub_500_voice_assist_satellite
         data:
-          message: "Still with me«, sir»? It's {{ now().strftime('%-I:%M') }}."
+          message: "{{ said }}"
           preannounce: true
+      - action: script.turn_on
+        continue_on_error: true
+        target:
+          entity_id: script.computer_say
+        data:
+          variables:
+            message: "{{ said }}"
+            volume: "{{ 1.0 if second else 0.8 }}"
       - action: notify.mobile_app_phone
         continue_on_error: true
         data:
@@ -676,6 +719,30 @@ automation:
             actions:
               - action: WAKE_UP_CONFIRMED
                 title: "I'm up"
+
+  # A sign of life after a nudge: the Hub and the computer back to their everyday volume, so the
+  # rest of the morning isn't shouted
+  - id: wake_up_nudge_answered
+    alias: "Wake-up: a nudge answered"
+    triggers:
+      - trigger: state
+        entity_id: sensor.last_sign_of_life
+        not_to: [unavailable, unknown]
+    conditions:
+      - condition: state
+        entity_id: input_boolean.waking_up
+        state: "on"
+      - "{{ states('input_datetime.wake_up_nudged') >= states('input_datetime.wake_up_seen') and states('input_datetime.wake_up_seen') >= states('input_datetime.wake_up_started') }}"
+      - "{{ trigger.from_state is not none and trigger.to_state.state != trigger.from_state.state }}"
+    actions:
+      - action: script.wake_up_computer_back
+        continue_on_error: true
+      - action: media_player.volume_set
+        continue_on_error: true
+        target:
+          entity_id: media_player.hub_500_voice_media_player
+        data:
+          volume_level: "{{ states('input_number.jarvis_normal_volume') | float(0.66) }}"
 
   # A restart in the middle of the morning kills the running script but not input_boolean.waking_up.
   # If it's still on and the morning isn't over, carry on: the rest of the sunrise if it's not wake

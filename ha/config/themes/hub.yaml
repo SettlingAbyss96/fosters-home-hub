@@ -2,101 +2,103 @@
 # no card-mod, so an update doesn't break it. Colours are Apple's dark-mode system colours, text
 # levels are its label greys (60% and 30%), and the wallpaper is gradients rather than a picture, so
 # it's sharp at any size and costs the Hub's little PC nothing to draw.
-Hub: &hub
-  # type: the phone's own San Francisco on an iPhone, Inter (www/inter) anywhere else
-  ha-font-family-body: '-apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, system-ui, sans-serif'
-  ha-font-family-heading: '-apple-system, BlinkMacSystemFont, "SF Pro Display", Inter, system-ui, sans-serif'
-  ha-font-weight-heading: "600"
-
-  # colour
-  primary-color: "#0A84FF"
-  accent-color: "#FF9F0A"
-  primary-text-color: "#FFFFFF"
-  secondary-text-color: "rgba(235, 235, 245, 0.6)"
-  disabled-text-color: "rgba(235, 235, 245, 0.3)"
-  text-primary-color: "#FFFFFF"
-  divider-color: "rgba(84, 84, 88, 0.6)"
-  primary-background-color: "#0B0C10"
-  secondary-background-color: "#1C1C1E"
-  card-background-color: "#1C1C1E"
-  ha-dialog-surface-background: "#1C1C1E"
-  error-color: "#FF453A"
-  warning-color: "#FF9F0A"
-  success-color: "#30D158"
-  info-color: "#0A84FF"
-  state-icon-color: "rgba(235, 235, 245, 0.6)"
-  state-active-color: "#FF9F0A"
-  state-light-on-color: "#FFD60A"
-  state-switch-on-color: "#30D158"
-  state-input_boolean-on-color: "#30D158"
-  state-media_player-on-color: "#0A84FF"
-  state-vacuum-on-color: "#64D2FF"
-  state-binary_sensor-active-color: "#FF9F0A"
-
-  # the wallpaper: three soft colour fields over near-black
-  lovelace-background: >-
-    radial-gradient(60% 70% at 12% 18%, #3B2A63 0%, rgba(0,0,0,0) 70%) fixed,
-    radial-gradient(55% 60% at 88% 8%, #1D4E63 0%, rgba(0,0,0,0) 70%) fixed,
-    radial-gradient(70% 70% at 70% 100%, #5A2A3F 0%, rgba(0,0,0,0) 70%) fixed,
-    #0B0C10
-
-  # cards: dark glass, one radius, a hairline instead of a shadow
-  ha-card-background: "rgba(28, 28, 32, 0.58)"
-  ha-card-border-radius: "24px"
-  ha-card-border-width: "1px"
-  ha-card-border-color: "rgba(255, 255, 255, 0.08)"
-  ha-card-box-shadow: "none"
+Hub:
+  # the blur's the one thing Hub wall does differently, so it sits out here, not in the shared part
   ha-card-backdrop-filter: "blur(24px) saturate(160%)"
-  ha-section-background-color: "rgba(0, 0, 0, 0)"
-  ha-heading-card-title-font-size: "20px"
+  <<: &hub
+    # type: the phone's own San Francisco on an iPhone, Inter (www/inter) anywhere else
+    ha-font-family-body: '-apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, system-ui, sans-serif'
+    ha-font-family-heading: '-apple-system, BlinkMacSystemFont, "SF Pro Display", Inter, system-ui, sans-serif'
+    ha-font-weight-heading: "600"
 
-  # form fields (dropdowns, text boxes, the entity rows' selects) in the same dark glass
-  ha-color-form-background: "rgba(255, 255, 255, 0.08)"
-  input-fill-color: "rgba(255, 255, 255, 0.08)"
-  mdc-text-field-fill-color: "rgba(255, 255, 255, 0.08)"
-  mdc-select-fill-color: "rgba(255, 255, 255, 0.08)"
-  input-ink-color: "#FFFFFF"
-  mdc-text-field-ink-color: "#FFFFFF"
-  mdc-select-ink-color: "#FFFFFF"
-  input-label-ink-color: "rgba(235, 235, 245, 0.6)"
-  mdc-text-field-label-ink-color: "rgba(235, 235, 245, 0.6)"
-  mdc-select-label-ink-color: "rgba(235, 235, 245, 0.6)"
-  input-idle-line-color: "rgba(255, 255, 255, 0.12)"
-  mdc-select-idle-line-color: "rgba(255, 255, 255, 0.12)"
-  mdc-select-dropdown-icon-color: "rgba(235, 235, 245, 0.6)"
-  # switches green with a white knob, the way Settings draws them
-  switch-checked-color: "#FFFFFF"
-  switch-checked-button-color: "#FFFFFF"
-  switch-checked-track-color: "#30D158"
-  switch-unchecked-button-color: "#FFFFFF"
-  switch-unchecked-track-color: "rgba(120, 120, 128, 0.32)"
-  ha-switch-checked-background-color: "#30D158"
-  md-switch-selected-handle-color: "#FFFFFF"
-  md-switch-selected-hover-handle-color: "#FFFFFF"
-  md-switch-selected-focus-handle-color: "#FFFFFF"
-  md-switch-selected-pressed-handle-color: "#FFFFFF"
-  md-switch-selected-track-color: "#30D158"
-  md-switch-selected-hover-track-color: "#30D158"
-  md-switch-selected-focus-track-color: "#30D158"
-  md-switch-selected-pressed-track-color: "#30D158"
-  md-switch-selected-icon-color: "#30D158"
+    # colour
+    primary-color: "#0A84FF"
+    accent-color: "#FF9F0A"
+    primary-text-color: "#FFFFFF"
+    secondary-text-color: "rgba(235, 235, 245, 0.6)"
+    disabled-text-color: "rgba(235, 235, 245, 0.3)"
+    text-primary-color: "#FFFFFF"
+    divider-color: "rgba(84, 84, 88, 0.6)"
+    primary-background-color: "#0B0C10"
+    secondary-background-color: "#1C1C1E"
+    card-background-color: "#1C1C1E"
+    ha-dialog-surface-background: "#1C1C1E"
+    error-color: "#FF453A"
+    warning-color: "#FF9F0A"
+    success-color: "#30D158"
+    info-color: "#0A84FF"
+    state-icon-color: "rgba(235, 235, 245, 0.6)"
+    state-active-color: "#FF9F0A"
+    state-light-on-color: "#FFD60A"
+    state-switch-on-color: "#30D158"
+    state-input_boolean-on-color: "#30D158"
+    state-media_player-on-color: "#0A84FF"
+    state-vacuum-on-color: "#64D2FF"
+    state-binary_sensor-active-color: "#FF9F0A"
 
-  # the top bar and the sidebar, quiet
-  app-header-background-color: "rgba(11, 12, 16, 0.72)"
-  app-header-text-color: "#FFFFFF"
-  app-header-border-bottom: "1px solid rgba(255, 255, 255, 0.06)"
-  sidebar-background-color: "#0B0C10"
-  sidebar-text-color: "rgba(235, 235, 245, 0.75)"
-  sidebar-icon-color: "rgba(235, 235, 245, 0.6)"
-  sidebar-selected-text-color: "#FFFFFF"
-  sidebar-selected-icon-color: "#FF9F0A"
+    # the wallpaper: three soft colour fields over near-black
+    lovelace-background: >-
+      radial-gradient(60% 70% at 12% 18%, #3B2A63 0%, rgba(0,0,0,0) 70%) fixed,
+      radial-gradient(55% 60% at 88% 8%, #1D4E63 0%, rgba(0,0,0,0) 70%) fixed,
+      radial-gradient(70% 70% at 70% 100%, #5A2A3F 0%, rgba(0,0,0,0) 70%) fixed,
+      #0B0C10
 
-  # what the cards on the house's dashboards use (tools/dashboard.py and the house's own)
-  hub-glass: "rgba(28, 28, 32, 0.58)"
-  hub-glass-border: "rgba(255, 255, 255, 0.08)"
-  hub-on: "rgba(255, 255, 255, 0.94)"
-  hub-label: "rgba(235, 235, 245, 0.6)"
-  hub-label-on: "rgba(60, 60, 67, 0.65)"
+    # cards: dark glass, one radius, a hairline instead of a shadow
+    ha-card-background: "rgba(28, 28, 32, 0.58)"
+    ha-card-border-radius: "24px"
+    ha-card-border-width: "1px"
+    ha-card-border-color: "rgba(255, 255, 255, 0.08)"
+    ha-card-box-shadow: "none"
+    ha-section-background-color: "rgba(0, 0, 0, 0)"
+    ha-heading-card-title-font-size: "20px"
+
+    # form fields (dropdowns, text boxes, the entity rows' selects) in the same dark glass
+    ha-color-form-background: "rgba(255, 255, 255, 0.08)"
+    input-fill-color: "rgba(255, 255, 255, 0.08)"
+    mdc-text-field-fill-color: "rgba(255, 255, 255, 0.08)"
+    mdc-select-fill-color: "rgba(255, 255, 255, 0.08)"
+    input-ink-color: "#FFFFFF"
+    mdc-text-field-ink-color: "#FFFFFF"
+    mdc-select-ink-color: "#FFFFFF"
+    input-label-ink-color: "rgba(235, 235, 245, 0.6)"
+    mdc-text-field-label-ink-color: "rgba(235, 235, 245, 0.6)"
+    mdc-select-label-ink-color: "rgba(235, 235, 245, 0.6)"
+    input-idle-line-color: "rgba(255, 255, 255, 0.12)"
+    mdc-select-idle-line-color: "rgba(255, 255, 255, 0.12)"
+    mdc-select-dropdown-icon-color: "rgba(235, 235, 245, 0.6)"
+    # switches green with a white knob, the way Settings draws them
+    switch-checked-color: "#FFFFFF"
+    switch-checked-button-color: "#FFFFFF"
+    switch-checked-track-color: "#30D158"
+    switch-unchecked-button-color: "#FFFFFF"
+    switch-unchecked-track-color: "rgba(120, 120, 128, 0.32)"
+    ha-switch-checked-background-color: "#30D158"
+    md-switch-selected-handle-color: "#FFFFFF"
+    md-switch-selected-hover-handle-color: "#FFFFFF"
+    md-switch-selected-focus-handle-color: "#FFFFFF"
+    md-switch-selected-pressed-handle-color: "#FFFFFF"
+    md-switch-selected-track-color: "#30D158"
+    md-switch-selected-hover-track-color: "#30D158"
+    md-switch-selected-focus-track-color: "#30D158"
+    md-switch-selected-pressed-track-color: "#30D158"
+    md-switch-selected-icon-color: "#30D158"
+
+    # the top bar and the sidebar, quiet
+    app-header-background-color: "rgba(11, 12, 16, 0.72)"
+    app-header-text-color: "#FFFFFF"
+    app-header-border-bottom: "1px solid rgba(255, 255, 255, 0.06)"
+    sidebar-background-color: "#0B0C10"
+    sidebar-text-color: "rgba(235, 235, 245, 0.75)"
+    sidebar-icon-color: "rgba(235, 235, 245, 0.6)"
+    sidebar-selected-text-color: "#FFFFFF"
+    sidebar-selected-icon-color: "#FF9F0A"
+
+    # what the cards on the house's dashboards use (tools/dashboard.py and the house's own)
+    hub-glass: "rgba(28, 28, 32, 0.58)"
+    hub-glass-border: "rgba(255, 255, 255, 0.08)"
+    hub-on: "rgba(255, 255, 255, 0.94)"
+    hub-label: "rgba(235, 235, 245, 0.6)"
+    hub-label-on: "rgba(60, 60, 67, 0.65)"
 
 # The Hub's own screen: the same, without the blur (a gradient behind glass looks the same
 # blurred or not, and the screen's PC would be doing it for nothing) and with no header room

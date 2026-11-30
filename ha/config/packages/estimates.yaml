@@ -26,10 +26,20 @@ template:
         from: "off"
         to: "on"
         id: hub
+      # Not while the house is the one using the computer: the alarm talking out of it, or putting
+      # its volume back, then a minute and a bit after. On 30 November the computer counted as
+      # active 19 s after the alarm spoke through it and kept at it for a minute, and the alarm
+      # stopped right there. Whether that was a hand on the mouse or Windows answering the house's
+      # own commands, it isn't proof of anyone up, and a real touch a minute later still counts
       - trigger: template
         value_template: >-
           {% set t = states('sensor.computer_last_active') | as_datetime(none) %}
-          {{ is_state('sensor.computer_session_state', 'Unlocked') and t is not none and (now() - t).total_seconds() < 90 }}
+          {% set ours = namespace(v=false) %}
+          {% for s in ['script.computer_say', 'script.wake_up_computer_back'] %}
+            {% set c = (state_attr(s, 'last_triggered') ~ '') | as_datetime(none) %}
+            {% if t is not none and c is not none and c - timedelta(seconds=2) <= t <= c + timedelta(seconds=75) %}{% set ours.v = true %}{% endif %}
+          {% endfor %}
+          {{ is_state('sensor.computer_session_state', 'Unlocked') and t is not none and (now() - t).total_seconds() < 90 and not ours.v }}
         id: laptop
       - trigger: event
         event_type: wake_up_confirmed

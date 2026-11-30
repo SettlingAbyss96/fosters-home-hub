@@ -257,14 +257,14 @@ script:
             - repeat:
                 for_each: "{{ dawn }}"
                 sequence:
-                  - if: "{{ p < 0.75 }}"
+                  - if: "{{ p | float(0) < 0.75 }}"
                     then:
                       - action: script.light_set
                         continue_on_error: true
                         data:
                           entity: "{{ repeat.item }}"
-                          level: "{{ (2 + 58 * (p / 0.75) ** 1.5) | round(0) | int }}"
-                          hs: "{{ [(28 * p / 0.75) | round(1), 100 if p < 0.35 else (100 - 34 * ([(p - 0.35) / 0.4, 1] | min)) | round(1)] }}"
+                          level: "{{ (2 + 58 * (p | float(0) / 0.75) ** 1.5) | round(0) | int }}"
+                          hs: "{{ [(28 * (p | float(0)) / 0.75) | round(1), 100 if p | float(0) < 0.35 else (100 - 34 * ([(p | float(0) - 0.35) / 0.4, 1] | min)) | round(1)] }}"
                           fade: 0
                           priority: 1
                           hold: "{{ gap / 60 + 2 }}"
@@ -274,8 +274,8 @@ script:
                         continue_on_error: true
                         data:
                           entity: "{{ repeat.item }}"
-                          level: "{{ (60 + 40 * (p - 0.75) / 0.25) | round(0) | int }}"
-                          kelvin: "{{ (2700 + 500 * (p - 0.75) / 0.25) | round(0) | int }}"
+                          level: "{{ (60 + 40 * (p | float(0) - 0.75) / 0.25) | round(0) | int }}"
+                          kelvin: "{{ (2700 + 500 * (p | float(0) - 0.75) / 0.25) | round(0) | int }}"
                           fade: 0
                           priority: 1
                           hold: "{{ gap / 60 + 2 }}"

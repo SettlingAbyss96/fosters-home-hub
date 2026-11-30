@@ -2,8 +2,12 @@
 same trigger path a real morning takes: an alarm tested by calling its script directly can pass
 every test and still never start on its own."""
 
+from datetime import timedelta
+
 import pytest
 from homeassistant.core import Context
+
+from house import CONFIG
 
 TUESDAY = "2026-10-13"  # a workday: the bench's plan works back from 7:00 to a 5:25 wake (tests/house.py)
 
@@ -57,6 +61,22 @@ async def test_a_restart_mid_dawn_carries_on_at_the_right_colour(house_at):
     await house.advance(minutes=8)                           # 5:10
     assert house.is_on("light.bedroom_light")
 
+async def test_the_sunrise_sum_is_a_number_a_moment_in(house_at):
+    # 30 November: a few milliseconds into the sunrise the sum came out as 1.07e-05, which Home
+    # Assistant keeps as text, and the first dawn step errored. The bench's clock is frozen, so the
+    # real run never sees that moment: this renders the script's own template at it instead
+    import re
+    from homeassistant.helpers.template import Template
+    house = await house_at(f"{TUESDAY} 04:55", {})
+    text = (CONFIG / "packages" / "wake.yaml").read_text(encoding="utf-8")
+    sums = re.findall(r'^ +p: "(.+)"$', text, re.M)
+    assert sums, "the sunrise's p template"
+    for tpl in sums:
+        for ago in (0.0000107 * 1500, 0.016, 0.5):
+            p = Template(tpl, house.hass).async_render({"started_ts": house.now().timestamp() - ago, "span": 1500.0})
+            assert isinstance(p, float), f"{tpl} gave {p!r}"
+
+
 @pytest.mark.expect_errors("didn't answer")
 async def test_a_dead_bedroom_light_doesnt_stop_the_alarm(house_at):
     house = await house_at(f"{TUESDAY} 04:50", {"input_select.house_mode": "Night"})
@@ -109,6 +129,49 @@ async def test_typing_at_the_computer_stops_the_alarm(house_at):
     assert house.attr("sensor.seen_up", "how") == "typing at the computer"
     await house.advance(minutes=15)
     assert not house.said("Time to get up")
+
+
+async def test_the_alarms_own_voice_on_the_computer_isnt_me_up(house_at):
+    # 30 November: the computer was unlocked, the alarm said good morning through it, and 19 s
+    # later the computer counted as active. That stopped the alarm with nobody up
+    house = await house_at(f"{TUESDAY} 04:50", {"input_select.house_mode": "Night",
+                                               "sensor.computer_session_state": "Unlocked"})
+    await house.advance(minutes=36)  # 5:26, good morning on the Hub and the computer
+    assert house.said("Good morning")
+    assert house.called("tts.speak", message="Good morning")
+    house.set("sensor.computer_last_active", (house.now() - timedelta(seconds=30)).isoformat())
+    await house.settle()
+    assert not house.state("sensor.seen_up").startswith(TUESDAY)
+    await house.advance(minutes=10)  # 5:36
+    assert house.said("Time to get up"), "the alarm carries on"
+
+
+async def test_up_at_the_alarm_then_back_to_bed_gets_the_whole_house(house_at):
+    # the rest of 30 November: up at the computer for a minute, back to bed. The nudges were the Hub
+    # alone, in the cafe, at its everyday volume, and they stopped 45 minutes in
+    house = await house_at(f"{TUESDAY} 04:50", {"input_select.house_mode": "Night",
+                                               "sensor.computer_session_state": "Unlocked"})
+    await house.advance(minutes=38)  # 5:28, well clear of the alarm's own voice
+    house.set("sensor.computer_last_active", house.now().isoformat())
+    await house.settle()
+    assert house.attr("sensor.seen_up", "how") == "typing at the computer"
+    house.forget()
+    await house.advance(minutes=14)  # 5:42, twelve quiet minutes
+    assert house.said("Still with me")
+    assert house.called("tts.speak", message="Still with me"), "the computer's in the bedroom"
+    assert house.called("media_player.volume_set", entity_id="media_player.hub_500_voice_media_player", volume_level="0.9")
+    house.forget()
+    await house.advance(minutes=5)   # 5:47
+    assert house.called("media_player.volume_set", entity_id="media_player.hub_500_voice_media_player", volume_level="1.0")
+    assert house.phoned("Tap if you're up")
+    house.forget()
+    await house.advance(minutes=30)  # 6:17, past where it used to give up
+    assert house.said("Still with me")
+    house.forget()
+    house.set("binary_sensor.hub_500_motion", "on")
+    await house.settle()
+    assert house.called("media_player.volume_set", entity_id="media_player.hub_500_voice_media_player", volume_level="0.66"), \
+        "seen, so back to the everyday volume"
 
 
 async def test_saying_im_up_stops_the_alarm(house_at):

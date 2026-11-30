@@ -4,9 +4,11 @@
 # The theme (themes/hub.yaml) is the house's look, after Apple's Home app: dark glass cards over a
 # soft wallpaper, one corner radius, Apple's own dark-mode colours and the system font (San
 # Francisco on an iPhone, Inter everywhere else, tools/ha-extras.sh). "Hub" is for phones and the
-# computer, "Hub wall" is the same sized for the Hub's own screen (1280 x 720 at its 1.5 scale)
-frontend:
-  themes: !include_dir_merge_named ../themes
+# computer, "Hub wall" is the same sized for the Hub's own screen (1280 x 720 at its 1.5 scale).
+# Home Assistant's own configuration.yaml already loads everything in themes/ (the
+# "frontend: themes: !include_dir_merge_named themes" every install starts with), so there's no
+# frontend: here. Loading the folder twice fails the package setup with a duplicate key error on
+# every restart, which it did from the day the theme went in until I noticed
 
 input_select:
   # the wall screen's room switcher: All shows the favourites

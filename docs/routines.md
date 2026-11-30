@@ -362,11 +362,19 @@ $`w`$ the wake time:
 | $`w + 10`$ | Jarvis at full volume |
 | $`w + 20`$ | a critical alert on the phone (rings through silent and Focus) |
 | $`w + 30`$ | another, at full volume |
-| up, then 12 quiet minutes | "still with me?" and the bedroom back to full |
-| 5 more | the phone screams |
+| up, then 12 quiet minutes | "still with me?" on the Hub and the computer, most of the way up, and the bedroom back to full |
+| every 5 quiet minutes after | the same at full volume, and the phone screams |
 
-The watch after you're up runs for 45 minutes. "Quiet" means no motion, no lights switched, the
-phone still on the charger and the bathroom not occupied (a shower is allowed). Workdays get all of
+The watch after you're up runs until the morning's over, an hour after the wake time. "Quiet" means
+no motion, no lights switched, the phone still on the charger and the bathroom not occupied (a
+shower is allowed). It used to be the Hub alone at its everyday volume, for 45 minutes, and on 30
+November that's exactly how I ended up back asleep. The computer counted as touched 19 seconds
+after the alarm spoke out of it, which ended the alarm, I was on the phone for a few minutes around
+twenty to six, and the four nudges after that came from the cafe at conversation volume plus the
+phone, which doesn't wake me. The computer is the one speaker in the bedroom, so the nudges say it
+there too now. I still don't know if that first touch was my hand or Windows reacting to the house's
+own commands, so the house's own voice on the computer, and the 75 seconds after it, no longer
+counts as anyone up either. Workdays get all of
 it, days off get nothing unless you change the setting on the Alarms page. "Don't wake me
 tomorrow" skips one morning. Switching the sunrise light off mid-sunrise stops the fade but not the
 wake time, because a half-asleep person will absolutely try that.
