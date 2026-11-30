@@ -216,6 +216,13 @@ something else first.
 - The vacuum's pause sent it home on the way out. Started from its own app as the door closed, the
   pause took it for the app's schedule and sent it back 10 seconds later. A start within three
   minutes of the front door gets to clean
+- The vacuum's last clean was a month old all November. The robot lists its runs oldest first and
+  Home Assistant's library took the first as the newest, so leaving sent it out every time, an hour
+  after a clean or not. The house keeps its own record of each run now
+  ([routines.md](routines.md#the-vacuum))
+- Twelve runs didn't mop. The clean tank ran dry twice and the robot just carried on vacuuming, for
+  a week the first time and nearly three the second. The house counts mop washes against each tank
+  and says so a run before it's out
 - Calm jumped. At a fixed 9:30 PM it took the floor lamp to 40% amber in three seconds, whatever the
   bedtime, and the amber itself was a second dimming on top: below 2700 K a lot of colour lamps lose
   most of their light. Calm is the hour before the planned bedtime, on the curve, and the clock's mode

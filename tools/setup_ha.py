@@ -71,6 +71,9 @@ DEFAULTS = [
     ("input_datetime.probably_asleep_since", "input_datetime/set_datetime", {"datetime": "2000-01-01 00:00:00"}),
     ("input_datetime.dozed_off_at", "input_datetime/set_datetime", {"datetime": "2000-01-01 00:00:00"}),
     ("input_datetime.vacuum_asked_at", "input_datetime/set_datetime", {"datetime": "2000-01-01 00:00:00"}),
+    # mop pads and dust bag never recorded as changed (packages/vacuum.yaml), not changed today
+    ("input_datetime.vacuum_mop_pads_changed", "input_datetime/set_datetime", {"date": "2000-01-01"}),
+    ("input_datetime.vacuum_dust_bag_changed", "input_datetime/set_datetime", {"date": "2000-01-01"}),
     ("input_datetime.house_error_at", "input_datetime/set_datetime", {"datetime": "2000-01-01 00:00:00"}),
     ("input_datetime.house_error_alerted_at", "input_datetime/set_datetime", {"datetime": "2000-01-01 00:00:00"}),
     ("input_datetime.wake_up_backstop_at", "input_datetime/set_datetime", {"datetime": "2000-01-01 00:00:00"}),
@@ -962,6 +965,11 @@ def step_vacuum():
         if want != labels:
             ws({"type": "config/area_registry/update", "area_id": a["area_id"], "labels": sorted(want)})
     say(f"vacuum rooms: {len(mapping)} of {len(segs)}")
+    # the robot's own "done that" for the parts it counts, off until asked for: the Done buttons on
+    # the Appliances page press them (script.vacuum_maintained)
+    for e in registry():
+        if e["platform"] == "roborock" and e["entity_id"].startswith("button.") and e["entity_id"].endswith("_consumable")                 and e.get("disabled_by") == "integration":
+            update_entity(e["entity_id"], disabled_by=None)
 
 
 def step_doorbell():

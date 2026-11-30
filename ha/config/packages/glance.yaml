@@ -113,8 +113,19 @@ template:
         state: >-
             {% set a = namespace(out=[]) %}
             {% set dock = states('sensor.robot_vacuum_dock_dock_error') %}
-            {% if dock not in ['ok', 'none', 'unknown', 'unavailable'] %}
-              {% set a.out = a.out + ['«Vacuum» dock: ' ~ dock | replace('_', ' ')] %}{% endif %}
+            {# the tanks in plain words: an empty clean tank doesn't stop it, it just stops mopping #}
+            {% set says = {'water_empty': "«Vacuum»'s clean water is empty, it isn't mopping",
+                           'waste_water_tank_full': "«Vacuum»'s dirty water tank is full"} %}
+            {% if dock in says %}
+              {% set a.out = a.out + [says[dock]] %}
+            {% elif dock not in ['ok', 'none', 'unknown', 'unavailable'] %}
+              {% set a.out = a.out + ['«Vacuum» dock: ' ~ dock | replace('_', ' ')] %}
+            {% else %}
+              {# a heads-up a run before it runs dry (packages/vacuum.yaml counts the washes) #}
+              {% set size = states('input_number.vacuum_clean_tank_size') | float(0) %}
+              {% if size > 0 and size - states('counter.vacuum_clean_tank') | float(0) <= 2 %}
+                {% set a.out = a.out + ["«Vacuum»'s clean water is nearly out"] %}{% endif %}
+            {% endif %}
             {% set err = states('sensor.robot_vacuum_vacuum_error') %}
             {% if err not in ['none', 'unknown', 'unavailable'] %}
               {% set a.out = a.out + ['«Vacuum»: ' ~ err | replace('_', ' ')] %}{% endif %}

@@ -171,7 +171,9 @@ script:
             continue_on_error: true
       - variables:
           vacuum_ready: >-
-            {% set last_clean = states('sensor.robot_vacuum_last_clean_end') | as_datetime(none) %}
+            {# the house's own record (packages/vacuum.yaml) or the robot's, whichever is later #}
+            {% set ends = [states('sensor.vacuum_last_run'), states('sensor.robot_vacuum_last_clean_end')] | map('as_datetime', none) | reject('none') | list %}
+            {% set last_clean = ends | max if ends else none %}
             {{ is_state('vacuum.robot_vacuum', 'docked')
                and states('sensor.robot_vacuum_battery') | float(0) >= 30
                and (last_clean is none or (now() - last_clean).total_seconds() > 20 * 3600) }}
@@ -460,7 +462,8 @@ script:
             {% elif v == 'complete' and states.sensor.klipper_current_print_state.last_changed > since %}{% set out.n = out.n + ['The «klipper» finished its print.'] %}{% endif %}
             {% set w = states('input_datetime.washer_done_at') | as_datetime(none) %}
             {% if w is not none and as_local(w) > since %}{% set out.n = out.n + ['The washing finished at ' ~ as_local(w).strftime('%-I:%M') ~ '.'] %}{% endif %}
-            {% set vac = states('sensor.robot_vacuum_last_clean_end') | as_datetime(none) %}
+            {% set ends = [states('sensor.vacuum_last_run'), states('sensor.robot_vacuum_last_clean_end')] | map('as_datetime', none) | reject('none') | list %}
+            {% set vac = ends | max if ends else none %}
             {% if vac is not none and vac > since %}{% set out.n = out.n + ['The vacuum cleaned while you were out.'] %}{% endif %}
             {% set ring = states('input_datetime.doorbell_last_ring') | as_datetime(none) %}
             {% if ring is not none and as_local(ring) > since %}{% set out.n = out.n + ['The doorbell rang at ' ~ as_local(ring).strftime('%-I:%M') ~ '.'] %}{% endif %}

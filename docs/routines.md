@@ -243,6 +243,35 @@ bedroom door is a hint, not proof: shut late, falling asleep gets a little likel
 opened in the morning, it's someone walking out, which the alarm takes as up, with the 45-minute
 watch behind it in case they went straight back. Every door moving counts as someone inside.
 
+### The vacuum
+
+All of November the robot's own "last clean" said 31 October. Mine hands over its last twenty
+runs oldest first and the library under Home Assistant 2026.11 reads the first one as the newest, so
+the leaving routine, which skips a clean when there's been one in the last 20 hours, sent it out
+every time I left, and the welcome home line about it cleaning never came. The house keeps its own
+record now, `sensor.vacuum_last_run`, built from what the robot reports while it runs: when it
+stopped, the rooms it went through, the minutes, the square metres and how many times it went back
+to wash the mop. Leaving and the briefing go by whichever of that and the robot's own is later, so
+the upstream fix landing won't change anything.
+
+The tanks were the other thing nobody was watching. When the clean water runs out the robot doesn't
+stop, it carries on vacuum-only, and twelve runs between 31 October and 17 November didn't mop with
+nothing louder than a line on the screen to say so. A mop wash is what drains the clean tank and
+fills the dirty one, so the house counts washes, and when the dock says empty or full the count so
+far is the tank's size, averaged with what it learned the time before. Here that's 10 washes for the
+clean tank, five whole mopping runs, and about 12 for the dirty one. Refilling or emptying starts the
+count again, the attention line warns a run before the clean water's out, and anything that starts a
+clean says when it can't mop. Topping a tank up early is invisible to the dock, so that's a tap on
+the page. The mop pads are counted in washes and days against Roborock's 1 to 3 months, the dust bag
+in empties, and the robot's own part counters get their reset buttons next to them.
+
+Starting one by hand is three choices and a button on the Appliances page, what, where and how, and
+the button says in words what's about to happen. Every clean the house starts sets the suction, the
+water and the mop route for that run, so a quick vacuum-only pass on Tuesday doesn't leave
+Wednesday's leaving clean dry. Where it stops holding is the progress. "About 20 minutes left" is the
+robot's cleaning minutes against the middle of the last few whole runs, which is fair for a whole
+clean and means nothing for two rooms, so a few rooms only get minutes and area.
+
 ## Mornings and bedtime
 
 Both go off what actually happened, not a clock, because the clock is the part that's wrong

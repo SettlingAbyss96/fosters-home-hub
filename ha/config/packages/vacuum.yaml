@@ -11,28 +11,297 @@
 # "Start the vacuum in 15 minutes" is a timer here too (timer.vacuum_later). Home Assistant has its
 # own "do this in so many minutes", but it forgets it on a restart and then runs the plain
 # vacuum.start, doors or no doors. "Don't vacuum" (packages/controls.yaml) cancels it
+#
+# Starting a clean by hand is three choices and a button (the Appliances page): what (vacuum and
+# mop, vacuum, mop), where (everywhere it can get to, or the rooms tapped) and how (quick, standard,
+# deep), held in the vacuum_plan_ helpers until Start (script.vacuum_go) and back to the usual run
+# after. Every clean the house starts sets the robot's suction, water and mop route for that run, so
+# a quick vacuum-only pass on Tuesday doesn't leave Wednesday's leaving clean dry
+#
+# The robot's own record of its runs isn't to be trusted here. This one lists its last twenty runs
+# oldest first, and the library under Home Assistant 2026.11 takes the first one as the newest, so
+# "last clean" sat on 31 October all through November, and the leaving routine thought it hadn't
+# cleaned in a month every time (python-roborock fixed it in October; Home Assistant hadn't picked
+# it up yet). So the house keeps its own: sensor.vacuum_last_run, written from the robot's live
+# readings, with the rooms it went through, how long, how much floor, and how many times it went
+# back to wash the mop
+#
+# The dock's two water tanks and the parts that wear get counted the same way. A mop wash is the
+# unit for both tanks: the clean tank lasted 10 washes every time it was measured (five whole
+# mopping runs here), the dirty one about 12. When the dock says a tank's empty or full the count so
+# far teaches the tank's size, and refilling or emptying it starts the count again. The robot
+# doesn't say a word when the clean tank runs dry, it just stops mopping: twelve runs between 31
+# October and 17 November went out vacuum-only before anyone noticed. Roborock gives the mop pads 1 to 3 months and the
+# dust bag "as required", so those are counted from the day they were changed
 timer:
   vacuum_later:
     name: "Vacuum later"
     icon: mdi:robot-vacuum-alert
     restore: true
 
+input_select:
+  vacuum_plan_what:
+    name: "Vacuum: what"
+    icon: mdi:robot-vacuum
+    options: ["Vacuum and mop", "Vacuum", "Mop"]
+    initial: "Vacuum and mop"
+  vacuum_plan_how:
+    name: "Vacuum: how"
+    icon: mdi:speedometer
+    options: ["Quick", "Standard", "Deep"]
+    initial: "Standard"
+
+input_text:
+  # area ids, comma separated; empty is everywhere it can get to
+  vacuum_plan_rooms:
+    name: "Vacuum: rooms"
+    icon: mdi:floor-plan
+    max: 255
+    initial: ""
+
+counter:
+  vacuum_clean_tank:
+    name: "Vacuum clean water: washes since filled"
+    icon: mdi:water
+    restore: true
+  vacuum_dirty_tank:
+    name: "Vacuum dirty water: washes since emptied"
+    icon: mdi:water-opacity
+    restore: true
+  vacuum_mop_pads:
+    name: "Vacuum mop pads: washes since changed"
+    icon: mdi:texture-box
+    restore: true
+  vacuum_dust_bag:
+    name: "Vacuum dust bag: empties since changed"
+    icon: mdi:delete-variant
+    restore: true
+
+input_number:
+  # learned (automation vacuum_tanks), 0 until the dock has said empty or full once
+  vacuum_clean_tank_size:
+    name: "Vacuum clean water: washes per tank"
+    icon: mdi:water
+    min: 0
+    max: 60
+    step: 1
+    mode: box
+  vacuum_dirty_tank_size:
+    name: "Vacuum dirty water: washes per tank"
+    icon: mdi:water-opacity
+    min: 0
+    max: 60
+    step: 1
+    mode: box
+
+input_datetime:
+  vacuum_mop_pads_changed:
+    name: "Vacuum mop pads changed"
+    icon: mdi:texture-box
+    has_date: true
+    has_time: false
+  vacuum_dust_bag_changed:
+    name: "Vacuum dust bag changed"
+    icon: mdi:delete-variant
+    has_date: true
+    has_time: false
+
+template:
+  - triggers:
+      - trigger: state
+        entity_id: binary_sensor.robot_vacuum_cleaning
+        from: "off"
+        to: "on"
+        id: start
+      - trigger: state
+        entity_id: sensor.robot_vacuum_current_room
+        not_from: [unknown, unavailable]
+        not_to: [unknown, unavailable]
+        id: room
+      - trigger: state
+        entity_id: sensor.robot_vacuum_status
+        to: washing_the_mop
+        not_from: [unknown, unavailable]
+        id: wash
+      - trigger: state
+        entity_id: binary_sensor.robot_vacuum_mop_attached
+        from: "off"
+        to: "on"
+        id: mop
+      # the run's own readings (time, area) land a poll or two after it stops
+      - trigger: state
+        entity_id: binary_sensor.robot_vacuum_cleaning
+        from: "on"
+        to: "off"
+        for:
+          seconds: 20
+        id: end
+      # script.vacuum_clean, just before it starts one: whether it's the whole home
+      - trigger: event
+        event_type: vacuum_asked
+        id: asked
+      # earlier runs, worked out from the history once (tools, by hand), so the estimates have
+      # something to go on before the first run
+      - trigger: event
+        event_type: vacuum_runs_seed
+        id: seed
+    sensor:
+      - name: "Vacuum last run"
+        unique_id: vacuum_last_run
+        icon: mdi:robot-vacuum
+        device_class: timestamp
+        state: >-
+          {% if trigger.id == 'end' %}{{ now().isoformat() }}
+          {% elif trigger.id == 'seed' and trigger.event.data.last is defined %}{{ trigger.event.data.last }}
+          {% elif this.state | as_datetime(none) is not none %}{{ this.state }}
+          {% else %}{{ none }}{% endif %}
+        attributes:
+          running: >-
+            {% if trigger.id == 'start' %}{{ true }}
+            {% elif trigger.id in ['end', 'seed'] %}{{ false }}
+            {% else %}{{ this.attributes.running | default(false) }}{% endif %}
+          started: >-
+            {{ now().isoformat() if trigger.id == 'start' else this.attributes.started | default(none) }}
+          # the robot's names for the rooms, in the order it first went into each
+          rooms: >-
+            {% set r = this.attributes.rooms | default([]) %}
+            {% if trigger.id == 'start' %}{{ [] }}
+            {% elif trigger.id == 'room' and this.attributes.running | default(false) and trigger.to_state.state not in r %}{{ r + [trigger.to_state.state] }}
+            {% elif trigger.id == 'seed' %}{{ trigger.event.data.rooms | default(r) }}
+            {% else %}{{ r }}{% endif %}
+          washes: >-
+            {% set w = this.attributes.washes | default(0) | int(0) %}
+            {% if trigger.id == 'start' %}{{ 0 }}
+            {% elif trigger.id == 'wash' and this.attributes.running | default(false) %}{{ w + 1 }}
+            {% elif trigger.id == 'seed' %}{{ trigger.event.data.washes | default(w) }}
+            {% else %}{{ w }}{% endif %}
+          mopped: >-
+            {% if trigger.id == 'start' %}{{ false }}
+            {% elif trigger.id in ['wash', 'mop'] and this.attributes.running | default(false) %}{{ true }}
+            {% elif trigger.id == 'seed' %}{{ trigger.event.data.mopped | default(false) }}
+            {% else %}{{ this.attributes.mopped | default(false) }}{% endif %}
+          minutes: >-
+            {% if trigger.id == 'end' %}{{ states('sensor.robot_vacuum_cleaning_time') | float(0) | round(0) | int }}
+            {% elif trigger.id == 'start' %}{{ 0 }}
+            {% elif trigger.id == 'seed' %}{{ trigger.event.data.minutes | default(0) }}
+            {% else %}{{ this.attributes.minutes | default(0) }}{% endif %}
+          area: >-
+            {% if trigger.id == 'end' %}{{ states('sensor.robot_vacuum_cleaning_area') | float(0) | round(1) }}
+            {% elif trigger.id == 'start' %}{{ 0 }}
+            {% elif trigger.id == 'seed' %}{{ trigger.event.data.area | default(0) }}
+            {% else %}{{ this.attributes.area | default(0) }}{% endif %}
+          # started from here for a few rooms, or the whole home (here, or its own app)
+          whole: >-
+            {{ this.attributes.next_whole | default(true) if trigger.id == 'start' else this.attributes.whole | default(true) }}
+          next_whole: >-
+            {% if trigger.id == 'asked' %}{{ trigger.event.data.whole | default(true) }}
+            {% elif trigger.id == 'end' %}{{ true }}
+            {% else %}{{ this.attributes.next_whole | default(true) }}{% endif %}
+          runs: >-
+            {% set rs = this.attributes.runs | default([]) %}
+            {% if trigger.id == 'end' %}
+              {{ (rs + [{'end': now().isoformat(),
+                         'minutes': states('sensor.robot_vacuum_cleaning_time') | float(0) | round(0) | int,
+                         'area': states('sensor.robot_vacuum_cleaning_area') | float(0) | round(1),
+                         'rooms': this.attributes.rooms | default([]) | count,
+                         'washes': this.attributes.washes | default(0),
+                         'mopped': this.attributes.mopped | default(false),
+                         'whole': this.attributes.whole | default(true)}])[-12:] }}
+            {% elif trigger.id == 'seed' %}{{ trigger.event.data.runs | default(rs) }}
+            {% else %}{{ rs }}{% endif %}
+          # how long a whole clean usually takes, in the robot's own cleaning minutes (washing the
+          # mop doesn't count), from the last few: what "about 20 minutes left" is measured against
+          typical_minutes: >-
+            {% set rs = trigger.event.data.runs | default([]) if trigger.id == 'seed' else this.attributes.runs | default([]) %}
+            {% set ms = rs | selectattr('whole') | map(attribute='minutes') | select('gt', 15) | sort | list %}
+            {{ ms[ms | count // 2] if ms | count >= 3 else none }}
+
 script:
   vacuum_clean:
     alias: "Vacuum the rooms it can get to"
-    description: "Start the «vacuum» on every room whose door isn't shut."
+    description: >-
+      Start the «vacuum» on every room whose door isn't shut, or on the rooms given. What: Vacuum and mop
+      (the usual), Vacuum, or Mop. How: Quick, Standard (the usual) or Deep.
     icon: mdi:robot-vacuum
     mode: single
+    fields:
+      what:
+        description: "Vacuum and mop, Vacuum, or Mop"
+        example: "Vacuum and mop"
+        selector:
+          select:
+            options: ["Vacuum and mop", "Vacuum", "Mop"]
+      how:
+        description: "Quick, Standard or Deep"
+        example: "Standard"
+        selector:
+          select:
+            options: ["Quick", "Standard", "Deep"]
+      rooms:
+        description: "Only these areas (every room it knows when left out)"
+        selector:
+          area:
+            multiple: true
     sequence:
       - variables:
+          w: "{{ what if what is defined and what in ['Vacuum and mop', 'Vacuum', 'Mop'] else 'Vacuum and mop' }}"
+          h: "{{ how if how is defined and how in ['Quick', 'Standard', 'Deep'] else 'Standard' }}"
           doors: >-
             {{ (['binary_sensor.bedroom_door', 'binary_sensor.bathroom_door']
                 + label_entities('room_door') | select('match', 'binary_sensor[.]') | list) | unique | list }}
           shut: "{{ doors | select('is_state', 'off') | map('area_id') | reject('none') | unique | list }}"
-          rooms: "{{ label_areas('vacuum_room') }}"
-          open_rooms: "{{ rooms | reject('in', shut) | list }}"
-      # nothing shut, or no rooms known to pick from: a whole clean
-      - if: "{{ shut | count == 0 or rooms | count == 0 }}"
+          known: "{{ label_areas('vacuum_room') }}"
+          # a list from the dashboard's text helper or from an area picker
+          asked: >-
+            {% set r = rooms if rooms is defined and rooms else [] %}
+            {{ (r.split(',') if r is string else r) | map('trim') | reject('eq', '') | unique | list }}
+          wanted: "{{ asked if asked else known }}"
+          blocked: "{{ wanted | select('in', shut) | list }}"
+          open_rooms: "{{ wanted | reject('in', shut) | list }}"
+          whole: "{{ not asked and (blocked | count == 0 or known | count == 0) }}"
+          # suction off is mop only, water off is vacuum only
+          fan: "{{ 'off' if w == 'Mop' else {'Quick': 'quiet', 'Standard': 'balanced', 'Deep': 'max'}[h] }}"
+          water: "{{ 'off' if w == 'Vacuum' else {'Quick': 'low', 'Standard': 'medium', 'Deep': 'high'}[h] }}"
+          route: "{{ {'Quick': 'fast', 'Standard': 'standard', 'Deep': 'deep_plus'}[h] }}"
+          dry: "{{ w != 'Vacuum' and is_state('sensor.robot_vacuum_dock_dock_error', 'water_empty') }}"
+      - if: "{{ asked and not open_rooms }}"
+        then:
+          - variables:
+              result:
+                skipped: "{{ blocked | map('area_name') | map('lower') | list }}"
+                note: "(not the {{ blocked | map('area_name') | map('lower') | join(' or the ') }}, the door's shut)"
+          - stop: "Nowhere to go"
+            response_variable: result
+      # only what this robot has: another make may not have a water setting or a mop route
+      - if: "{{ fan in (state_attr('vacuum.robot_vacuum', 'fan_speed_list') or []) }}"
+        then:
+          - action: vacuum.set_fan_speed
+            continue_on_error: true
+            target:
+              entity_id: vacuum.robot_vacuum
+            data:
+              fan_speed: "{{ fan }}"
+      - if: "{{ water in (state_attr('select.robot_vacuum_mop_intensity', 'options') or []) }}"
+        then:
+          - action: select.select_option
+            continue_on_error: true
+            target:
+              entity_id: select.robot_vacuum_mop_intensity
+            data:
+              option: "{{ water }}"
+      - if: "{{ w != 'Vacuum' and route in (state_attr('select.robot_vacuum_mop_mode', 'options') or []) }}"
+        then:
+          - action: select.select_option
+            continue_on_error: true
+            target:
+              entity_id: select.robot_vacuum_mop_mode
+            data:
+              option: "{{ route }}"
+      - event: vacuum_asked
+        event_data:
+          whole: "{{ whole }}"
+      # nothing shut and no rooms picked, or no rooms known to pick from: a whole clean
+      - if: "{{ whole }}"
         then:
           - action: vacuum.start
             continue_on_error: true
@@ -47,11 +316,108 @@ script:
               cleaning_area_id: "{{ open_rooms }}"
       - variables:
           result:
-            skipped: "{{ shut | map('area_name') | map('lower') | list }}"
+            skipped: "{{ blocked | map('area_name') | map('lower') | list }}"
             note: >-
-              {% if shut and rooms %}(not the {{ shut | map('area_name') | map('lower') | join(' or the ') }}, the door's shut){% else %}{% endif %}
+              {% set n = [] %}
+              {% if blocked and known %}{% set n = n + ['not the ' ~ blocked | map('area_name') | map('lower') | join(' or the ') ~ ", the door's shut"] %}{% endif %}
+              {% if dry %}{% set n = n + ["no mopping, the clean water tank's empty"] %}{% endif %}
+              {{ '(' ~ n | join('; ') ~ ')' if n else '' }}
       - stop: "Started"
         response_variable: result
+
+  # the page's Start: whatever's picked, then the picks go back to the usual run
+  vacuum_go:
+    alias: "Vacuum: start what's picked"
+    description: "Start the «vacuum» the way the Appliances page has it set."
+    icon: mdi:play
+    mode: single
+    sequence:
+      - action: script.vacuum_clean
+        continue_on_error: true
+        data:
+          what: "{{ states('input_select.vacuum_plan_what') }}"
+          how: "{{ states('input_select.vacuum_plan_how') }}"
+          rooms: "{{ states('input_text.vacuum_plan_rooms') }}"
+      - action: input_select.select_option
+        target:
+          entity_id: input_select.vacuum_plan_what
+        data:
+          option: "Vacuum and mop"
+      - action: input_select.select_option
+        target:
+          entity_id: input_select.vacuum_plan_how
+        data:
+          option: "Standard"
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.vacuum_plan_rooms
+        data:
+          value: ""
+
+  # a room tapped on the page goes in the plan, or out of it if it was in; "all" is everywhere
+  vacuum_plan_room:
+    alias: "Vacuum: pick a room"
+    icon: mdi:floor-plan
+    mode: queued
+    fields:
+      room:
+        description: "An area id, or all"
+        example: "kitchen"
+    sequence:
+      - variables:
+          had: "{{ states('input_text.vacuum_plan_rooms').split(',') | map('trim') | reject('eq', '') | list }}"
+          picked: >-
+            {% if room == 'all' %}{{ [] }}
+            {% elif room in had %}{{ had | reject('eq', room) | list }}
+            {% else %}{{ had + [room] }}{% endif %}
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.vacuum_plan_rooms
+        data:
+          value: "{{ picked | join(',') }}"
+
+  # Done, from the page: a tank refilled or emptied early, new mop pads or a new dust bag, or one of
+  # the parts the robot counts itself (its own reset buttons, which Home Assistant leaves switched
+  # off until tools/setup_ha.py turns them on)
+  vacuum_maintained:
+    alias: "Vacuum: something looked after"
+    icon: mdi:wrench-check
+    mode: queued
+    fields:
+      part:
+        description: "clean_tank, dirty_tank, mop_pads, dust_bag, main_brush, side_brush, filter, sensors or dock_strainer"
+        example: "clean_tank"
+    sequence:
+      - variables:
+          counters:
+            clean_tank: counter.vacuum_clean_tank
+            dirty_tank: counter.vacuum_dirty_tank
+            mop_pads: counter.vacuum_mop_pads
+            dust_bag: counter.vacuum_dust_bag
+          buttons:
+            main_brush: button.robot_vacuum_reset_main_brush_consumable
+            side_brush: button.robot_vacuum_reset_side_brush_consumable
+            filter: button.robot_vacuum_reset_air_filter_consumable
+            sensors: button.robot_vacuum_reset_sensor_consumable
+            dock_strainer: button.robot_vacuum_dock_reset_strainer_consumable
+      - if: "{{ part in counters }}"
+        then:
+          - action: counter.reset
+            target:
+              entity_id: "{{ counters[part] }}"
+      - if: "{{ part in ['mop_pads', 'dust_bag'] }}"
+        then:
+          - action: input_datetime.set_datetime
+            target:
+              entity_id: "input_datetime.vacuum_{{ part }}_changed"
+            data:
+              date: "{{ now().date() | string }}"
+      - if: "{{ part in buttons }}"
+        then:
+          - action: button.press
+            continue_on_error: true
+            target:
+              entity_id: "{{ buttons[part] }}"
 
   vacuum_later:
     alias: "Vacuum in a while"
@@ -81,6 +447,91 @@ script:
         response_variable: result
 
 automation:
+  # Counting the tanks, the mop pads and the dust bag. A wash takes water from the clean tank and
+  # puts it in the dirty one. The dock saying empty or full is the measurement; taking the tank out
+  # and putting it back (the dock sees it) starts again. Topping one up early can't be seen, which
+  # is what the Done buttons on the page are for (script.vacuum_maintained)
+  - id: vacuum_tanks
+    alias: "Vacuum: counting the tanks"
+    mode: queued
+    triggers:
+      - trigger: state
+        entity_id: sensor.robot_vacuum_status
+        to: washing_the_mop
+        not_from: [unknown, unavailable]
+        id: wash
+      - trigger: state
+        entity_id: sensor.robot_vacuum_status
+        to: emptying_the_bin
+        not_from: [unknown, unavailable]
+        id: bin
+      - trigger: state
+        entity_id: sensor.robot_vacuum_dock_dock_error
+        to: water_empty
+        not_from: [unknown, unavailable]
+        id: clean_empty
+      - trigger: state
+        entity_id: sensor.robot_vacuum_dock_dock_error
+        to: waste_water_tank_full
+        not_from: [unknown, unavailable]
+        id: dirty_full
+      - trigger: state
+        entity_id: binary_sensor.robot_vacuum_dock_clean_water_box
+        from: "on"
+        to: "off"
+        id: refilled
+      - trigger: state
+        entity_id: sensor.robot_vacuum_dock_dock_error
+        from: water_empty
+        to: ok
+        id: refilled
+      - trigger: state
+        entity_id: binary_sensor.robot_vacuum_dock_dirty_water_box
+        from: "on"
+        to: "off"
+        id: emptied
+      - trigger: state
+        entity_id: sensor.robot_vacuum_dock_dock_error
+        from: waste_water_tank_full
+        to: ok
+        id: emptied
+    actions:
+      - choose:
+          - conditions: "{{ trigger.id == 'wash' }}"
+            sequence:
+              - action: counter.increment
+                target:
+                  entity_id: [counter.vacuum_clean_tank, counter.vacuum_dirty_tank, counter.vacuum_mop_pads]
+          - conditions: "{{ trigger.id == 'bin' }}"
+            sequence:
+              - action: counter.increment
+                target:
+                  entity_id: counter.vacuum_dust_bag
+          # a few washes in is a tank someone half filled, not its size
+          - conditions: "{{ trigger.id in ['clean_empty', 'dirty_full'] }}"
+            sequence:
+              - variables:
+                  which: "{{ 'clean' if trigger.id == 'clean_empty' else 'dirty' }}"
+                  used: "{{ states('counter.vacuum_' ~ which ~ '_tank') | int(0) }}"
+                  was: "{{ states('input_number.vacuum_' ~ which ~ '_tank_size') | float(0) }}"
+              - if: "{{ used >= 4 }}"
+                then:
+                  - action: input_number.set_value
+                    target:
+                      entity_id: "input_number.vacuum_{{ which }}_tank_size"
+                    data:
+                      value: "{{ ((was + used) / 2) | round(0) if was > 0 else used }}"
+          - conditions: "{{ trigger.id == 'refilled' }}"
+            sequence:
+              - action: counter.reset
+                target:
+                  entity_id: counter.vacuum_clean_tank
+          - conditions: "{{ trigger.id == 'emptied' }}"
+            sequence:
+              - action: counter.reset
+                target:
+                  entity_id: counter.vacuum_dirty_tank
+
   # also fires on start-up for a timer that ran out while Home Assistant was down (restore: true)
   - id: vacuum_later_due
     alias: "Vacuum later: time to go"

@@ -40,7 +40,7 @@ template:
         to: [complete, error, cancelled]
         id: klipper
       - trigger: state
-        entity_id: sensor.robot_vacuum_last_clean_end
+        entity_id: sensor.vacuum_last_run
         not_from: [unknown, unavailable]
         not_to: [unknown, unavailable]
         id: vacuum

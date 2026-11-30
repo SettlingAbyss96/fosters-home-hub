@@ -46,7 +46,7 @@ CONFIG = REPO / "ha" / "config"
 TZ = "America/New_York"
 
 # what gets set up for real. Everything else the packages call is recorded
-DOMAINS = ["input_boolean", "input_datetime", "input_number", "input_select", "input_text", "timer",
+DOMAINS = ["input_boolean", "input_datetime", "input_number", "input_select", "input_text", "timer", "counter",
            "template", "house_control", "script", "automation", "intent_script"]
 
 # The bench's made-up home: a colour floor lamp and a strip in the living room, a kitchen ceiling
