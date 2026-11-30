@@ -92,3 +92,21 @@ async def test_the_pattern_lines(house_at):
     assert f["screens_after"]["text"].startswith("Past the plan: the TV on 3 nights")
     assert f["alarm_to_up"]["text"] == "1 h from the alarm to first seen up, usually" and f["alarm_to_up"]["tone"] == "bad"
     assert f["leaving"]["text"].startswith("Out of the door between")
+
+
+async def test_the_nudge_goes_by_the_stepped_target(house_at):
+    """A week of falling asleep around 1:30 against a 9:30 plan: the nudge comes at 12:45 for 1:15,
+    not at 9:00 for a bedtime that hasn't happened in weeks"""
+    plan = ("2026-10-14T01:30:00+00:00", {"wake": "2026-10-14T09:25:00+00:00", "nudge_at": "2026-10-14T01:00:00+00:00",
+                                          "falling_asleep_minutes": 15})
+    house = await house_at(f"{TUESDAY} 20:45", {"sensor.bedtime_plan": plan, "input_select.house_mode": "Evening",
+                                                "input_boolean.auto_asleep": "off"})
+    house.hass.bus.async_fire("sleep_log_seed", {"nights": week(450)})
+    await plan_tonight(house, "21:30")
+    house.set("sensor.bedtime_plan", plan)
+    await house.advance(minutes=60)
+    assert not house.phoned("Bed"), "nothing at 9:00 any more"
+    await house.advance(minutes=180)          # 0:45
+    house.set("binary_sensor.asleep", "off")
+    await house.advance(minutes=2)
+    assert house.phoned("Asleep by 1:15 gives you 4 hours before 5:25")

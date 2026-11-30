@@ -15,7 +15,8 @@
 # The starting values (tools/ha-apps.sh) are a 9:00 start, 10 minutes early, a 30-minute commute,
 # 45 minutes of morning and 8 hours of sleep. Yours go on the Routines page of the dashboard.
 #
-# The nudge: half an hour before that bedtime, and again at bedtime, if you're home and the house
+# The nudge: half an hour before bedtime, and again at it (the plan, or the stepped target in
+# packages/patterns.yaml when that's later), if you're home and the house
 # isn't already in Night. Jarvis says it on the Hub when the Hub has seen someone in the last 20
 # minutes or you're at the computer (up and about), otherwise the first one goes to the phone and
 # the second is skipped (probably already in bed). At the computer it pops up on the screen as well.
@@ -205,17 +206,29 @@ automation:
           setting: "{{ plan.setting }}"
           chosen_off: "{{ plan.chosen_off }}"
 
+  # The nudge goes by the stepped target (packages/patterns.yaml) when that's later than the plan: a
+  # quarter of an hour earlier than last week's real bedtime, so it asks for a night that can happen.
+  # A nudge for a bedtime hours before the real one only teaches you to ignore it
   - id: bedtime_nudge
     alias: "Bedtime nudge"
     mode: single
     triggers:
       - trigger: time_pattern
         minutes: "/1"
+    variables:
+      bed_at: >-
+        {% set t = states('sensor.bedtime_target') | as_datetime(none) %}
+        {% set p = states('sensor.bedtime_plan') | as_datetime(none) %}
+        {{ (t if t is not none and p is not none and p < t < p + timedelta(hours=8) else p).isoformat() if p is not none else '' }}
+      stepped: >-
+        {% set t = states('sensor.bedtime_target') | as_datetime(none) %}
+        {% set p = states('sensor.bedtime_plan') | as_datetime(none) %}
+        {{ t is not none and p is not none and p < t < p + timedelta(hours=8) }}
     conditions:
       - condition: state
         entity_id: input_boolean.auto_bedtime_nudge
         state: "on"
-      - "{{ (states('sensor.bedtime_plan') | as_datetime(none)) is not none and (state_attr('sensor.bedtime_plan', 'nudge_at') | as_datetime(none)) is not none }}"
+      - "{{ (bed_at | as_datetime(none)) is not none }}"
       - condition: state
         entity_id: input_boolean.keep_me_awake
         state: "off"
@@ -226,9 +239,9 @@ automation:
       # due: the nudge time, then bedtime, then wherever a snooze put it, each only once, and
       # nothing more than two hours past bedtime
       - >-
-        {% set b = states('sensor.bedtime_plan') | as_datetime(none) %}
-        {% set n = state_attr('sensor.bedtime_plan', 'nudge_at') | as_datetime(none) %}
-        {% if b is none or n is none %}false{% else %}
+        {% set b = bed_at | as_datetime(none) %}
+        {% set n = b - timedelta(minutes=30) if b is not none else none %}
+        {% if b is none %}false{% else %}
         {% set snooze = states('input_datetime.bedtime_snooze_until') | as_datetime(none) %}
         {% set last = states('input_datetime.last_bedtime_nudge') | as_datetime(none) %}
         {% set due = [n] + ([b] if now() >= b else []) + ([snooze | as_local] if snooze is not none and snooze | as_local > n else []) %}
@@ -239,7 +252,7 @@ automation:
         {% endif %}
     actions:
       - variables:
-          at_bedtime: "{{ now() >= as_local(states('sensor.bedtime_plan') | as_datetime) }}"
+          at_bedtime: "{{ now() >= as_local(bed_at | as_datetime) }}"
           seen: >-
             {% set last = states('sensor.hub_last_saw_someone') | as_datetime(none) %}
             {{ is_state('binary_sensor.hub_500_motion', 'on') or is_state('binary_sensor.at_the_desk', 'on')
@@ -247,9 +260,13 @@ automation:
           goal: "{{ states('input_number.sleep_goal') | float(8) }}"
           hours: "{{ (goal | string).replace('.0', '').replace('.5', ' and a half').replace('.25', ' and a quarter').replace('.75', ' and three quarters') }}"
           message: >-
-            {% set bt = as_local(states('sensor.bedtime_plan') | as_datetime).strftime('%-I:%M') %}
-            {% set wt = as_local(state_attr('sensor.bedtime_plan', 'wake') | as_datetime).strftime('%-I:%M') %}
-            {% if now() >= as_local(states('sensor.bedtime_plan') | as_datetime) %}It's bedtime«, sir». Up at {{ wt }} tomorrow.
+            {% set b = as_local(bed_at | as_datetime) %}
+            {% set w = as_local(state_attr('sensor.bedtime_plan', 'wake') | as_datetime) %}
+            {% set bt, wt = b.strftime('%-I:%M'), w.strftime('%-I:%M') %}
+            {% set q = (((w - b).total_seconds() / 3600 - (state_attr('sensor.bedtime_plan', 'falling_asleep_minutes') or 15) / 60) * 4) | round(0) / 4 %}
+            {% set gets = (q | string).replace('.0', '').replace('.5', ' and a half').replace('.25', ' and a quarter').replace('.75', ' and three quarters') %}
+            {% if now() >= b %}It's bedtime«, sir». Up at {{ wt }} tomorrow.
+            {% elif stepped %}Asleep by {{ bt }} gives you {{ gets }} hours before {{ wt }}«, sir». A little earlier than last week.
             {% else %}Bed by {{ bt }} gets you {{ hours }} hours before {{ wt }}«, sir».{% endif %}
       - action: input_datetime.set_datetime
         target:
