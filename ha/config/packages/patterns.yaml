@@ -8,7 +8,7 @@
 #
 # So three things here:
 #   - a record of each night against its plan: the plan, and the minutes of TV and of the computer
-#     after it (written into the sleep log, packages/health.yaml), and each morning: the alarm,
+#     in use (real input, packages/computer.yaml) after it (written into the sleep log, packages/health.yaml), and each morning: the alarm,
 #     first seen up, first out of the door (sensor.morning_log)
 #   - a bedtime target that steps from where you are rather than where the plan says: 15 minutes
 #     earlier than the last week's average, never earlier than the plan, so it's a night you can
@@ -35,8 +35,8 @@ input_number:
     step: 1
     mode: box
   tonight_screen_minutes:
-    name: "Computer after the planned bedtime"
-    icon: mdi:monitor
+    name: "Computer in use after the planned bedtime"
+    icon: mdi:keyboard-outline
     min: 0
     max: 1440
     step: 1
@@ -93,7 +93,9 @@ automation:
           - action: input_number.increment
             target:
               entity_id: input_number.tonight_tv_minutes
-      - if: "{{ is_state('sensor.computer_monitor_power_state', 'PowerOn') and is_state('sensor.computer_session_state', 'Unlocked') }}"
+      # in use, not merely on (binary_sensor.computer_in_use, packages/computer.yaml): a screen
+      # left on or woken by Windows isn't you up on it
+      - if: "{{ is_state('binary_sensor.computer_in_use', 'on') }}"
         then:
           - action: input_number.increment
             target:

@@ -6,8 +6,11 @@ rate, how long it took, the planned bedtime and the minutes of TV and computer p
 mornings (POST /nights). This joins each night to the places and trips of that day (hub_places.py):
 
   drivers   for each night, what was true that evening: out after 9 PM, home after 11, a bar, out to
-            eat, a friend's, a coffee shop after 2 PM, a gym or a park, work past 6:30, the TV or the
-            computer on past the planned bedtime, away from home, a Friday or Saturday night
+            eat, a friend's, a coffee shop after 2 PM, a gym or a park, work past 6:30, the TV on or
+            the computer in use past the planned bedtime, away from home, a Friday or Saturday night.
+            In use means real keyboard or mouse input in the last 5 minutes and not input the house
+            caused itself (binary_sensor.computer_in_use): a screen left on or woken by Windows says
+            nothing about you, so it isn't counted
   effects   what each one tends to do, from your own history: the nights with it against the nights
             without, compared like with like (weekend nights against weekend nights, weeknights
             against weeknights, because a Saturday is late for its own reasons) and kept only when
@@ -41,7 +44,7 @@ SPECIFIC = ["bar", "friends", "eat_out", "cafe_pm", "work_late", "travel", "tv",
 WORDS = {"out_late": "out after 9 PM", "home_late": "home after 11 PM", "bar": "at a bar", "eat_out": "out to eat in the evening",
          "friends": "at a friend's in the evening", "cafe_pm": "a coffee shop after 2 PM", "active": "a gym or a park",
          "work_late": "at work past 6:30 PM", "tv": "the TV on past the planned bedtime",
-         "pc": "the computer on past the planned bedtime", "travel": "away from home", "weekend": "a Friday or Saturday night"}
+         "pc": "on the computer past the planned bedtime", "travel": "away from home", "weekend": "a Friday or Saturday night"}
 
 
 def hm(minutes):
@@ -104,7 +107,7 @@ def drivers(n, stays, trips, label, kind):
     if (n.get("tv") or 0) >= 20:
         note("tv", f"the TV {dur(n['tv'])} past the plan")
     if (n.get("pc") or 0) >= 20:
-        note("pc", f"the computer {dur(n['pc'])} past the plan")
+        note("pc", f"on the computer {dur(n['pc'])} past the plan")
     if n.get("wd") in (4, 5):
         d["weekend"] = True
     return d, said

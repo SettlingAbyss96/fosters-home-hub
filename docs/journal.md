@@ -168,6 +168,16 @@ after 11, a bar, dinner out, a friend's, a coffee shop after 2, a gym or a park,
 TV or the computer on past the planned bedtime, away from home, and whether it was a Friday or
 Saturday night.
 
+The computer is the one to be careful with, because it's the easiest thing to count wrong. Its
+screen being on and the session unlocked isn't you on it: Windows wakes itself for updates, a video
+or a game keeps the display up with nobody there, and the first version of this counted the screen
+and handed the computer a 1 h 41 min later bedtime, mostly from the week the computer sat unlocked at
+home while nobody was there. What counts now is `binary_sensor.computer_in_use`: unlocked,
+with real keyboard or mouse input in the last 5 minutes (HASS.Agent reads the time of the last input
+every 15 seconds, and that's the one thing only a person does), and not input the house caused
+itself in the 75 seconds after Jarvis speaks through it. Counted that way the computer drops out of
+the effects altogether, which is the honest answer from the nights there are so far.
+
 From that it learns what each one tends to do to falling asleep, sleep length, HRV, resting heart
 rate and how long it takes to drop off. The nights with it against the nights without, weekend
 nights against weekend nights and weeknights against weeknights, because a Saturday is late for its

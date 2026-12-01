@@ -152,4 +152,5 @@ template:
           {% set ours = states('input_datetime.probably_asleep_since') | as_datetime(none) %}
           {% if oura is not none and ours is not none and (as_local(oura) - as_local(ours)).total_seconds() | abs < 6 * 3600 %}
             {{ ((as_local(ours) - as_local(oura)).total_seconds() / 60) | round(0) | int }}
-          {% else %}{{ this.state if this is defined else none }}{% endif %}
+          {# no guess last night (up typing until sleep, so the house never decided): keep the last number #}
+          {% else %}{{ this.state if this is defined and this.state | is_number else none }}{% endif %}

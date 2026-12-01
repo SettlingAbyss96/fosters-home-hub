@@ -81,9 +81,23 @@ async def test_dozing_off_with_the_lamp_on_turns_it_off(house_at):
     assert house.phoned("dozed off")
 
 
-async def test_the_desk_counts_when_its_in_use_and_doesnt_chatter(house_at):
-    # four days of the desk plug: 55 to 95 W in use, 35 to 40 W locked and charging
+async def test_power_with_the_agent_down_isnt_anyone_at_the_desk(house_at):
+    # six weeks of the record: 86 hours of the desk drawing 53 to 140 W with HASS.Agent not
+    # answering, at every hour of the night. A computer restarted for an update waits at the sign-in
+    # screen, drawing real power, and the agent only starts when someone signs in
     house = await house_at(f"{TUESDAY} 21:00", {"sensor.computer_session_state": "unavailable", "sensor.desk_power": "18"})
+    for watts in (38, 68, 140, 52):
+        house.set("sensor.desk_power", str(watts))
+        await house.advance(seconds=5, step=1)
+        assert house.state("binary_sensor.at_the_desk") == "off", f"{watts} W"
+
+
+async def test_the_desk_counts_when_its_in_use_and_doesnt_chatter(house_at):
+    # watching something without touching it: unlocked, the screen on, real power, touched a few
+    # minutes ago; once on, it stays on down to 5 W under the line
+    house = await house_at(f"{TUESDAY} 21:00", {"sensor.computer_session_state": "Unlocked",
+                                                "sensor.computer_monitor_power_state": "PowerOn", "sensor.desk_power": "18",
+                                                "sensor.computer_last_active": "2026-10-13T20:50:00-04:00"})
     for watts, at_desk in ((38, "off"), (68, "on"), (47, "on"), (44, "off"), (39, "off"), (52, "on")):
         house.set("sensor.desk_power", str(watts))
         await house.advance(seconds=5, step=1)

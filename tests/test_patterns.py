@@ -12,26 +12,47 @@ async def plan_tonight(house, hhmm):
     await house.settle()
 
 
-async def test_minutes_on_a_screen_past_the_plan_are_counted(house_at):
+async def typing(house, minutes):
+    """Someone at the keyboard: HASS.Agent's last input moves along every minute"""
+    for _ in range(minutes):
+        house.set("sensor.computer_last_active", house.now().isoformat())
+        await house.advance(minutes=1)
+
+
+async def test_a_screen_left_on_isnt_you_on_it(house_at):
+    """Unlocked with the screen on and nobody touching it (Windows woke it, a video's keeping it up):
+    not counted. Typing is"""
     house = await house_at(f"{TUESDAY} 21:00", {"sensor.computer_monitor_power_state": "PowerOn",
-                                                "sensor.computer_session_state": "Unlocked", "binary_sensor.tv_picture": "off"})
+                                                "sensor.computer_session_state": "Unlocked", "binary_sensor.tv_picture": "off",
+                                                "sensor.computer_last_active": "2026-10-13T20:00:00-04:00"})
     await plan_tonight(house, "21:30")
-    await house.advance(minutes=20)
-    assert float(house.state("input_number.tonight_screen_minutes")) == 0, "before the plan doesn't count"
-    await house.advance(minutes=30)
-    assert 18 <= float(house.state("input_number.tonight_screen_minutes")) <= 21
+    await house.advance(minutes=50)
+    assert float(house.state("input_number.tonight_screen_minutes")) == 0, "on and unlocked, never touched"
+    await typing(house, 20)
+    assert 18 <= float(house.state("input_number.tonight_screen_minutes")) <= 22
     house.set("sensor.computer_session_state", "Locked")
-    await house.advance(minutes=10)
     n = float(house.state("input_number.tonight_screen_minutes"))
-    await house.advance(minutes=10)
-    assert float(house.state("input_number.tonight_screen_minutes")) == n, "a locked computer isn't a screen"
+    await typing(house, 10)
+    assert float(house.state("input_number.tonight_screen_minutes")) == n, "a locked computer isn't you on it"
+
+
+async def test_input_the_house_caused_isnt_you(house_at):
+    """Jarvis speaking through the computer can move its last input (the alarm on 30 November)"""
+    house = await house_at(f"{TUESDAY} 21:45", {"sensor.computer_session_state": "Unlocked",
+                                                "sensor.computer_last_active": "2026-10-13T20:00:00-04:00"})
+    await plan_tonight(house, "21:30")
+    await house.run("computer_say", message="test")
+    house.set("sensor.computer_last_active", house.now().isoformat())
+    await house.settle()
+    assert house.state("binary_sensor.computer_in_use") == "off"
 
 
 async def test_the_night_is_written_down_with_its_plan(house_at):
     house = await house_at(f"{TUESDAY} 21:00", {"sensor.computer_monitor_power_state": "PowerOn",
                                                 "sensor.computer_session_state": "Unlocked"})
     await plan_tonight(house, "21:30")
-    await house.advance(minutes=60)
+    await house.advance(minutes=30)
+    await typing(house, 30)
     # the ring syncs the night the next morning
     house.set("sensor.oura_ring_total_sleep_duration", "5.5")
     house.set("sensor.oura_ring_bedtime_start", "2026-10-14T05:30:00+00:00")   # 1:30 AM local
@@ -39,7 +60,7 @@ async def test_the_night_is_written_down_with_its_plan(house_at):
     await house.settle()
     (n,) = house.hass.states.get("sensor.sleep_log").attributes["nights"]
     assert n["night"] == TUESDAY and n["bed"] == 450 and n["plan"] == 210
-    assert 25 <= n["pc"] <= 31
+    assert 28 <= n["pc"] <= 33
 
 
 async def test_a_morning_from_the_alarm_to_the_door(house_at):

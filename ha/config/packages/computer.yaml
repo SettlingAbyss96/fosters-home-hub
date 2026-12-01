@@ -10,8 +10,12 @@
 #       - the desk is drawing real power (sensor.desk_power, a measuring plug the desk runs from,
 #         over input_number.desk_in_use_watts), the computer's unlocked with its screen on, and it
 #         was touched in the last 30 minutes: watching something without touching anything
-#       - HASS.Agent isn't answering but the desk is drawing real power (the agent crashed, or
-#         something else at the desk is on)
+#     It used to count the desk drawing real power while HASS.Agent wasn't answering too, for an agent
+#     that crashed with someone at the desk. Six weeks of the record said otherwise: 86 hours of
+#     that, at every hour of the night, at 53 to 140 W, and almost none of it with anyone there. A
+#     computer that's restarted for an update sits at the sign-in screen drawing real power, and the
+#     agent doesn't start until someone signs in, so the asleep filter was reading 3 AM as typing.
+#     With the agent down, power says nothing about a person now
 #     The line starts at 50 W, which fits a laptop on a dock with a monitor: in use that kind of
 #     desk draws 55 to 95 W, locked and charging 35 to 40, asleep 15 to 20. Put yours a little over
 #     what it draws locked. With the line too close to the locked draw, a locked laptop whose agent
@@ -49,6 +53,28 @@ input_number:
 
 template:
   - binary_sensor:
+      # Someone actually on the computer, as strictly as the computer can say it. Of everything it
+      # reports, the time of the last keyboard or mouse input (HASS.Agent reads it every 15 seconds)
+      # is the only thing a person has to do. The screen being on isn't: Windows wakes itself for
+      # updates, a video or a game keeps the display up with nobody there, and a laptop charging
+      # draws as much power as one in use. So this is on only while it's unlocked and there's been
+      # real input in the last 5 minutes, and not input the house caused itself: the 75 seconds after
+      # Jarvis speaks through it or the alarm puts its volume back (the same window as the alarm's
+      # fix, packages/estimates.yaml). The patterns count it after the planned bedtime
+      # (packages/patterns.yaml), and it's what says "the computer kept you up"
+      - name: "Computer in use"
+        unique_id: computer_in_use
+        icon: mdi:keyboard-outline
+        state: >-
+          {% set last = states('sensor.computer_last_active') | as_datetime(none) %}
+          {% set ours = namespace(v=false) %}
+          {% for s in ['script.computer_say', 'script.wake_up_computer_back'] %}
+            {% set c = (state_attr(s, 'last_triggered') ~ '') | as_datetime(none) %}
+            {% if last is not none and c is not none and c - timedelta(seconds=2) <= last <= c + timedelta(seconds=75) %}{% set ours.v = true %}{% endif %}
+          {% endfor %}
+          {{ last is not none and is_state('sensor.computer_session_state', 'Unlocked')
+             and (now() - last).total_seconds() < 300 and not ours.v }}
+
       - name: "At the desk"
         unique_id: at_the_desk
         icon: mdi:laptop-account
@@ -58,12 +84,10 @@ template:
           {% set unlocked = is_state('sensor.computer_session_state', 'Unlocked') %}
           {% set line = states('input_number.desk_in_use_watts') | float(50) %}
           {% set busy = states('sensor.desk_power') | float(0) > (line - 5 if this.state == 'on' else line) %}
-          {% set agent = states('sensor.computer_session_state') not in ['unavailable', 'unknown'] %}
           {% set radar = states('binary_sensor.bedroom_sense_at_the_desk') %}
           {{ (radar == 'on' or (unlocked and idle < 5 * 60)) if radar in ['on', 'off']
              else ((unlocked and idle < 5 * 60)
-                   or (busy and unlocked and is_state('sensor.computer_monitor_power_state', 'PowerOn') and idle < 30 * 60)
-                   or (busy and not agent)) }}
+                   or (busy and unlocked and is_state('sensor.computer_monitor_power_state', 'PowerOn') and idle < 30 * 60)) }}
 
 script:
   computer_say:
