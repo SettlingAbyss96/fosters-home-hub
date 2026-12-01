@@ -30,9 +30,17 @@ rest:
         unique_id: places_patterns
         icon: mdi:map-marker-path
         value_template: "{{ value_json.updated | default('') }}"
-        json_attributes: [facts, today, places, usual_weeks, away_days]
+        json_attributes: [facts, today, places, usual_weeks, away_days, why]
 
 rest_command:
+  # the sleep and morning logs (packages/health.yaml, patterns.yaml), so the Hub can say why a night
+  # went the way it did (hub/hub_why.py)
+  journal_nights:
+    url: "http://{{ states('input_text.hub_address') }}:10231/nights"
+    method: post
+    content_type: "application/json"
+    payload: "{{ {'nights': state_attr('sensor.sleep_log', 'nights') or [], 'mornings': state_attr('sensor.morning_log', 'mornings') or []} | to_json }}"
+    timeout: 15
   journal_point:
     url: "http://{{ states('input_text.hub_address') }}:10231/point"
     method: post
@@ -306,8 +314,28 @@ intent_script:
       text: "{{ action_response.text if action_response is defined else 'Nothing in the journal today yet«, sir».' }}"
 
 automation:
+  # the nights to the Hub whenever the logs change (a state trigger without to: fires on attribute
+  # changes too, which is how a night gets rewritten), at startup, and hourly in case one went missing
+  - id: journal_nights
+    alias: "The nights to the journal"
+    mode: queued
+    max: 5
+    triggers:
+      - trigger: state
+        entity_id: [sensor.sleep_log, sensor.morning_log]
+      - trigger: homeassistant
+        event: start
+      - trigger: time_pattern
+        minutes: 23
+    conditions:
+      - "{{ states('input_text.hub_address') not in ['', 'unknown', 'unavailable'] }}"
+    actions:
+      - action: rest_command.journal_nights
+        continue_on_error: true
+
   # Every new position the phone reports, to the journal on the Hub, with the area of interest
   # Apple's or Google's maps put it in (a market, a park, a campus) when the companion app says
+  # there is one, the street, what the phone was doing and which Wi-Fi it was on
   - id: journal_positions
     alias: "Every position to the journal"
     mode: queued

@@ -26,6 +26,7 @@ about where you've been goes anywhere, and the questions are written here, not b
   POST /answer          {"ask": id, "answer": text, "heard": true}: "" is asked and not answered
   POST /point           {"t", "lat", "lon", "acc", "zone", "aoi"}
   POST /note            {"text"}: a line for the journal with no place
+  POST /nights          {"nights", "mornings"}: Home Assistant's sleep and morning logs, for hub_why.py
   GET  /journal?days=7  the entries, newest first
   GET  /today           today's entries as one spoken paragraph
   GET  /status
@@ -59,6 +60,7 @@ import urllib.request
 from collections import Counter, deque
 
 import hub_places
+import hub_why
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -262,6 +264,23 @@ def patterns(db, cfg, now=None, days=42):
     with LOCK:
         out = hub_places.patterns(segs, lambda s: place_for(db, cfg, s), info, now, home)
         db.commit()
+    # why the nights went the way they did (hub_why.py), from the nights Home Assistant sent
+    stays = [s for s in segs if s["kind"] == "stay"]
+    trips = [s for s in segs if s["kind"] == "trip"]
+    streets = {}
+    for s in stays:
+        if s.get("addr") and s.get("place") not in (None, "home"):
+            streets.setdefault(s["place"], s["addr"])
+
+    def label(pid):
+        if pid == "home":
+            return "home"
+        return info(pid)[0] or (f"somewhere on {streets[pid]}" if pid in streets else "somewhere with no name")
+
+    nights = json.loads(meta(db, "nights") or "[]")
+    w = hub_why.why(nights, stays, trips, label, lambda pid: None if pid == "home" else info(pid)[1], now)
+    out["facts"] += w["facts"]
+    out["why"] = {"nights": w["nights"], "effects": w["effects"]}
     out["updated"] = datetime.fromtimestamp(now).isoformat(timespec="seconds")
     return out
 
@@ -861,10 +880,10 @@ def serve(cfg, db_path, port):
                 db.close()
 
         def do_POST(self):  # noqa: N802
-            if self.path not in ("/point", "/answer", "/note", "/listen"):
+            if self.path not in ("/point", "/answer", "/note", "/listen", "/nights"):
                 return self.reply(404, {"error": "no such thing"})
             try:
-                body = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length", 0)), 100_000)) or b"{}")
+                body = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length", 0)), 1_000_000)) or b"{}")
             except ValueError:
                 return self.reply(400, {"error": "not JSON"})
             db = connect(db_path)
@@ -873,6 +892,11 @@ def serve(cfg, db_path, port):
                     with LOCK:
                         add_point(db, body)
                     self.reply(200, {"ok": True})
+                elif self.path == "/nights":
+                    with LOCK:
+                        meta(db, "nights", json.dumps(body.get("nights") or []))
+                        meta(db, "mornings", json.dumps(body.get("mornings") or []))
+                    self.reply(200, {"ok": True, "nights": len(body.get("nights") or [])})
                 elif self.path == "/listen":
                     got = listen(cfg, body.get("pause"), body.get("wait"), body.get("max"))
                     self.reply(409 if "error" in got else 200, got)

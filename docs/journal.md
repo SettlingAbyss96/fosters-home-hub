@@ -159,6 +159,33 @@ to a geocoder to be found. Friends' places are never asked about. They go into t
 counted in visits rather than hours, because dropping round for twenty minutes matters as much as a
 whole evening, and a regular one you've stopped visiting turns up by name.
 
+## Why a night went the way it did
+
+A trend says bedtime moved. What you actually want to know is why, and that's mostly in what the
+house already saw that evening. Home Assistant sends the nights to the Hub (`POST /nights`, the
+sleep log and the mornings), and `hub/hub_why.py` puts each one next to its day: out after 9, home
+after 11, a bar, dinner out, a friend's, a coffee shop after 2, a gym or a park, work past 6:30, the
+TV or the computer on past the planned bedtime, away from home, and whether it was a Friday or
+Saturday night.
+
+From that it learns what each one tends to do to falling asleep, sleep length, HRV, resting heart
+rate and how long it takes to drop off. The nights with it against the nights without, weekend
+nights against weekend nights and weeknights against weeknights, because a Saturday is late for its
+own reasons. Things come together, though. A bar night is also out late, and might happen to be a
+TV night, so a straight comparison would hand the TV some of the bar's effect. So it goes one driver
+at a time, the strongest first, takes that driver's difference out of its nights, and asks what
+still explains what's left, until nothing does. Nothing is kept with fewer than three nights each
+way, or a difference under one and a half standard errors, or one too small to matter. Forty nights
+is a small sample and this is association, not proof, so the page says "tends to" and gives the
+counts.
+
+Then it explains. Each of the last seven nights is put against its usual (weekend against weekend
+again), and one that moved half an hour or more gets what was there that evening in plain words,
+"home at 11:49 PM; the computer 4 h 48 min past the plan". When nothing the house saw explains a
+late night, it says so rather than guessing, because a phone in bed doesn't show up anywhere. And
+when this week's bedtime moved, the line on Home says which drivers happened more often than usual,
+times what each tends to do.
+
 ## What stays in the house
 
 Asking how the cafe was means the house knowing you were at a cafe, which is exactly the kind of
