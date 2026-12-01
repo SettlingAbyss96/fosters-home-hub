@@ -165,18 +165,18 @@ A trend says bedtime moved. What you actually want to know is why, and that's mo
 house already saw that evening. Home Assistant sends the nights to the Hub (`POST /nights`, the
 sleep log and the mornings), and `hub/hub_why.py` puts each one next to its day: out after 9, home
 after 11, a bar, dinner out, a friend's, a coffee shop after 2, a gym or a park, work past 6:30, the
-TV or the computer on past the planned bedtime, away from home, and whether it was a Friday or
-Saturday night.
+TV on or the computer in use past the planned bedtime, away from home, and whether it was a Friday
+or Saturday night.
 
 The computer is the one to be careful with, because it's the easiest thing to count wrong. Its
 screen being on and the session unlocked isn't you on it: Windows wakes itself for updates, a video
 or a game keeps the display up with nobody there, and the first version of this counted the screen
-and handed the computer a 1 h 41 min later bedtime, mostly from the week the computer sat unlocked at
-home while nobody was there. What counts now is `binary_sensor.computer_in_use`: unlocked,
-with real keyboard or mouse input in the last 5 minutes (HASS.Agent reads the time of the last input
-every 15 seconds, and that's the one thing only a person does), and not input the house caused
-itself in the 75 seconds after Jarvis speaks through it. Counted that way the computer drops out of
-the effects altogether, which is the honest answer from the nights there are so far.
+and blamed the computer for late nights it had nothing to do with, mostly from nights it sat
+unlocked with nobody at it. What counts now is `binary_sensor.computer_in_use`: unlocked, with real
+keyboard or mouse input in the last 5 minutes (HASS.Agent reads the time of the last input every 15
+seconds, and that's the one thing only a person does), and not input the house caused itself in the
+75 seconds after Jarvis speaks through it. Counted that way the computer drops out of the effects
+altogether, which is the honest answer from the nights there are so far.
 
 From that it learns what each one tends to do to falling asleep, sleep length, HRV, resting heart
 rate and how long it takes to drop off. The nights with it against the nights without, weekend
@@ -191,10 +191,10 @@ counts.
 
 Then it explains. Each of the last seven nights is put against its usual (weekend against weekend
 again), and one that moved half an hour or more gets what was there that evening in plain words,
-"home at 11:49 PM; the computer 4 h 48 min past the plan". When nothing the house saw explains a
-late night, it says so rather than guessing, because a phone in bed doesn't show up anywhere. And
-when this week's bedtime moved, the line on Home says which drivers happened more often than usual,
-times what each tends to do.
+"The Local, a bar, until 11:30 PM; on the computer 40 min past the plan". When nothing the house saw
+explains a late night, it says so rather than guessing, because a phone in bed doesn't show up
+anywhere. And when this week's bedtime moved, the line on Home says which drivers happened more
+often than usual, times what each tends to do.
 
 ## What stays in the house
 

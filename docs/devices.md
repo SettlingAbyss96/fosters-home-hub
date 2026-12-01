@@ -41,7 +41,8 @@ These come with the Hub and Home Assistant itself, nothing to set up:
 | `notify.mobile_app_phone` | the same name. The app's own can't be renamed after the phone signs in, so name the phone first, or put the one it got in `devices.phone_notify` and the deploy adds this name on top |
 | `sensor.home_resident_distance`, `sensor.home_resident_direction_of_travel` | the Proximity integration, which the deploy adds |
 | `input_text.home_wifi` | `resident.home_wifi`, your network's name |
-| `sensor.phone_geocoded_location` | the companion app's geocoded location sensor, if you turn it on: its areas of interest name a market or a park for the journal ([journal.md](journal.md)) |
+| `sensor.phone_geocoded_location` | the companion app's geocoded location sensor, if you turn it on: its areas of interest name a market or a park for the journal, and its street and house number name a stop the map doesn't know and find a place you named by its address ([journal.md](journal.md)) |
+| `sensor.phone_activity`, `sensor.phone_bssid`, `sensor.phone_last_update_trigger` | the companion app's motion activity, Wi-Fi access point and update trigger sensors: they tell a drive from a walk, a stay indoors from GPS wandering through the walls, and a zone crossed from a position that arrived late ([journal.md](journal.md#places-trips-and-the-patterns-in-them)) |
 | `zone.work` | a zone you make called Work, big enough for the whole site, so the journal asks about work once a day |
 
 Tested with an iPhone. Android's app has the same sensors under the same names, and the packages
@@ -89,7 +90,7 @@ in `house.toml` empty and nothing is lost but that part.
 | Part | The names it reads | Tested with | In `house.toml` |
 |---|---|---|---|
 | TV | `media_player.fire_tv` underneath, `media_player.tv` on top, `sensor.tv_status` | a TV with Fire TV built in, over ADB | `[fire_tv]` |
-| Vacuum | `vacuum.robot_vacuum`, `sensor.robot_vacuum_*` | a Roborock | `devices.vacuum` |
+| Vacuum | `vacuum.robot_vacuum`, `sensor.robot_vacuum_*`, `binary_sensor.robot_vacuum_cleaning`, `binary_sensor.robot_vacuum_mop_attached`, `binary_sensor.robot_vacuum_dock_clean_water_box` and `_dock_dirty_water_box`, `select.robot_vacuum_mop_mode` and `_mop_intensity`, the `button.robot_vacuum_*_consumable` resets | a Roborock with a self-washing dock | `devices.vacuum` |
 | Doorbell | `event.doorbell_ring`, `camera.doorbell`, `binary_sensor.doorbell_motion`, `sensor.doorbell_battery`, `binary_sensor.face_*` | an Aqara G410 over HomeKit Controller | `devices.doorbell`, `resident.face` |
 | Computer | `sensor.computer_session_state`, `sensor.computer_last_active`, `sensor.computer_monitor_power_state`, `button.computer_lock`, `media_player.computer`, `notify.computer`, and `sensor.desk_power` from a measuring plug | a Windows laptop with HASS.Agent | `devices.computer`, `devices.desk_power` |
 | Printers | `sensor.klipper_*`, `number.klipper_*_target`; `sensor.bambu_*`, `light.bambu_chamber_light` | Moonraker, ha-bambulab | `devices.klipper`, `devices.bambu`, `[klipper]` |

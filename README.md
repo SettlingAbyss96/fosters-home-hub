@@ -8,8 +8,8 @@ control system behind them. Set up the way I set up mine, for anyone with the sa
 ![License](https://img.shields.io/badge/license-MIT-2ea44f?style=flat-square)
 ![Hardware](https://img.shields.io/badge/Lenovo-ThinkSmart%20Hub%20500-e2231a?style=flat-square)
 ![Debian](https://img.shields.io/badge/Debian-13%20trixie-a81d33?style=flat-square)
-![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.10%20in%20a%20VM-41bdf5?style=flat-square)
-![Tests](https://img.shields.io/badge/scenario%20tests-177-2ea44f?style=flat-square)
+![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.11%20in%20a%20VM-41bdf5?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-235-2ea44f?style=flat-square)
 
 </div>
 
@@ -52,6 +52,9 @@ is the most useful thing anyone could send.
   repos and forums you pick and hands Jarvis something new each time, told a different way
 - A wake-up that does a sunrise, then won't give up until you're up, with a backstop that shares
   nothing with it
+- The drift nobody decides on, against your own usual: bedtime sliding later, HRV, time out of the
+  house, the washer's rhythm. And why a night went the way it did, from where the phone was that
+  evening, worked out on the Hub and never sent anywhere
 - Optional parts for a Fire TV, a robot vacuum, a doorbell, a Windows computer, Klipper and Bambu
   printers, an LG washer, a work calendar and an Oura ring, each sitting quietly until you have one
 - Scenario tests on the real Home Assistant with a frozen clock, run before every deploy
@@ -104,7 +107,7 @@ Levels as in my handbook: 1 is no math, 4 is in the weeds.
 | Every signal the house has and how far to trust it | [docs/sensing.md](docs/sensing.md) | 2 to 3 |
 | Modes, looks, leaving and arriving, the wake-up | [docs/routines.md](docs/routines.md) | 2 to 3 |
 | Do you care? The math of what's worth saying: surprise, attention, habituation and the care model | [docs/caring.md](docs/caring.md) | 3 to 4 |
-| How did it go? Where you stayed, what kind of place it was, and the journal Jarvis keeps | [docs/journal.md](docs/journal.md) | 2 to 3 |
+| How did it go? Where you stayed, what kind of place it was, the journal Jarvis keeps, trips, and why a night went the way it did | [docs/journal.md](docs/journal.md) | 2 to 3 |
 | Lights by layer, the curve they follow through the day, and how to add one | [docs/lighting.md](docs/lighting.md) | 3 |
 | ESP32 sensor nodes to build, and why they beat buying | [docs/esp32.md](docs/esp32.md) | 2 |
 | The scenario tests and the bench they run on | [docs/testing.md](docs/testing.md) | 2 to 3 |
@@ -137,14 +140,17 @@ host/               scripts that build the Debian host, run in order (tools/push
   78-esphome.sh       ESPHome, for building the ESP32 nodes on the Hub
   79-android.sh       the JDK, Android's packaging tools and R8, for building the TV keeper
   80-ollama.sh, 81-ollama-fence.sh   an optional local model
-  90-test-env.sh      the test bench: Home Assistant 2026.10.0 on its own Python 3.14
-hub/                code that runs on the Hub: the three services, the speech engines' Wyoming
-                    servers, Smart Turn for the satellite, the house words for speech to text, the
-                    digest with its example sources (digest.example.toml), and the journal with its
-                    example questions (journal.example.toml)
+  90-test-env.sh      the test bench: Home Assistant 2026.10.0 on its own Python 3.14 (mine runs 2026.11)
+hub/                code that runs on the Hub: the screen, stats and ring services, the speech
+                    engines' Wyoming servers, Smart Turn for the satellite, the house words for
+                    speech to text, the digest with its example sources (digest.example.toml), and
+                    the journal with its example questions and places (journal.example.toml), the
+                    places and trips (hub_places.py) and why a night went the way it did
+                    (hub_why.py)
 ha/
   config/             copied into /config: packages (one file per feature), custom sentences,
-                      custom_templates (control.jinja, estimates.jinja, lighting.jinja), and
+                      custom_templates (control.jinja, estimates.jinja, lighting.jinja,
+                      lately.jinja), and
                       custom_components/house_control, the control core: the light arbiter, the
                       looks, the light curve and the asleep filter
   context/            about.md, the agent's prompt, and an example for your about.local.md
@@ -166,6 +172,7 @@ tools/              run from your computer
   tv.py               the Fire TV through Home Assistant's ADB: a debloat applied, checked, restored
   tv-keeper.sh        builds the TV keeper app on the Hub
   privacy_check.py    keeps your house out of the repo: by hand, and as git hooks on commit and push
+  check_docs.py       the docs' links, anchors and math, the way GitHub will render them
 pc/                 HASS.Agent's sensors and commands for a Windows computer
 tv/                 the Fire TV: an example debloat list, and the keeper app that keeps ADB on
 probe/              the hardware probe and audio test behind docs/hardware.md
@@ -174,7 +181,7 @@ docs/               the write-ups, and figures/ with the script that draws every
 
 ## Status
 
-Everything here runs on my Hub, and the 85 scenario tests pass on it. The parts I can't vouch for
+Everything here runs on my Hub, and the 235 tests pass on it. The parts I can't vouch for
 yet are the ones that depend on your devices being like mine: the optional modules are tested with
 the hardware [devices.md](docs/devices.md) lists, and anything else is a reasonable guess with the
 names it expects written down. One person living alone is the design point; two residents would need

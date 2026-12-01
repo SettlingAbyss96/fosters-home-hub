@@ -19,7 +19,7 @@ Roughly from fastest to slowest:
 | A light switched | Someone touched it, if no automation did (see below) | About a second (Matter) | High |
 | Doorbell ring, motion, faces | Someone's at the door. Faces are a guess | A second or two | Ring: high. Motion: medium. Face: "looks like" |
 | Hub motion | Someone moved in front of the Hub. Or the robot vacuum rolled past | A second, then 30 s to clear | Medium |
-| Computer input and lock (HASS.Agent) | Hands on the keyboard. Unlocked plus touched in the last 90 s means a person at the desk | 15 s | High |
+| Computer input and lock (HASS.Agent) | Hands on the keyboard. Unlocked and touched in the last 5 minutes is someone at the desk (`binary_sensor.computer_in_use`), in the last 90 s someone up for the alarm. The screen on and unlocked says nothing: Windows wakes itself, and a video keeps it lit | 15 s | High for input, none for the screen |
 | Desk and lamp watts (plugs) | Something's on. Not who | Seconds | High for "on", useless for "who" |
 | TV (Android Debug Bridge) | What's on, playing or paused | 5 to 10 s | High |
 | Washer (LG ThinQ) | Running, done, what went wrong | Seconds to a minute, cloud | High |
@@ -117,11 +117,15 @@ can't chatter. Replayed without the false typing, the same night says asleep a c
 earlier, and the filter's still a little slow with the lights on, which is what the ring's nights
 are for.
 
-The desk itself gets better from the bedroom radar node. Power is a guess at a person from whatever's
-plugged in, and the radar can see someone sitting there, so `bedroom-sense` has a desk band ("Desk
-from" and "Desk to", set once on the wall by sitting at the desk and reading the distance). Once
-it's up, "At the desk" is the radar saying so or the computer just touched, and the plug's power
-drops out of it ([esp32.md](esp32.md)).
+The desk itself gets better from the bedroom radar node. Power is a guess at a person from
+whatever's plugged in, and the radar can see someone sitting there, so `bedroom-sense` has a desk
+band ("Desk from" and "Desk to", set once on the wall by sitting at the desk and reading the
+distance). Once it's up, "At the desk" is the radar saying so or the computer just touched, and the
+plug's power drops out of it ([esp32.md](esp32.md)). Without the radar the plug only counts
+alongside the computer unlocked, its screen on and touched in the last half hour, someone watching
+something. It used to count on its own whenever HASS.Agent wasn't answering, which six weeks of the
+record put at 86 hours, every hour of the night, nearly all of it a computer restarted for an update
+and waiting at the sign-in screen, where the agent hasn't started yet.
 
 ## Reading the phone through Shortcuts
 

@@ -240,6 +240,14 @@ something else first.
   35 W line, and every flip told the asleep filter someone was typing. That night the house never
   noticed I'd gone to sleep, and the lights stayed on until I left in the morning. 50 W with
   hysteresis now, and the line is a setting ([sensing.md](sensing.md#asleep))
+- "At the desk" at 3 AM with nobody there. With HASS.Agent not answering, the desk's power alone
+  counted as someone sitting at it, and a computer restarted for an update waits at the sign-in
+  screen drawing 50 to 140 W before the agent has started. The asleep filter read it as typing.
+  With the agent down, power counts for nothing now ([sensing.md](sensing.md#asleep))
+- The computer got blamed for late nights it had nothing to do with. Counting the screen on and
+  the session unlocked as using it put hours past the planned bedtime on nights nobody touched it.
+  Only real keyboard or mouse input counts now, minus what the house caused by talking through it
+  ([journal.md](journal.md#why-a-night-went-the-way-it-did))
 - Switching a lamp off from the app made the house think someone was in. The wasp in a box counted
   any light changed by hand, the app included, so the house stayed occupied after I'd gone. Only the
   wall counts now ([control.md](control.md#estimating-someone-home-the-wasp-in-a-box))

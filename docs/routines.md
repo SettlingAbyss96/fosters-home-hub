@@ -265,12 +265,15 @@ clean says when it can't mop. Topping a tank up early is invisible to the dock, 
 the page. The mop pads are counted in washes and days against Roborock's 1 to 3 months, the dust bag
 in empties, and the robot's own part counters get their reset buttons next to them.
 
-Starting one by hand is three choices and a button on the Appliances page, what, where and how, and
-the button says in words what's about to happen. Every clean the house starts sets the suction, the
-water and the mop route for that run, so a quick vacuum-only pass on Tuesday doesn't leave
-Wednesday's leaving clean dry. Where it stops holding is the progress. "About 20 minutes left" is the
-robot's cleaning minutes against the middle of the last few whole runs, which is fair for a whole
-clean and means nothing for two rooms, so a few rooms only get minutes and area.
+Starting one by hand is three choices and a button, what, where and how
+(`input_select.vacuum_plan_what`, `input_text.vacuum_plan_rooms`, `input_select.vacuum_plan_how`,
+then `script.vacuum_go`), and the button says in words what's about to happen. Mine are on a
+Roborock page of my own, and the engine's dashboard only has the vacuum card for now. Every clean
+the house starts sets the suction, the water and the mop route for that run, so a quick vacuum-only
+pass on Tuesday doesn't leave Wednesday's leaving clean dry. Where it stops holding is the progress.
+"About 20 minutes left" is the robot's cleaning minutes against the middle of the last few whole
+runs, which is fair for a whole clean and means nothing for two rooms, so a few rooms only get
+minutes and area.
 
 ## Mornings and bedtime
 

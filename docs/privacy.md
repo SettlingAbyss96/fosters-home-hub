@@ -22,7 +22,7 @@ history, and it holds the house and nothing else:
 | `house.toml` | your rooms, devices, addresses, your Wi-Fi's name, what Jarvis calls you and the printers |
 | `ha/context/about.local.md` | what Jarvis knows about the household: who lives here, how to talk to them |
 | `hub/parakeet-words.local.txt` | the words you say that speech to text should lean towards: names, places |
-| `hub/digest.toml`, `hub/journal.toml` | what the welcome home reads, what the journal asks about |
+| `hub/digest.toml`, `hub/journal.toml` | what the welcome home reads, what the journal asks about, and the places you name yourself, a friend's address included |
 | `tv/debloat.txt`, `tv/before.txt` | the TV's own debloat list and how it was before |
 | `private-words.txt` | what the checks below stop on besides `house.toml`: names, the street, where you work |
 | `ha/config/`, `ha/dashboards/` | packages and dashboards of your own, laid over this repo's |
@@ -80,7 +80,12 @@ it's worth writing it the way you'd brief someone you trust but don't know well.
   the Hub itself. Everyone else gets a TCP reset. nftables, one small table each, in the host scripts
 - Where you've been stays on the Hub. The journal matches positions to places against its own copy
   of the map, writes its questions from templates, and keeps the answers in its database and in
-  `/config/journal`, so no position, place name or answer goes to the cloud agent or anyone else
+  `/config/journal`, so no position, place name or answer goes to the cloud agent or anyone else.
+  The nights go the same way: Home Assistant sends the sleep log and the mornings to the journal
+  (`POST /nights`) so it can line each one up with its day, and what comes back for the Trends lines
+  is counts and plain words that only Home Assistant reads. None of it is exposed to Jarvis. A
+  friend's address in `journal.toml` is matched against the house number the phone already worked
+  out, so it's never sent to a geocoder either
 - The kiosk's Chromium debugging port is bound to 127.0.0.1, so only the Hub can drive it
 - The ESP32 nodes talk to Home Assistant over ESPHome's encrypted API, and update only with their
   password

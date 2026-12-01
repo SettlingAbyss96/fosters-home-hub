@@ -18,7 +18,7 @@ mornings (POST /nights). This joins each night to the places and trips of that d
             times its standard error and big enough to matter. Forty nights is a small sample, so it
             says "tends to", gives the counts, and drops anything it can't stand behind
   nights    the last seven, each against your usual, with the drivers that were there and point the
-            same way, in plain words ("out until 1:10 AM at Twain's, a bar; home at 1:25")
+            same way, in plain words ("The Local, a bar, until 1:10 AM; home at 1:25 AM")
   why       for this week's bedtime against a usual week: which drivers happened more often, times
             what each tends to do, biggest first
 

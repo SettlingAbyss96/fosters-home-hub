@@ -1,15 +1,16 @@
 # Patterns: the parts of a day that are hardest to see from inside it, and the screen turned to show
 # them at the moment they matter. The two that go missing most are time in the evening and time in
 # the morning. A bedtime plan built from the alarm backwards can sit hours earlier than when sleep
-# really comes, night after night, with a screen on for most of the gap, and a nudge to be in bed by
-# a time that never happens just gets ignored, which is what nudges that don't match reality are
-# for. Mornings go the same way from the other end: the alarm, then a long stretch before anyone's
+# really comes, night after night, with the TV or the computer in a good part of the gap, and a
+# nudge to be in bed by a time that never happens just gets ignored, which is what nudges that don't
+# match reality are for. Mornings go the same way from the other end: the alarm, then a long stretch before anyone's
 # seen up, then out of the door whenever.
 #
 # So three things here:
 #   - a record of each night against its plan: the plan, and the minutes of TV and of the computer
-#     in use (real input, packages/computer.yaml) after it (written into the sleep log, packages/health.yaml), and each morning: the alarm,
-#     first seen up, first out of the door (sensor.morning_log)
+#     in use after it (real input, packages/computer.yaml), written into the sleep log
+#     (packages/health.yaml), and each morning: the alarm, first seen up, first out of the door
+#     (sensor.morning_log)
 #   - a bedtime target that steps from where you are rather than where the plan says: 15 minutes
 #     earlier than the last week's average, never earlier than the plan, so it's a night you can
 #     actually have and then a little better (sensor.bedtime_target)

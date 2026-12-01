@@ -61,7 +61,7 @@ its port.
 | `parakeet-wyoming` | Hub | 10310 | speech to text |
 | `kokoro-wyoming` | Hub | 10210 | text to speech |
 | `hub-digest` | Hub | 10230 | what the welcome home talks about, kept so nothing's said twice ([routines.md](routines.md#what-jarvis-says-when-you-get-in)) |
-| `hub-journal` | Hub | 10231 | where you stayed and what kind of place it was, the question after the welcome home, and the answers ([journal.md](journal.md)) |
+| `hub-journal` | Hub | 10231 | where you stayed and what kind of place it was, the question after the welcome home and the answers, trips and the patterns in them, and why a night went the way it did ([journal.md](journal.md)) |
 | `hub-screen`, `hub-stats` | Hub | MQTT | panel power and brightness, the PIR, CPU and temperatures |
 | `hub-ring` | Hub | local websocket | the LED ring follows the satellite |
 | `ha-kiosk` and its watchdog | Hub | | the dashboard on the touchscreen |
@@ -169,29 +169,31 @@ to 0.8 s to answer and a tile that waits for them reads as a screen that didn't 
 is a class on the card that comes off when the real state arrives, or after 5 s if it never does,
 so the tile can't end up lying about a light.
 
-Every page is about now, what's on and what's running, and what you decided to do you already
-know about. What nobody sees is the drift, so there's a Trends page for it (`packages/lately.yaml`,
-with the nightly sleep log in `packages/health.yaml`). Going to sleep forty minutes later than a
-month ago, HRV a fortnight lower, a week out of the house twice as much as usual, the washer every
-nine days when it used to be every four. Each line is the number and how far it is from your own
-usual, green when that's better, amber when it's worse, grey when it's only different. "Usual" is
-the four weeks before the last seven nights for sleep and the body, and the three weeks before this
-one for the house's hours and counts, because one odd week against another odd week tells you
-nothing. A line through five weeks of bedtimes catches the slide that no single week shows, and a
-thirty-night picture of asleep-to-awake bars makes it visible without reading a number. Home shows
-the four lines that moved furthest for their kind, a worse change counting half again as much as a
-better one. I'm not sure half again is right; it's a guess that a week of short nights should
-outrank a week of more TV.
+Every page is about now, what's on and what's running, and what you decided to do you already know
+about. What nobody sees is the drift, so `packages/lately.yaml` works it out, with the nightly sleep
+log in `packages/health.yaml`, and my own dashboard gives it a Trends page. The engine's dashboard
+doesn't build that page yet, so for now it's `sensor.lately` and its `facts` for a page of your own.
+Going to sleep an hour later than a month ago, HRV lower for a fortnight, half as many hours out of
+the house as usual, the washer every ten days when it used to be every five. Each line is the number
+and how far it is from your own usual, green when that's better, amber when it's worse, grey when
+it's only different. "Usual" is the four weeks before the last seven nights for sleep and the body,
+and the three weeks before this one for the house's hours and counts, because one odd week against
+another odd week tells you nothing. A line through five weeks of bedtimes catches the slide that no
+single week shows, and a thirty-night picture of asleep-to-awake bars makes it visible without
+reading a number. Home shows the four lines that moved furthest for their kind, a worse change
+counting half again as much as a better one. I'm not sure half again is right; it's a guess that a
+week of short nights should outrank a week of more TV.
 
-The evening and the morning get more than a line, because that's where time goes missing. Each
-night is written down against its plan along with the minutes of TV and computer after it
-(`packages/patterns.yaml`), and each morning from the alarm to first being seen up to out of the
-door. The bedtime the screen asks for steps from where you really are, a quarter of an hour earlier
-than the last week's average and never earlier than the plan, because a target that's never met
-stops being read. From three hours before it until you're asleep, the wall's alarm slot turns into
-the runway, what falling asleep right now would leave before the alarm, and from the alarm to the
-door it says when to leave and how long that is from now. None of it diagnoses anything or nags
-harder. It puts the time where it can be seen.
+The evening and the morning get more than a line, because that's where time goes missing. Each night
+is written down against its plan along with the minutes of TV and of the computer really in use
+after it (`packages/patterns.yaml`), and each morning from the alarm to first being seen up to out
+of the door. The bedtime the screen asks for steps from where you really are, a quarter of an hour
+earlier than the last week's average and never earlier than the plan (`sensor.bedtime_target`),
+because a target that's never met stops being read. From three hours before it until you're asleep,
+the alarm slot on my wall turns into the runway (`binary_sensor.evening_runway`), what falling
+asleep right now would leave before the alarm, and from the alarm to the door it says when to leave
+and how long that is from now. None of it diagnoses anything or nags harder. It puts the time where
+it can be seen.
 
 ## What keeps working when something breaks
 
