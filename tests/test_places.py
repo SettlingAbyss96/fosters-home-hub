@@ -93,3 +93,37 @@ def test_today_is_a_timeline():
     _, out = run(six_weeks())
     kinds = [x["kind"] for x in out["today"]]
     assert kinds[0] == "stay" and "trip" in kinds
+
+
+def test_places_you_name_beat_the_map():
+    import hub_journal
+    cfg = {"places": [{"name": "Sam and Alex's", "kind": "friends", "lat": PARK[0], "lon": PARK[1], "radius_m": 80},
+                      {"name": "Sam's", "kind": "friends", "address": "12 Example Road"},
+                      {"name": "The Cafe", "kind": "cafe"}]}
+    near = {"lat": PARK[0] + 0.0004, "lon": PARK[1], "zone": None, "addr": None}
+    assert hub_journal.my_place(cfg, near)["name"] == "Sam and Alex's"
+    door = {"lat": 0, "lon": 0, "zone": None, "addr": "14 Example Road, Town"}
+    assert hub_journal.my_place(cfg, door)["name"] == "Sam's", "a couple of doors along is still the house"
+    assert hub_journal.my_place(cfg, {**door, "addr": "90 Example Road, Town"}) is None, "the other end of the street isn't"
+    assert hub_journal.my_place(cfg, {"lat": 0, "lon": 0, "zone": "The Cafe", "addr": None})["name"] == "The Cafe"
+
+
+def test_time_with_friends_is_a_line():
+    pts = six_weeks(park_until_days=0)
+    segs = hub_places.segments(pts, CFG, HOME, hub_places.car_networks(pts))
+    ids = {}
+
+    def place_of(s):
+        key = s["zone"] or (round(s["lat"], 2), round(s["lon"], 2))
+        return ids.setdefault(key, len(ids) + 1)
+
+    def info(pid):
+        key = next(k for k, v in ids.items() if v == pid)
+        if key == "Work":
+            return "Work", "work"
+        return ("Sam and Alex's", "friends") if key == (round(PARK[0], 2), round(PARK[1], 2)) else (None, None)
+
+    out = hub_places.patterns(segs, place_of, info, NOW.timestamp(), HOME)
+    f = {x["key"]: x for x in out["facts"]}
+    assert f["friends"]["text"] == "1 visit to friends this week (Sam and Alex's, 2.3 h)", f["friends"]["text"]
+    assert f["friends"]["dir"] == "same"

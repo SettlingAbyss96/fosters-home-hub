@@ -334,6 +334,8 @@ automation:
             {% set a = trigger.to_state.attributes %}
             {% set g = 'sensor.phone_geocoded_location' %}
             {% set street = state_attr(g, 'Thoroughfare') %}
+            {% set num = state_attr(g, 'Sub Thoroughfare') %}
+            {% set street = (num ~ ' ' ~ street) if street and num and num != 'N/A' else street %}
             {% set town = state_attr(g, 'Locality') %}
             {{ {'t': now().timestamp() | round(1), 'lat': a.latitude, 'lon': a.longitude, 'acc': a.gps_accuracy | default(0),
                 'zone': trigger.to_state.state, 'aoi': state_attr(g, 'Areas Of Interest'),

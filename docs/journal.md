@@ -149,6 +149,16 @@ because a position can arrive minutes after the fact. Zones are what make them s
 itself watches a zone's edge and says the moment it's crossed. So a place you go to often is worth
 a zone.
 
+The map only knows what's on it, and the places that matter most usually aren't: a friend's house is
+"somewhere with no name", and a new cafe can be missing for months. So journal.toml takes
+`[[places]]` you name yourself, each with a kind, which beat anything the map or the phone would call
+them. A place can be given by its coordinates, by a zone of the same name, or by its address alone,
+and the address is matched on the first visit against the house number the phone's own reverse
+geocode gives for where you stopped, within a few doors, so a friend's address never has to be sent
+to a geocoder to be found. Friends' places are never asked about. They go into their own line,
+counted in visits rather than hours, because dropping round for twenty minutes matters as much as a
+whole evening, and a regular one you've stopped visiting turns up by name.
+
 ## What stays in the house
 
 Asking how the cafe was means the house knowing you were at a cafe, which is exactly the kind of

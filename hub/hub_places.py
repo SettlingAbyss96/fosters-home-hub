@@ -109,7 +109,7 @@ def segments(points, cfg, home, cars):
         last = pts[j]
         nxt = pts[j + 1] if j + 1 < len(pts) else None
         end = last["t"] if nxt is None else max(last["t"], nxt["t"] - dist(last["lat"], last["lon"], nxt["lat"], nxt["lon"]) / s["travel_mps"])
-        if label is not None or end - p["t"] >= s["min_minutes"] * 60:
+        if label == "home" or end - p["t"] >= s["min_minutes"] * 60:
             run = pts[i: j + 1]
             aois = Counter(x["aoi"] for x in run if x["aoi"])
             addrs = Counter(x.get("addr") for x in run if x.get("addr"))
@@ -356,6 +356,29 @@ def patterns(segs, place_of, info, now, home=None, work_kind="work"):
     if this or before:
         f.append(fact("evenings_out", "mdi:weather-night", f"Out after 9 PM on {e_this} evening{'s' if e_this != 1 else ''}",
                       e_this, e_before, 1, "", "", "more", "fewer", scale=max(e_before, 2)))
+    # friends' places (kind "friends" in journal.toml's [[places]]) and cafes: time with people and
+    # the places you go for yourself are the first things a busy month squeezes out
+    def kind_h(xs, kind):
+        return sum((s["end"] - s["start"]) / 3600 for s in xs if s["place"] != "home" and info(s["place"])[1] == kind)
+
+    def kind_n(xs, kind):
+        return len([s for s in xs if s["place"] != "home" and info(s["place"])[1] == kind])
+
+    # counted in visits, because dropping round for twenty minutes matters as much as a whole evening
+    fr_this, fr_usual = kind_n(this, "friends"), usual(lambda w: kind_n(within(stays, w), "friends"))
+    if fr_this or fr_usual:
+        who = sorted({label(s["place"]) for s in this if s["place"] != "home" and info(s["place"])[1] == "friends"})
+        h = kind_h(this, "friends")
+        f.append(fact("friends", "mdi:account-heart-outline",
+                      (f"{fr_this} visit{'' if fr_this == 1 else 's'} to friends this week ({names(who)}, {h:.1f} h)" if fr_this
+                       else "No visits to friends' places this week"),
+                      fr_this, fr_usual, 1, "", "", "more", "fewer", scale=max(fr_usual, 2)))
+    cf_this, cf_usual = kind_n(this, "cafe"), usual(lambda w: kind_n(within(stays, w), "cafe"))
+    if cf_this or cf_usual:
+        where_ = sorted({label(s["place"]) for s in this if s["place"] != "home" and info(s["place"])[1] == "cafe"})
+        f.append(fact("cafes", "mdi:coffee-outline", f"{cf_this} coffee shop visit{'' if cf_this == 1 else 's'} this week"
+                      + (f" ({names(where_)})" if where_ else ""), cf_this, cf_usual, 1, "", "", "more", "fewer",
+                      scale=max(cf_usual, 2)))
     # time at places with no name on the map that aren't yours: mostly other people's homes
     def unnamed_h(xs):
         return sum((s["end"] - s["start"]) / 3600 for s in xs if s["place"] != "home" and not s["far"]

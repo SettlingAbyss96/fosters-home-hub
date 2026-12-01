@@ -17,6 +17,24 @@
 # the zone in Home Assistant that's work (Settings > Areas, zones)
 work_zone = "Work"
 
+# Places you name yourself, which beat anything the map or the phone would call them. kind is one of
+# the kinds below (cafe, restaurant, gym...), or "friends" for someone's home, which is never asked
+# about and goes into the time-with-friends line on the Trends page (hub/hub_places.py). Give lat
+# and lon (and radius_m, 100 by default), or a zone of the same name in Home Assistant, or only an
+# address, which is matched on the first visit by the house number the phone's own reverse geocode
+# gives for where you stopped (within a few doors), so the address never has to go to a geocoder
+#
+# [[places]]
+# name = "Sam and Alex's"
+# kind = "friends"
+# lat = 51.5007
+# lon = -0.1246
+#
+# [[places]]
+# name = "Sam's"
+# kind = "friends"
+# address = "12 Example Road"
+
 [kinds.work]
 min_minutes = 30
 again = [

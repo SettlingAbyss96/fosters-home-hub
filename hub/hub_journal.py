@@ -130,7 +130,34 @@ def load_config(path):
     cfg["listen"] = {**LISTEN, **cfg.get("listen", {})}
     cfg.setdefault("work_zone", "Work")
     cfg.setdefault("kinds", {})
+    cfg.setdefault("places", [])
     return cfg
+
+
+def street_number(addr):
+    """'12 Example Road, Town' as (12, 'example road'), or (None, street) without a number"""
+    street = (addr or "").split(",")[0].strip()
+    head, _, rest = street.partition(" ")
+    if head.isdigit() and rest:
+        return int(head), rest.lower()
+    return None, street.lower()
+
+
+def my_place(cfg, s):
+    """One of the places named in journal.toml's [[places]]: its zone (a zone of the same name in
+    Home Assistant), within its radius of its lat and lon, or, for one with only an address, a stay
+    the phone's own reverse geocode put on that street within a few doors of that number"""
+    for mp in cfg["places"]:
+        if s.get("zone") and s["zone"] == mp.get("name"):
+            return mp
+        if "lat" in mp and "lon" in mp and dist(s["lat"], s["lon"], mp["lat"], mp["lon"]) <= mp.get("radius_m", 100):
+            return mp
+        if mp.get("address") and s.get("addr"):
+            want_n, want_st = street_number(mp["address"])
+            got_n, got_st = street_number(s["addr"])
+            if want_st == got_st and want_n is not None and got_n is not None and abs(want_n - got_n) <= 30:
+                return mp
+    return None
 
 
 def connect(path):
@@ -402,8 +429,12 @@ def near_pois(db, lat, lon, acc):
 
 
 def place_for(db, cfg, s):
-    """The place a stay was at: its zone, the place on the map it most likely was, the area of
-    interest it's in, or somewhere with no name"""
+    """The place a stay was at: one you've named (journal.toml), its zone, the place on the map it
+    most likely was, the area of interest it's in, or somewhere with no name"""
+    mp = my_place(cfg, s)
+    if mp:
+        return upsert_place(db, "area", "mine:" + mp["name"], mp.get("lat", s["lat"]), mp.get("lon", s["lon"]),
+                            mp["name"], mp.get("kind", "other"))
     if s["zone"]:
         kind = "work" if s["zone"].lower() == cfg["work_zone"].lower() else "zone"
         return upsert_place(db, "zone", s["zone"], s["lat"], s["lon"], s["zone"], kind)
