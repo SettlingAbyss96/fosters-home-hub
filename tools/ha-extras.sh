@@ -36,6 +36,7 @@
 #     Volkswagen Group hosts only, one Python requirement, beautifulsoup4, the same one Bambu has.
 #     Read before pinning: it logs the session token at debug level and nothing at the normal
 #     levels. Audi has been refusing European logins to it since October 2026; US ones go another way
+#     and work, once the myAudi account is fully set up (before that every car request says 3003)
 # Updating one means a new version and a new sha256 below, nothing else. Run after ha-apps.sh.
 # Home Assistant restarts only when a file in /config actually changed.
 set -euo pipefail

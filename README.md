@@ -56,7 +56,8 @@ is the most useful thing anyone could send.
   house, the washer's rhythm. And why a night went the way it did, from where the phone was that
   evening, worked out on the Hub and never sent anywhere
 - Optional parts for a Fire TV, a robot vacuum, a doorbell, a Windows computer, Klipper and Bambu
-  printers, an LG washer, a work calendar and an Oura ring, each sitting quietly until you have one
+  printers, an LG washer, a car that's finished charging and racking up idle fees, a work calendar
+  and an Oura ring, each sitting quietly until you have one
 - Scenario tests on the real Home Assistant with a frozen clock, run before every deploy
 
 ## What you need

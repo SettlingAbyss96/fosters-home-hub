@@ -94,6 +94,7 @@ in `house.toml` empty and nothing is lost but that part.
 | Doorbell | `event.doorbell_ring`, `camera.doorbell`, `binary_sensor.doorbell_motion`, `sensor.doorbell_battery`, `binary_sensor.face_*` | an Aqara G410 over HomeKit Controller | `devices.doorbell`, `resident.face` |
 | Computer | `sensor.computer_session_state`, `sensor.computer_last_active`, `sensor.computer_monitor_power_state`, `button.computer_lock`, `media_player.computer`, `notify.computer`, and `sensor.desk_power` from a measuring plug | a Windows laptop with HASS.Agent | `devices.computer`, `devices.desk_power` |
 | Printers | `sensor.klipper_*`, `number.klipper_*_target`; `sensor.bambu_*`, `light.bambu_chamber_light` | Moonraker, ha-bambulab | `devices.klipper`, `devices.bambu`, `[klipper]` |
+| Car | `sensor.car_battery`, `sensor.car_charging_state`, `sensor.car_charging_done_at`, `binary_sensor.car_plugged_in`, and `sensor.car_range`, `_charging_power`, `_charging_time_left` for Jarvis | an Audi through Audi Connect, on a US myAudi account | `extras.install` |
 | Washer | `sensor.washer_current_status`, `sensor.washer_remaining_time`, `event.washer_notification`, `event.washer_error` | LG ThinQ | `devices.washer` |
 | Work calendar | `calendar.work` | a free/busy iCal address | `[calendar]` |
 | Sleep tracker | `sensor.oura_ring_*` | an Oura ring, through the community integration | `extras.install` |

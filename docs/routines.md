@@ -275,6 +275,24 @@ pass on Tuesday doesn't leave Wednesday's leaving clean dry. Where it stops hold
 runs, which is fair for a whole clean and means nothing for two rooms, so a few rooms only get
 minutes and area.
 
+### The car
+
+A public charger bills by the minute once the car stops charging and is still plugged in, and the
+stop tends to come at three in the morning when nobody's watching for it. `packages/car.yaml` is for
+that one job. A charge ending with the plug still in sends the phone a time-sensitive message with
+"Unplugged" and "15 more minutes" on it, and the Hub says it too if I'm home and up, again every 10
+minutes until it's unplugged or three hours have gone. Being plugged in with no session started
+costs nothing, so the plug on its own never starts any of it. The car's own estimate of when it'll
+be done starts the same reminders, because Audi's data comes every 15 minutes at best and the stop
+could already be 14 minutes old by the time it shows. The bedtime nudge mentions a charge that won't
+finish until after bed, and Morning mentions one that finished overnight and is still plugged in.
+
+It sat there with nothing to read for six weeks. Audi Connect signed in on my US account and then
+answered 3003 to everything about the car, until 3 December, when the myAudi account got set up
+properly and the data started coming. I think being the car's key user is what did it, but I
+didn't test which step mattered. The reminders haven't been through a real charge yet, only the
+tests, so the first night at a charger is the real check.
+
 ## Mornings and bedtime
 
 Both go off what actually happened, not a clock, because the clock is the part that's wrong
