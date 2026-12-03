@@ -97,7 +97,7 @@ template:
       - trigger: event
         event_type: lately_refresh
       - trigger: state
-        entity_id: [sensor.sleep_log, sensor.vacuum_last_run, sensor.places_patterns]
+        entity_id: [sensor.sleep_log, sensor.vacuum_last_run, sensor.places_patterns, sensor.car_story]
         not_from: [unknown, unavailable]
     actions:
       # at startup history_stats may not have answered yet
@@ -292,6 +292,7 @@ template:
             {% endfor %}
             {# -- places and trips, worked out on the Hub (hub/hub_places.py, packages/journal.yaml) -- #}
             {% set f.l = f.l + (state_attr('sensor.places_patterns', 'facts') or []) %}
+            {% set f.l = f.l + (state_attr('sensor.car_story', 'facts') or []) %}
             {# -- the vacuum, for its own page: what it does quietly -- #}
             {% set runs = state_attr('sensor.vacuum_last_run', 'runs') or [] %}
             {% set pick = namespace(w=[], f=[]) %}

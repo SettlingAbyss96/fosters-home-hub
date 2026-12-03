@@ -16,6 +16,7 @@ house.lands_short one that lands a point under each new level it's asked for (th
 from __future__ import annotations
 
 import asyncio
+import os
 import pathlib
 import re
 from datetime import datetime, timedelta
@@ -211,8 +212,16 @@ class House:
         house._lists()
         templates = pathlib.Path(hass.config.config_dir) / "custom_templates"
         templates.mkdir(parents=True, exist_ok=True)
+        # the workers share this folder, so each file is swapped in whole: written next to it and
+        # renamed over it. Written in place, another worker could read it half written, and its
+        # house_control came up without param() about one run in two
         for f in (CONFIG / "custom_templates").glob("*.jinja"):
-            (templates / f.name).write_text(f.read_text(encoding="utf-8"), encoding="utf-8")
+            text = f.read_text(encoding="utf-8")
+            dest = templates / f.name
+            if not dest.exists() or dest.read_text(encoding="utf-8") != text:
+                tmp = templates / f".{f.name}.{os.getpid()}"
+                tmp.write_text(text, encoding="utf-8")
+                os.replace(tmp, dest)
         await async_load_custom_templates(hass)
 
         await house._registries()

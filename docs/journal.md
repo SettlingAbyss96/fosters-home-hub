@@ -203,7 +203,9 @@ thing worth keeping in. Positions never leave the house. The map comes down as a
 OpenStreetMap learns roughly which city you live in and nothing about where you've been, the place
 matching runs on the Hub, and the questions are templates written there, so no model sees the place
 names either. The answers are kept twice, in the Hub's SQLite and as a line in
-`/config/journal/journal.md`, which goes with Home Assistant's backups.
+`/config/journal/journal.md`, which goes with Home Assistant's backups. The car's history sits in
+the same database, because its drives only get a from and a to from the phone's trips
+([car.md](car.md)).
 
 It stops holding past the edge of the box. A trip out of town has no map, so the only names it gets
 there are the phone's areas of interest, a park or a market, and a cafe in a town you're visiting

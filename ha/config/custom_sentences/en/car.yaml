@@ -1,0 +1,38 @@
+# The car (packages/car.yaml). How it is, where it's parked, and warming it up or cooling it down.
+# Anything else about it ("how far did I drive this week") is the cloud agent's, from sensor.car_story
+language: "en"
+expansion_rules:
+  car: "[the|my] («car»«|car»)"
+  charge: "(charge|charged|battery|range)"
+intents:
+  CarStatus:
+    data:
+      - sentences:
+          - "how's <car> [doing]"
+          - "how is <car> [doing]"
+          - "how much <charge> (does|has) <car> [got|have]"
+          - "how much <charge> is (on|in|left in) <car>"
+          - "what's <car>'s <charge>"
+          - "what is <car>'s <charge>"
+          - "what's <car> at"
+          - "is <car> (charging|charged|plugged in|locked|done charging)"
+  CarWhere:
+    data:
+      - sentences:
+          - "where('s| is) <car>"
+          - "where did I (park|leave) <car>"
+          - "where did I park"
+  CarWarmUp:
+    data:
+      - sentences:
+          - "(warm|heat) up <car>"
+          - "(warm|heat) <car> [up]"
+          - "(cool|cool down|cool off) <car>"
+          - "cool <car> (down|off)"
+          - "precondition <car>"
+          - "(start|turn on) <car>'s (heat|heater|heating|climate|air con|ac|a c)"
+  CarClimateOff:
+    data:
+      - sentences:
+          - "(stop|turn off) <car>'s (heat|heater|heating|climate|air con|ac|a c)"
+          - "stop (warming|heating|cooling) <car>"

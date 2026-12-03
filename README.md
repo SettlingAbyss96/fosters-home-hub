@@ -9,7 +9,7 @@ control system behind them. Set up the way I set up mine, for anyone with the sa
 ![Hardware](https://img.shields.io/badge/Lenovo-ThinkSmart%20Hub%20500-e2231a?style=flat-square)
 ![Debian](https://img.shields.io/badge/Debian-13%20trixie-a81d33?style=flat-square)
 ![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.11%20in%20a%20VM-41bdf5?style=flat-square)
-![Tests](https://img.shields.io/badge/tests-235-2ea44f?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-254-2ea44f?style=flat-square)
 
 </div>
 
@@ -56,7 +56,8 @@ is the most useful thing anyone could send.
   house, the washer's rhythm. And why a night went the way it did, from where the phone was that
   evening, worked out on the Hub and never sent anywhere
 - Optional parts for a Fire TV, a robot vacuum, a doorbell, a Windows computer, Klipper and Bambu
-  printers, an LG washer, a car that's finished charging and racking up idle fees, a work calendar
+  printers, an LG washer, a car (its charge, where it's parked, every drive and charge, what tomorrow needs and
+  what the battery really holds, plus the charge that's finished and racking up idle fees), a work calendar
   and an Oura ring, each sitting quietly until you have one
 - Scenario tests on the real Home Assistant with a frozen clock, run before every deploy
 
@@ -109,6 +110,7 @@ Levels as in my handbook: 1 is no math, 4 is in the weeds.
 | Modes, looks, leaving and arriving, the wake-up | [docs/routines.md](docs/routines.md) | 2 to 3 |
 | Do you care? The math of what's worth saying: surprise, attention, habituation and the care model | [docs/caring.md](docs/caring.md) | 3 to 4 |
 | How did it go? Where you stayed, what kind of place it was, the journal Jarvis keeps, trips, and why a night went the way it did | [docs/journal.md](docs/journal.md) | 2 to 3 |
+| The car: drives, charges, the cold, what the battery holds, and whether tomorrow's covered | [docs/car.md](docs/car.md) | 2 to 3 |
 | Lights by layer, the curve they follow through the day, and how to add one | [docs/lighting.md](docs/lighting.md) | 3 |
 | ESP32 sensor nodes to build, and why they beat buying | [docs/esp32.md](docs/esp32.md) | 2 |
 | The scenario tests and the bench they run on | [docs/testing.md](docs/testing.md) | 2 to 3 |
@@ -182,7 +184,7 @@ docs/               the write-ups, and figures/ with the script that draws every
 
 ## Status
 
-Everything here runs on my Hub, and the 235 tests pass on it. The parts I can't vouch for
+Everything here runs on my Hub, and the 254 tests pass on it. The parts I can't vouch for
 yet are the ones that depend on your devices being like mine: the optional modules are tested with
 the hardware [devices.md](docs/devices.md) lists, and anything else is a reasonable guess with the
 names it expects written down. One person living alone is the design point; two residents would need

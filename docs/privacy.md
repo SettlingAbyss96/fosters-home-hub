@@ -67,6 +67,7 @@ Assistant's own debug recordings, which this repo doesn't. What does go out:
 | A box around home, its four corners and nothing else | OpenStreetMap's Overpass API, for the journal's map of places ([journal.md](journal.md)) | once a month, if the journal's on |
 | Busy or free, nothing else | nowhere: it's your calendar's free/busy feed coming in | every few minutes |
 | Sleep and activity | Oura's API, your own account | if you use the ring |
+| A refresh or warming the car up | the car maker's cloud, which already has everything the car knows, so the house only asks it things | when you ask, and the integration's own polling |
 
 Each exposed entity is a line in every request to the agent, which is why the deploy exposes a
 short list on purpose and hides the plumbing (the control layer's insides, the phone's own

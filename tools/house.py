@@ -53,7 +53,7 @@ DEFAULTS = {
     "devices": {k: "" for k in ("phone", "computer", "vacuum", "klipper", "bambu", "washer", "doorbell",
                                 "front_door", "bedroom_door", "bathroom_door", "desk_power", "phone_notify",
                                 "computer_notify")},
-    "names": {"klipper": "Klipper printer", "bambu": "Bambu", "vacuum": "vacuum", "computer": "computer", "said": {}},
+    "names": {"klipper": "Klipper printer", "bambu": "Bambu", "vacuum": "vacuum", "computer": "computer", "car": "car", "said": {}},
     "params": {},
     "fire_tv": {"address": "", "area": "", "apps": {}, "aliases": ["television", "telly"], "name": "Fire TV"},
     "klipper": {"moonraker": ""},

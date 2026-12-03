@@ -184,6 +184,7 @@ klipper = "Klipper printer"
 bambu = "Bambu"
 vacuum = "vacuum"
 computer = "computer"
+car = "car"
 
 [names.said]
 # the other ways speech to text writes a name, so "how's the vorn doing" still finds the printer

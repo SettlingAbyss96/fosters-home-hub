@@ -93,3 +93,95 @@ async def test_the_morning_after_says_its_still_plugged_in(house_at):
     await house.run("house_mode_set", mode="Morning")
     await house.advance(seconds=10)
     assert house.said("finished charging at 2:00")
+
+
+# -- the rest of the car: snapshots to the Hub, the status, the watchdog, bedtime -------------------
+PARKED = {"sensor.car_battery": "67", "sensor.car_range": ("107", {"unit_of_measurement": "mi"}),
+          "sensor.car_odometer": ("46396", {"unit_of_measurement": "mi"}), "binary_sensor.car_plugged_in": "off",
+          "sensor.car_charging_state": "notReadyForCharging", "binary_sensor.car_unlocked": "off",
+          "input_text.hub_address": "192.0.2.10",
+          "weather.forecast_home": ("cloudy", {"temperature": 41, "temperature_unit": "°F"})}
+TRIP = ("2026-10-13T17:36:53+00:00", {"tripID": 3076964103, "mileage": 23, "traveltime": 33,
+                                      "averageElectricEngineConsumption": 27.0, "averageSpeed": 41, "startMileage": 74644,
+                                      "device_class": "timestamp"})
+
+
+async def test_one_snapshot_to_the_hub_for_a_fetch_that_changes_a_dozen_things(house_at):
+    house = await house_at(f"{TUESDAY} 13:00", {"input_select.house_mode": "Day", **PARKED})
+    house.forget()
+    house.set("sensor.car_battery", "60")
+    house.set("sensor.car_odometer", ("46410", {"unit_of_measurement": "mi"}))
+    house.set("sensor.car_trip", TRIP)
+    await house.advance(seconds=60)
+    sent = house.called("rest_command.journal_car")
+    assert len(sent) == 1, "the integration changes them all at once; one snapshot for the lot"
+    car = sent[0].data["car"]
+    assert car["soc"] == 60 and car["odo"] == 46410 and car["units"] == "mi" and car["plug"] is False and car["locked"] is True
+    assert car["trip"]["id"] == 3076964103 and car["trip"]["kwh100"] == 27.0 and car["trip"]["start_km"] == 74644
+    assert car["temp"] == 41 and car["tunit"] == "°F"
+
+
+async def test_no_car_data_nothing_sent(house_at):
+    house = await house_at(f"{TUESDAY} 13:00", {"input_select.house_mode": "Day", **PARKED, "sensor.car_battery": "unavailable"})
+    house.forget()
+    await house.advance(minutes=70)
+    assert not house.called("rest_command.journal_car")
+
+
+async def test_the_status_says_what_its_doing(house_at):
+    house = await house_at(f"{TUESDAY} 13:00", {"input_select.house_mode": "Day", **PARKED,
+                                                "sensor.car_story": ("2026-10-13T13:00", {"now": {"parked": {"at": "Work", "since": "2026-10-13T09:00-04:00"}}})})
+    assert house.state("sensor.car_status") == "Parked"
+    assert house.attr("sensor.car_status", "line") == "67% · 107 mi · Work"
+    assert house.attr("sensor.car_status", "spoken").strip() == "The car's at 67 percent, about 107 miles, parked at Work."
+    house.set("binary_sensor.car_plugged_in", "on")
+    house.set("sensor.car_charging_state", "charging")
+    house.set("sensor.car_charging_done_at", ("2026-10-13T22:40:00+00:00", {"device_class": "timestamp"}))
+    await house.settle()
+    assert house.state("sensor.car_status") == "Charging"
+    assert "done 6:40 PM" in house.attr("sensor.car_status", "line")
+
+
+async def test_a_dead_connection_gets_reloaded_after_half_an_hour_and_then_hourly(house_at):
+    house = await house_at(f"{TUESDAY} 13:00", {"input_select.house_mode": "Day", **PARKED})
+    # Home Assistant's own reload is there on the bench, so it's swapped for one that only counts
+    reloads = []
+    house.hass.services.async_register("homeassistant", "reload_config_entry", lambda call: reloads.append(call.data))
+    house.set("sensor.car_battery", "unavailable")
+    await house.advance(minutes=29)
+    assert not reloads, "a restart takes it away for a minute or two"
+    await house.advance(minutes=2)
+    assert len(reloads) == 1
+    await house.advance(minutes=60)
+    assert len(reloads) == 2
+    house.set("sensor.car_battery", "66")
+    await house.advance(minutes=120)
+    assert len(reloads) == 2
+
+
+async def test_unlocked_at_bedtime_once(house_at):
+    house = await house_at(f"{TUESDAY} 21:00", {"input_select.house_mode": "Evening", "sensor.bedtime_plan": PLAN, **PARKED,
+                                                "binary_sensor.car_unlocked": "on", "binary_sensor.car_windows_open": "on"})
+    await house.advance(minutes=11)
+    told = [c for c in house.phoned() if c.data.get("title") == "Car"]
+    assert len(told) == 1 and "a window open, and it's unlocked" in told[0].data["message"]
+    await house.run("house_mode_set", mode="Night")
+    await house.advance(minutes=5)
+    assert len([c for c in house.phoned() if c.data.get("title") == "Car"]) == 1, "once a night"
+
+
+async def test_not_enough_for_tomorrow_at_the_nudge(house_at):
+    story = ("2026-10-13T21:00", {"units": {"dist": "mi"}, "usual": {"tomorrow": 27.4, "enough_for_tomorrow": False}})
+    house = await house_at(f"{TUESDAY} 21:00", {"input_select.house_mode": "Evening", "sensor.bedtime_plan": PLAN, **PARKED,
+                                                "sensor.car_battery": "14", "sensor.car_range": ("22", {"unit_of_measurement": "mi"}),
+                                                "sensor.car_story": story})
+    await house.advance(minutes=11)
+    assert house.said("The car's at 14%, about 22 mi. A usual Wednesday is 27 mi, so it wants a charge before you go.")
+
+
+async def test_plenty_for_tomorrow_nothing_said(house_at):
+    story = ("2026-10-13T21:00", {"units": {"dist": "mi"}, "usual": {"tomorrow": 27.4, "enough_for_tomorrow": True}})
+    house = await house_at(f"{TUESDAY} 21:00", {"input_select.house_mode": "Evening", "sensor.bedtime_plan": PLAN, **PARKED,
+                                                "sensor.car_story": story})
+    await house.advance(minutes=30)
+    assert not [c for c in house.phoned() if c.data.get("title") == "Car"]

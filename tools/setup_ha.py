@@ -1062,7 +1062,18 @@ def step_car():
              "sensor_charging_complete_time": "sensor.car_charging_done_at",
              "sensor_remaining_charging_time": "sensor.car_charging_time_left", "sensor_range": "sensor.car_range",
              "sensor_charging_power": "sensor.car_charging_power", "sensor_target_state_of_charge": "sensor.car_charge_target",
-             "binary_sensor_plug_state": "binary_sensor.car_plugged_in", "number_target_state_of_charge": "number.car_charge_target"}
+             "binary_sensor_plug_state": "binary_sensor.car_plugged_in", "number_target_state_of_charge": "number.car_charge_target",
+             # the rest of the car, for packages/car.yaml's snapshots to the Hub, the page and Jarvis
+             "sensor_mileage": "sensor.car_odometer", "sensor_shortterm_current": "sensor.car_trip",
+             "sensor_longterm_current": "sensor.car_trips_total", "sensor_charging_type": "sensor.car_charging_type",
+             "sensor_charging_mode": "sensor.car_charging_mode", "sensor_external_power": "sensor.car_external_power",
+             "sensor_actual_charge_rate": "sensor.car_charging_rate", "sensor_last_update_time": "sensor.car_last_update",
+             "sensor_climatisation_state": "sensor.car_climate_state", "binary_sensor_any_door_unlocked": "binary_sensor.car_unlocked",
+             "binary_sensor_any_door_open": "binary_sensor.car_doors_open", "binary_sensor_any_window_open": "binary_sensor.car_windows_open",
+             "binary_sensor_trunk_open": "binary_sensor.car_trunk_open", "binary_sensor_hood_open": "binary_sensor.car_hood_open",
+             "binary_sensor_sun_roof": "binary_sensor.car_sunroof", "binary_sensor_plug_lock_state": "binary_sensor.car_plug_locked",
+             "climate_climatisation": "climate.car", "button_refresh_vehicle_data": "button.car_refresh",
+             "device_tracker_position": "device_tracker.car", "switch_climatisation_window_heating": "switch.car_window_heating"}
     done = []
     for e in (x for x in registry() if x["platform"] == "audiconnect"):
         key = next((k for k in names if (e.get("unique_id") or "").endswith("_" + k)), None)
@@ -1071,7 +1082,8 @@ def step_car():
             done.append(names[key])
     if done:
         expose([n for n in done if n.split(".")[1] in ("car_battery", "car_charging_state", "car_charging_done_at",
-                                                       "car_range", "car_plugged_in")])
+                                                       "car_range", "car_plugged_in", "car_unlocked")]
+               + ["sensor.car_status", "binary_sensor.car_needs_attention", "script.car_climate", "script.car_climate_off"])
         say(f"car: {len(done)} entities named")
 
 

@@ -291,7 +291,9 @@ It sat there with nothing to read for six weeks. Audi Connect signed in on my US
 answered 3003 to everything about the car, until 3 December, when the myAudi account got set up
 properly and the data started coming. I think being the car's key user is what did it, but I
 didn't test which step mattered. The reminders haven't been through a real charge yet, only the
-tests, so the first night at a charger is the real check.
+tests, so the first night at a charger is the real check. Everything else the car feeds, the drives,
+the charges, a car left unlocked at bedtime and whether tomorrow's covered, is in
+[car.md](car.md).
 
 ## Mornings and bedtime
 

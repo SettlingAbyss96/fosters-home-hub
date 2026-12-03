@@ -17,6 +17,116 @@
 #     when it'll be done while you can still do something about it
 #   - the morning: still plugged in after a finished charge when the house goes to Morning, said
 #     out loud
+#
+# Everything else about the car lives with the journal on the Hub (hub/hub_car.py, docs/car.md).
+# Every change to the car goes there as a snapshot, because the car's cloud only ever says what it
+# is right now, and back comes sensor.car_story: the drives with where they went (the journal's
+# trips from the phone), the charges with how long it sat after each one finished, a usual day's
+# driving and whether tonight's charge covers tomorrow's, the efficiency lately and in the cold, and
+# what the battery really holds. On top of that, here:
+#   - sensor.car_status and binary_sensor.car_needs_attention, for the page and for Jarvis
+#   - a watchdog: the car's cloud login can die and stay dead until the integration's reloaded, which
+#     it did for three days once, so after half an hour with no car it's reloaded, once an hour
+#   - at bedtime, the car unlocked or a window open, or not enough charge for a usual tomorrow
+#   - warming it up or cooling it down from here or by voice, and asking the car for fresh data
+# The more of these the car's integration names (tools/setup_ha.py renames them onto car_ names),
+# the more there is. Without the Hub there's no history, and the rest still works
+input_number:
+  # what "warm up the car" asks for. Over 40 is Fahrenheit, under is Celsius, so one helper works
+  # in either kind of house
+  car_climate_temp:
+    name: "Car climate"
+    icon: mdi:thermometer
+    min: 15
+    max: 85
+    step: 1
+    initial: 70
+    mode: box
+
+rest:
+  - resource_template: >-
+      http://{{ states('input_text.hub_address') }}:10231/car?units={{ 'mi' if state_attr('sensor.car_range', 'unit_of_measurement') == 'mi' else 'km' }}&tunit={{ 'F' if 'F' in (state_attr('weather.forecast_home', 'temperature_unit') or '') else 'C' }}
+    scan_interval: 300
+    timeout: 30
+    sensor:
+      - name: "Car story"
+        unique_id: car_story
+        icon: mdi:car-info
+        value_template: "{{ value_json.updated | default('') }}"
+        json_attributes: [units, now, today, drives, charges, usual, battery, facts]
+
+rest_command:
+  journal_car:
+    url: "http://{{ states('input_text.hub_address') }}:10231/car"
+    method: post
+    content_type: "application/json"
+    payload: "{{ car | to_json }}"
+    timeout: 10
+
+template:
+  - sensor:
+      # Charging, Plugged in, Parked or No data, with a line for the page and a sentence for Jarvis
+      - name: "Car status"
+        unique_id: car_status
+        icon: mdi:car-electric
+        state: >-
+          {% if not states('sensor.car_battery') | is_number %}No data
+          {% elif is_state('sensor.car_charging_state', 'charging') %}Charging
+          {% elif is_state('binary_sensor.car_plugged_in', 'on') %}Plugged in
+          {% else %}Parked{% endif %}
+        attributes:
+          line: >-
+            {% set soc = states('sensor.car_battery') %}
+            {% set rng = states('sensor.car_range') %}
+            {% set unit = state_attr('sensor.car_range', 'unit_of_measurement') or 'km' %}
+            {% set done = states('sensor.car_charging_done_at') | as_datetime(none) %}
+            {% set at = ((state_attr('sensor.car_story', 'now') or {}).get('parked') or {}).get('at') %}
+            {% set bits = [] %}
+            {% if soc | is_number %}{% set bits = bits + [soc | int ~ '%'] %}{% endif %}
+            {% if rng | is_number %}{% set bits = bits + [rng | float | round ~ ' ' ~ unit] %}{% endif %}
+            {% if is_state('sensor.car_charging_state', 'charging') and done %}
+              {% set bits = bits + ['done ' ~ as_local(done).strftime('%-I:%M %p')] %}
+            {% elif at %}{% set bits = bits + [at] %}{% endif %}
+            {{ bits | join(' · ') }}
+          spoken: >-
+            {% set soc = states('sensor.car_battery') %}
+            {% if not soc | is_number %}I can't reach the car right now.
+            {% else %}
+              {% set rng = states('sensor.car_range') %}
+              {% set unit = 'miles' if state_attr('sensor.car_range', 'unit_of_measurement') == 'mi' else 'kilometres' %}
+              {% set done = states('sensor.car_charging_done_at') | as_datetime(none) %}
+              {% set at = ((state_attr('sensor.car_story', 'now') or {}).get('parked') or {}).get('at') %}
+              {% set where = '' if not at else (' at home' if at == 'home' else ' at ' ~ at) %}
+              {% set r = (', about ' ~ rng | float | round ~ ' ' ~ unit) if rng | is_number else '' %}
+              {% if is_state('sensor.car_charging_state', 'charging') %}The car's charging{{ where }}, {{ soc | int }} percent{{ r }}{{ (', done about ' ~ as_local(done).strftime('%-I:%M')) if done else '' }}.
+              {% elif is_state('binary_sensor.car_plugged_in', 'on') %}The car's plugged in{{ where }} and not charging, {{ soc | int }} percent{{ r }}.
+              {% else %}The car's at {{ soc | int }} percent{{ r }}{{ (', parked' ~ where) if where else '' }}.{% endif %}
+              {% if is_state('binary_sensor.car_needs_attention', 'on') %} {{ state_attr('binary_sensor.car_needs_attention', 'said') }}{% endif %}
+            {% endif %}
+          seen: "{{ states('sensor.car_last_update') }}"
+
+  - binary_sensor:
+      # unlocked, or a door, window, the boot or the bonnet open, as far as the car last said
+      - name: "Car needs attention"
+        unique_id: car_needs_attention
+        device_class: problem
+        icon: mdi:car-door-lock
+        state: >-
+          {{ is_state('binary_sensor.car_unlocked', 'on')
+             or ['binary_sensor.car_doors_open', 'binary_sensor.car_windows_open', 'binary_sensor.car_trunk_open',
+                 'binary_sensor.car_hood_open', 'binary_sensor.car_sunroof'] | select('is_state', 'on') | list | count > 0 }}
+        attributes:
+          said: >-
+            {% set ns = namespace(open=[]) %}
+            {% for e, what in [('binary_sensor.car_doors_open', 'a door'), ('binary_sensor.car_windows_open', 'a window'),
+                               ('binary_sensor.car_trunk_open', 'the boot'), ('binary_sensor.car_hood_open', 'the bonnet'),
+                               ('binary_sensor.car_sunroof', 'the sunroof')] %}
+              {% if is_state(e, 'on') %}{% set ns.open = ns.open + [what] %}{% endif %}
+            {% endfor %}
+            {% set locked = not is_state('binary_sensor.car_unlocked', 'on') %}
+            {% if ns.open %}The car's got {{ ns.open | join(' and ') }} open{{ '' if locked else ", and it's unlocked" }}.
+            {% elif not locked %}The car's unlocked.{% endif %}
+
 input_datetime:
   car_charge_done_at:
     name: "Car charge finished"
@@ -126,6 +236,63 @@ script:
                     data:
                       tag: car_unplug
                 - stop: "Unplugged"
+
+  # warming it up or cooling it down, to input_number.car_climate_temp unless it's given one. Off
+  # the plug that's the battery, a few percent for the 10 minutes or so the car runs it
+  car_climate:
+    alias: "Car: warm it up or cool it down"
+    description: "Starts the car's heating or cooling from here, to the temperature it's set to unless one is given. Uses the car's battery when it isn't plugged in."
+    icon: mdi:car-defrost-front
+    mode: single
+    fields:
+      temperature:
+        description: "What to aim for, in the house's own units"
+        selector:
+          number:
+            min: 15
+            max: 85
+    sequence:
+      - variables:
+          t: "{{ temperature | default(states('input_number.car_climate_temp'), true) | float(70) }}"
+          device: "{{ device_id('climate.car') }}"
+      - if: "{{ device is none }}"
+        then:
+          - stop: "No car"
+            error: true
+      - if: "{{ t > 40 }}"
+        then:
+          - action: audiconnect.start_climate_control
+            data:
+              device_id: "{{ device }}"
+              temp_f: "{{ t | round }}"
+              glass_heating: true
+        else:
+          - action: audiconnect.start_climate_control
+            data:
+              device_id: "{{ device }}"
+              temp_c: "{{ t | round(1) }}"
+              glass_heating: true
+  car_climate_off:
+    alias: "Car: climate off"
+    description: "Stops the car's heating or cooling."
+    icon: mdi:car-off
+    mode: single
+    sequence:
+      - action: audiconnect.execute_vehicle_action
+        data:
+          device_id: "{{ device_id('climate.car') }}"
+          action: stop_climatisation
+  # asks the car itself for its data now, instead of waiting for the next fetch. It wakes the car,
+  # which Audi counts and the car's 12 V battery pays for, so it's a button, never a schedule
+  car_refresh:
+    alias: "Car: ask it for fresh data"
+    description: "Wakes the car and asks it for its data now."
+    icon: mdi:car-clock
+    mode: single
+    sequence:
+      - action: button.press
+        target:
+          entity_id: button.car_refresh
 
 automation:
   # the car ending a charge with the plug still in: from charging to anything else, or straight to
@@ -237,3 +404,168 @@ automation:
           message: >-
             The car finished charging at {{ as_local(states('input_datetime.car_charge_done_at') | as_datetime).strftime('%-I:%M') }}
             and it's still plugged in.
+
+  # every change to the car, to the journal on the Hub. The integration changes a dozen entities in
+  # one fetch, so this waits for them to settle and only the last change sends; hourly as well, so a
+  # car that's said nothing for a while still has a line
+  - id: car_to_journal
+    alias: "The car to the journal"
+    mode: restart
+    triggers:
+      - trigger: state
+        entity_id: [sensor.car_battery, sensor.car_charging_state, binary_sensor.car_plugged_in, sensor.car_charging_power,
+                    sensor.car_odometer, sensor.car_trip, binary_sensor.car_unlocked, binary_sensor.car_windows_open,
+                    binary_sensor.car_doors_open, binary_sensor.car_trunk_open, sensor.car_charging_type]
+        not_to: [unavailable, unknown]
+      - trigger: time_pattern
+        minutes: 41
+    conditions:
+      - "{{ states('input_text.hub_address') not in ['', 'unknown', 'unavailable'] }}"
+      - "{{ states('sensor.car_battery') | is_number }}"
+    actions:
+      - delay: 5
+      - action: rest_command.journal_car
+        continue_on_error: true
+        data:
+          car: >-
+            {% set tr = 'sensor.car_trip' %}
+            {% set bin = namespace(open=[]) %}
+            {% for e, what in [('binary_sensor.car_doors_open', 'door'), ('binary_sensor.car_windows_open', 'window'),
+                               ('binary_sensor.car_trunk_open', 'boot'), ('binary_sensor.car_hood_open', 'bonnet'),
+                               ('binary_sensor.car_sunroof', 'sunroof')] %}
+              {% if is_state(e, 'on') %}{% set bin.open = bin.open + [what] %}{% endif %}
+            {% endfor %}
+            {% set unit = state_attr('sensor.car_odometer', 'unit_of_measurement') or state_attr('sensor.car_range', 'unit_of_measurement') or 'km' %}
+            {% set plug = states('binary_sensor.car_plugged_in') %}
+            {% set lock = states('binary_sensor.car_unlocked') %}
+            {{ {'t': now().timestamp() | round(1), 'seen': states('sensor.car_last_update'),
+                'soc': states('sensor.car_battery') | float(none), 'range': states('sensor.car_range') | float(none),
+                'odo': states('sensor.car_odometer') | float(none), 'units': unit,
+                'plug': (plug == 'on') if plug in ['on', 'off'] else none,
+                'state': states('sensor.car_charging_state'), 'power': states('sensor.car_charging_power') | float(none),
+                'type': states('sensor.car_charging_type'), 'locked': (lock == 'off') if lock in ['on', 'off'] else none,
+                'open': bin.open, 'temp': state_attr('weather.forecast_home', 'temperature'),
+                'tunit': state_attr('weather.forecast_home', 'temperature_unit'),
+                'trip': none if state_attr(tr, 'tripID') is none else
+                        {'id': state_attr(tr, 'tripID'), 'end': states(tr), 'km': state_attr(tr, 'mileage'),
+                         'minutes': state_attr(tr, 'traveltime'), 'kwh100': state_attr(tr, 'averageElectricEngineConsumption'),
+                         'kmh': state_attr(tr, 'averageSpeed'), 'start_km': state_attr(tr, 'startMileage')}} }}
+      - action: homeassistant.update_entity
+        continue_on_error: true
+        target:
+          entity_id: sensor.car_story
+
+  # The car's cloud login dying and staying dead: half an hour with no car, then a reload, and again
+  # every hour while it's still gone. A restart takes the car away for a minute or two, which the
+  # half hour rides out
+  - id: car_watchdog
+    alias: "Car: bring the connection back"
+    mode: single
+    triggers:
+      - trigger: state
+        entity_id: sensor.car_battery
+        to: unavailable
+        for: "00:30:00"
+      - trigger: time_pattern
+        minutes: 17
+    conditions:
+      # a template, because a state condition on an entity that isn't there is an error every hour in a
+      # house with no car. 29 minutes, not 30: on the tick the trigger's 30 are up, the same 30 here isn't
+      - condition: template
+        value_template: >-
+          {% set s = states.sensor.car_battery %}
+          {{ s is not none and s.state == 'unavailable' and (now() - s.last_changed).total_seconds() >= 29 * 60 }}
+    actions:
+      - action: homeassistant.reload_config_entry
+        continue_on_error: true
+        target:
+          entity_id: sensor.car_battery
+
+  # going to bed with the car unlocked or something on it open, once a night: at the bedtime nudge, or
+  # the house going to Night if the nudge didn't happen
+  - id: car_left_open
+    alias: "Car: unlocked or open at bedtime"
+    mode: single
+    triggers:
+      - trigger: template
+        value_template: >-
+          {% set n = state_attr('sensor.bedtime_plan', 'nudge_at') | as_datetime(none) %}
+          {{ n is not none and n <= now() < n + timedelta(hours=2) }}
+      - trigger: state
+        entity_id: input_select.house_mode
+        to: Night
+    conditions:
+      - condition: state
+        entity_id: person.resident
+        state: home
+      - condition: state
+        entity_id: binary_sensor.car_needs_attention
+        state: "on"
+      - "{{ this.attributes.last_triggered is none or (now() - this.attributes.last_triggered).total_seconds() > 8 * 3600 }}"
+    actions:
+      - action: script.tell_resident
+        continue_on_error: true
+        data:
+          title: "Car"
+          phone: true
+          message: "{{ state_attr('binary_sensor.car_needs_attention', 'said') }}"
+
+  # at the bedtime nudge, not on the plug and not enough for a usual tomorrow, with the margin and the
+  # reserve the Hub adds (hub_car.py). Said once, while there's still an evening to do something
+  - id: car_low_for_tomorrow
+    alias: "Car: not enough for tomorrow"
+    mode: single
+    triggers:
+      - trigger: template
+        value_template: >-
+          {% set n = state_attr('sensor.bedtime_plan', 'nudge_at') | as_datetime(none) %}
+          {{ n is not none and n <= now() < n + timedelta(hours=2) }}
+    conditions:
+      - condition: state
+        entity_id: person.resident
+        state: home
+      - condition: state
+        entity_id: binary_sensor.car_plugged_in
+        state: "off"
+      - "{{ ((state_attr('sensor.car_story', 'usual') or {}).get('enough_for_tomorrow')) == false }}"
+    actions:
+      - variables:
+          u: "{{ state_attr('sensor.car_story', 'usual') }}"
+          dist: "{{ (state_attr('sensor.car_story', 'units') or {}).get('dist', 'km') }}"
+          day: "{{ (now() + timedelta(days=1)).strftime('%A') }}"
+      - action: script.tell_resident
+        continue_on_error: true
+        data:
+          title: "Car"
+          phone: true
+          message: >-
+            The car's at {{ states('sensor.car_battery') | int(0) }}%, about {{ states('sensor.car_range') | float(0) | round }} {{ dist }}.
+            A usual {{ day }} is {{ u.tomorrow | round }} {{ dist }}, so it wants a charge before you go.
+
+intent_script:
+  CarStatus:
+    description: "How the car is: its charge, its range, charging or not, where it's parked."
+    speech:
+      text: "{{ state_attr('sensor.car_status', 'spoken') | trim }}"
+  CarWhere:
+    description: "Where the car's parked, from where the phone stopped after the car's last drive."
+    speech:
+      text: >-
+        {% set p = (state_attr('sensor.car_story', 'now') or {}).get('parked') %}
+        {% if not p or not p.at %}I don't know where it is«, sir». I only know once I've seen it driven somewhere.
+        {% elif p.at == 'home' %}It's at home«, sir».
+        {% else %}{% set s = as_local(as_datetime(p.since)) %}At {{ p.at }}«, sir», since {{ s.strftime('%-I:%M %p') if (now() - s).total_seconds() < 86400 else s.strftime('%A') }}.{% endif %}
+  CarWarmUp:
+    description: "Warm up the car, or cool it down, from here."
+    action:
+      - action: script.car_climate
+        continue_on_error: true
+    speech:
+      text: "Starting the car's climate«, sir»."
+  CarClimateOff:
+    description: "Turn the car's heating or cooling off."
+    action:
+      - action: script.car_climate_off
+        continue_on_error: true
+    speech:
+      text: "Turning the car's climate off«, sir»."

@@ -31,6 +31,8 @@ about where you've been goes anywhere, and the questions are written here, not b
   GET  /today           today's entries as one spoken paragraph
   GET  /status
   GET  /patterns        places, trips and the patterns in them (hub_places.py), as lines like sensor.lately's
+  POST /car             a snapshot of the car from Home Assistant: battery, plug, odometer, its last trip
+  GET  /car?units=mi&tunit=°F   the car's drives, charges, usual driving and battery (hub_car.py)
 
   hub_journal.py                  the service, on 10231 (fenced to the VM, host/59-journal.sh)
   hub_journal.py --import CSV     a location log you already keep (time, zone, latitude, longitude,
@@ -38,6 +40,7 @@ about where you've been goes anywhere, and the questions are written here, not b
   hub_journal.py --map            fetch the map now
   hub_journal.py --stays [DAYS]   the stays it sees, and what it would ask now, without keeping it
   hub_journal.py --patterns       the places, trips and patterns, printed
+  hub_journal.py --car            the car's page, printed
   hub_journal.py --enrich JSON    what the phone was doing and its Wi-Fi, for positions kept before
                                   it was sent them ({"act"|"ssid"|"bssid"|"addr": [[t, value], ...]})
 """
@@ -59,6 +62,7 @@ import urllib.parse
 import urllib.request
 from collections import Counter, deque
 
+import hub_car
 import hub_places
 import hub_why
 from datetime import datetime
@@ -133,6 +137,7 @@ def load_config(path):
     cfg.setdefault("work_zone", "Work")
     cfg.setdefault("kinds", {})
     cfg.setdefault("places", [])
+    cfg["car"] = {**hub_car.CAR, **cfg.get("car", {})}
     return cfg
 
 
@@ -187,6 +192,7 @@ def connect(path):
     for col in ("act", "ssid", "bssid", "src", "addr"):
         if col not in have:
             db.execute(f"ALTER TABLE points ADD COLUMN {col} TEXT")
+    hub_car.tables(db)
     db.commit()
     return db
 
@@ -282,6 +288,30 @@ def patterns(db, cfg, now=None, days=42):
     out["facts"] += w["facts"]
     out["why"] = {"nights": w["nights"], "effects": w["effects"]}
     out["updated"] = datetime.fromtimestamp(now).isoformat(timespec="seconds")
+    return out
+
+
+def car(db, cfg, units="km", tunit="°C", now=None, days=42):
+    """The car (hub_car.py), with the journal's stays and trips to say where each drive went"""
+    now = now or time.time()
+    points = [dict(r) for r in db.execute("SELECT * FROM points WHERE t >= ? ORDER BY t", (now - days * DAY,))]
+    segs = hub_places.segments(points, cfg, home_of(db), hub_places.car_networks(points))
+    cache = {}
+
+    def label(s):
+        if s.get("home"):
+            return "home"
+        with LOCK:
+            pid = place_for(db, cfg, s)
+        if pid not in cache:
+            r = db.execute("SELECT name FROM places WHERE id = ?", (pid,)).fetchone()
+            cache[pid] = r["name"] if r else None
+        street = (s.get("addr") or "").split(",")[0]
+        return cache[pid] or (f"somewhere on {street}" if street else "somewhere with no name")
+
+    out = hub_car.summary(db, cfg, segs, label, now, units, tunit)
+    with LOCK:
+        db.commit()
     return out
 
 
@@ -874,13 +904,15 @@ def serve(cfg, db_path, port):
                     self.reply(200, status(db, cfg))
                 elif u.path == "/patterns":
                     self.reply(200, patterns(db, cfg))
+                elif u.path == "/car":
+                    self.reply(200, car(db, cfg, q.get("units", "km"), q.get("tunit", "°C")))
                 else:
                     self.reply(404, {"error": "no such thing"})
             finally:
                 db.close()
 
         def do_POST(self):  # noqa: N802
-            if self.path not in ("/point", "/answer", "/note", "/listen", "/nights"):
+            if self.path not in ("/point", "/answer", "/note", "/listen", "/nights", "/car"):
                 return self.reply(404, {"error": "no such thing"})
             try:
                 body = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length", 0)), 1_000_000)) or b"{}")
@@ -892,6 +924,10 @@ def serve(cfg, db_path, port):
                     with LOCK:
                         add_point(db, body)
                     self.reply(200, {"ok": True})
+                elif self.path == "/car":
+                    with LOCK:
+                        kept = hub_car.add(db, body)
+                    self.reply(200, {"ok": True, "kept": kept})
                 elif self.path == "/nights":
                     with LOCK:
                         meta(db, "nights", json.dumps(body.get("nights") or []))
@@ -930,8 +966,12 @@ def main():
     p.add_argument("--stays", type=float, nargs="?", const=7, help="print the stays of the last DAYS and what it would ask")
     p.add_argument("--enrich", help="what the phone was doing and its Wi-Fi, for older positions (JSON from Home Assistant's history)")
     p.add_argument("--patterns", action="store_true", help="print the places, trips and patterns")
+    p.add_argument("--car", nargs="?", const="km", help="print the car's page, in km or mi")
     a = p.parse_args()
     cfg = load_config(a.config)
+    if a.car:
+        print(json.dumps(car(connect(a.db), cfg, a.car, "°F" if a.car == "mi" else "°C"), indent=1, ensure_ascii=False))
+        return
     if a.enrich or a.patterns:
         db = connect(a.db)
         if a.enrich:
