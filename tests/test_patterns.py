@@ -84,6 +84,26 @@ def week(bed, n=7):
              "deep": 1.0, "temp": 0, "plan": 210, "tv": 120 if i % 2 else 0, "pc": 0} for i in range(n)]
 
 
+async def test_tonights_plan_is_written_down_every_evening(house_at):
+    """The real path, two evenings running: 6 PM writes tonight's plan down, and the target moves
+    with it. Set by hand in the other tests, which is how a TypeError at 6 PM went unseen for four
+    nights and left the target, and the nudge with it, on 30 November"""
+    plan = ("2026-10-14T01:30:00+00:00", {"wake": "2026-10-14T09:25:00+00:00", "nudge_at": "2026-10-14T01:00:00+00:00"})
+    house = await house_at(f"{TUESDAY} 17:58", {"sensor.bedtime_plan": plan})
+    house.hass.bus.async_fire("sleep_log_seed", {"nights": week(450)})
+    await house.advance(minutes=3)
+    assert house.state("input_datetime.tonight_plan") == f"{TUESDAY} 21:30:00"
+    from homeassistant.util import dt as dt_util
+    t = dt_util.as_local(dt_util.parse_datetime(house.hass.states.get("sensor.bedtime_target").state))
+    assert (t.date().isoformat(), t.hour, t.minute) == ("2026-10-14", 1, 15)
+    house.set("sensor.bedtime_plan", ("2026-10-15T01:40:00+00:00", {"wake": "2026-10-15T09:25:00+00:00",
+                                                                     "nudge_at": "2026-10-15T01:10:00+00:00"}))
+    await house.advance(minutes=24 * 60, step=300)    # Wednesday, 6:01 PM
+    assert house.state("input_datetime.tonight_plan") == "2026-10-14 21:40:00"
+    t = dt_util.as_local(dt_util.parse_datetime(house.hass.states.get("sensor.bedtime_target").state))
+    assert t.date().isoformat() == "2026-10-15", "tonight's target, not last night's"
+
+
 async def test_the_target_steps_from_where_you_are(house_at):
     house = await house_at(f"{TUESDAY} 19:00", {})
     house.hass.bus.async_fire("sleep_log_seed", {"nights": week(450)})          # asleep around 1:30

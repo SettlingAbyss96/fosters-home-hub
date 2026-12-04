@@ -23,12 +23,19 @@
 # (0, the start, is none), and with it set a plug-in at home gets a deadline, sensor.car_unplug_by:
 #   - at the plug: when it was plugged in and when it has to come out, and that it's after bedtime
 #     if it is
-#   - at the bedtime nudge and again going to Night, still plugged in with the deadline ahead
-#   - 45 and 15 minutes before and at the deadline, the same reminders as a finished charge, out loud
-#     even during a movie, and then every 10 minutes for six hours
-# Tapping "Unplugged" isn't taken for it, here or for a finished charge. Unlocking the cable at the
-# charger leaves it in the car, so the reminders end when the car itself says it's unplugged, and the
-# tap only asks the car for fresh data to find out sooner
+#   - at the bedtime nudge and again going to Night, still plugged in with the deadline ahead, with
+#     the time the alarm will go off if it's still in
+#   - 45 minutes before: the same reminders as a finished charge
+#   - 30 minutes before: an alarm, script.car_charger_alarm, built like the wake-up's. Jarvis at full
+#     volume on the Hub and out of the computer, the bedroom lights full if it's Night, and critical
+#     alerts on the phone, every 5 minutes and every 3 in the last 10, until the car says it's
+#     unplugged. "On my way" on the phone quiets it for 10 minutes, then it asks the car and carries
+#     on. input_boolean.car_charger_alarm brings it back after a restart
+#   - and a backstop with none of the alarm's code, at the deadline and 10 minutes after
+# input_number.car_home_charger_grace is how long the charger gives after its time before the fees
+# start, for what gets said. Tapping "Unplugged" isn't taken for it, here or for a finished charge.
+# Unlocking the cable at the charger leaves it in the car, so the reminders end when the car itself
+# says it's unplugged, and the tap only asks the car for fresh data to find out sooner
 #
 # Everything else about the car lives with the journal on the Hub (hub/hub_car.py, docs/car.md).
 # Every change to the car goes there as a snapshot, because the car's cloud only ever says what it
@@ -63,6 +70,21 @@ input_number:
     step: 0.5
     unit_of_measurement: h
     mode: box
+  # and the minutes it gives after that before the idle fees start
+  car_home_charger_grace:
+    name: "Home charger grace"
+    icon: mdi:timer-sand
+    min: 0
+    max: 120
+    step: 1
+    unit_of_measurement: min
+    mode: box
+
+input_boolean:
+  # the charger alarm going, so a restart picks it back up
+  car_charger_alarm:
+    name: "Car charger alarm"
+    icon: mdi:alarm-light
 
 rest:
   - resource_template: >-
@@ -330,6 +352,181 @@ script:
                       tag: car_unplug
                 - stop: "Unplugged"
 
+  # The charger at home's time running out with the car still in: an alarm until the car itself says
+  # it's unplugged. Out loud at full volume wherever you are in the house and whatever the mode,
+  # the bedroom lights full at Night (priority 1 with no hold, so a hand at the switch still works
+  # and the next round puts them back), critical alerts on the phone after the first. "On my way"
+  # gives 10 quiet minutes, then the car's asked for fresh data, and if it still says plugged in
+  # the alarm carries on
+  car_charger_alarm:
+    alias: "Car: charger alarm"
+    description: "Rings until the car says it's unplugged from the charger at home."
+    icon: mdi:alarm-light
+    mode: single
+    sequence:
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.car_charger_alarm
+      - action: script.turn_off
+        continue_on_error: true
+        target:
+          entity_id: script.car_unplug_reminder
+      - repeat:
+          while:
+            - condition: state
+              entity_id: binary_sensor.car_plugged_in
+              state: "on"
+            - condition: state
+              entity_id: input_boolean.car_charger_alarm
+              state: "on"
+            - "{{ repeat.index <= 90 }}"
+          sequence:
+            - variables:
+                by: >-
+                  {% set d = states('sensor.car_unplug_by') | as_datetime(none) %}
+                  {{ d.timestamp() if d else 0 }}
+                grace: "{{ states('input_number.car_home_charger_grace') | float(0) * 60 }}"
+                left: "{{ ((by - now().timestamp()) / 60) | round(0) | int if by else 0 }}"
+                night: "{{ is_state('input_select.house_mode', 'Night') }}"
+                home: "{{ is_state('person.resident', 'home') or is_state('binary_sensor.someone_home', 'on') }}"
+                message: >-
+                  {% set at = as_local(as_datetime(by)).strftime('%-I:%M') if by else '' %}
+                  {% set fees = as_local(as_datetime(by + grace)).strftime('%-I:%M') if by else '' %}
+                  {% set to_fees = ((by + grace - now().timestamp()) / 60) | round(0) | int if by else 0 %}
+                  {% if not by %}The car's still on the charger. Unplug it now.
+                  {% elif left > 0 %}The car has to come off the charger by {{ at }}, {{ left }} minutes from now{{ (', and the idle fees start at ' ~ fees) if grace > 0 else '' }}. Time to go and unplug it.
+                  {% elif to_fees > 0 %}The charger's time ran out at {{ at }}. The idle fees start at {{ fees }}, in {{ to_fees }} minutes. Unplug the car now.
+                  {% else %}The car's still on the charger and the idle fees have been running since {{ fees }}. Unplug it now.{% endif %}
+                gap: "{{ 3 if by and left <= 10 else 5 }}"
+            - if: "{{ home }}"
+              then:
+                - action: media_player.volume_set
+                  continue_on_error: true
+                  target:
+                    entity_id: media_player.hub_500_voice_media_player
+                  data:
+                    volume_level: "{{ 1.0 if night or repeat.index > 1 else [states('input_number.jarvis_normal_volume') | float(0.66), 0.8] | max }}"
+                - action: assist_satellite.announce
+                  continue_on_error: true
+                  target:
+                    entity_id: assist_satellite.hub_500_voice_assist_satellite
+                  data:
+                    message: "{{ message }}"
+                    preannounce: true
+                - action: script.turn_on
+                  continue_on_error: true
+                  target:
+                    entity_id: script.computer_say
+                  data:
+                    variables:
+                      message: "{{ message }}"
+                      volume: 1.0
+                - if: "{{ night }}"
+                  then:
+                    - repeat:
+                        for_each: >-
+                          {{ (label_entities('light_sunrise') + label_entities('light_bedside')) | select('match', 'light[.]') | unique | list }}
+                        sequence:
+                          - action: script.light_set
+                            continue_on_error: true
+                            data:
+                              entity: "{{ repeat.item }}"
+                              level: 100
+                              fade: 1
+                              priority: 1
+                              hold: 0
+                              source: car-alarm
+            - if: "{{ repeat.first and not night }}"
+              then:
+                - action: notify.mobile_app_phone
+                  continue_on_error: true
+                  data:
+                    title: "Car"
+                    message: "{{ message }}"
+                    data:
+                      tag: car_alarm
+                      push:
+                        interruption-level: time-sensitive
+                      actions:
+                        - action: CAR_ON_MY_WAY
+                          title: "On my way"
+              else:
+                - action: notify.mobile_app_phone
+                  continue_on_error: true
+                  data:
+                    title: "Car"
+                    message: "{{ message }}"
+                    data:
+                      tag: car_alarm
+                      push:
+                        sound:
+                          name: default
+                          critical: 1
+                          volume: "{{ 0.8 if repeat.index <= 2 else 1.0 }}"
+                      actions:
+                        - action: CAR_ON_MY_WAY
+                          title: "On my way"
+            - wait_for_trigger:
+                - trigger: state
+                  entity_id: binary_sensor.car_plugged_in
+                  to: "off"
+                - trigger: event
+                  event_type: mobile_app_notification_action
+                  event_data:
+                    action: CAR_ON_MY_WAY
+              timeout:
+                minutes: "{{ gap }}"
+            - if: "{{ wait.trigger is not none and wait.trigger.platform == 'event' }}"
+              then:
+                - wait_for_trigger:
+                    - trigger: state
+                      entity_id: binary_sensor.car_plugged_in
+                      to: "off"
+                  timeout: "00:10:00"
+                - if: "{{ is_state('binary_sensor.car_plugged_in', 'on') }}"
+                  then:
+                    - action: script.car_refresh
+                      continue_on_error: true
+                    - wait_for_trigger:
+                        - trigger: state
+                          entity_id: binary_sensor.car_plugged_in
+                          to: "off"
+                      timeout: "00:02:00"
+      - action: notify.mobile_app_phone
+        continue_on_error: true
+        data:
+          message: clear_notification
+          data:
+            tag: car_alarm
+      - action: notify.mobile_app_phone
+        continue_on_error: true
+        data:
+          message: clear_notification
+          data:
+            tag: car_unplug
+      - action: media_player.volume_set
+        continue_on_error: true
+        target:
+          entity_id: media_player.hub_500_voice_media_player
+        data:
+          volume_level: >-
+            {% set q = states('input_number.jarvis_quiet_volume') | float(0.45) %}
+            {% set n = states('input_number.jarvis_normal_volume') | float(0.66) %}
+            {{ [q, n] | min if is_state('input_select.house_mode', 'Night') else n }}
+      - if: "{{ is_state('binary_sensor.car_plugged_in', 'off') }}"
+        then:
+          - action: notify.mobile_app_phone
+            continue_on_error: true
+            data:
+              title: "Car"
+              message: "Unplugged at {{ now().strftime('%-I:%M') }}."
+              data:
+                push:
+                  interruption-level: passive
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.car_charger_alarm
+
   # warming it up or cooling it down, to input_number.car_climate_temp unless it's given one. Off
   # the plug that's the battery, a few percent for the 10 minutes or so the car runs it
   car_climate:
@@ -408,6 +605,7 @@ automation:
       - condition: state
         entity_id: binary_sensor.car_plugged_in
         state: "on"
+      - "{{ not is_state('input_boolean.car_charger_alarm', 'on') }}"
     actions:
       - action: script.turn_on
         target:
@@ -432,6 +630,7 @@ automation:
       - condition: state
         entity_id: script.car_unplug_reminder
         state: "off"
+      - "{{ not is_state('input_boolean.car_charger_alarm', 'on') }}"
     actions:
       - action: script.turn_on
         target:
@@ -544,10 +743,10 @@ automation:
                     Plugged in at {{ as_local(as_datetime(at)).strftime('%-I:%M') }}. The charger's
                     {{ h | int if h == h | int else h }} hours are up at {{ as_local(by).strftime('%-I:%M') }}{{
                     (', and it should be done charging about ' ~ as_local(done).strftime('%-I:%M')) if done and done > now() else '' }}.
-                    {% if bed and by > bed %}That's after bedtime, so it has to come off before you go to sleep.{% endif %}
+                    {% if bed and by > bed %}That's after bedtime, so unplug it before you go to sleep, or I'll wake you at {{ as_local(by - timedelta(minutes=30)).strftime('%-I:%M') }}.{% endif %}
 
-  # the charger at home's time running out: 45 and 15 minutes before and at the deadline, and after a
-  # restart inside that, the unplug reminders (the restart starts them over with the new numbers)
+  # the charger at home's time running out: 45 minutes before, the unplug reminders, and 30 before,
+  # the alarm. After a restart inside that, whichever it's time for, and the alarm if it was going
   - id: car_charger_time_running_out
     alias: "Car: the home charger's time is nearly up"
     mode: queued
@@ -556,30 +755,105 @@ automation:
         value_template: >-
           {% set d = states('sensor.car_unplug_by') | as_datetime(none) %}
           {{ d is not none and now() >= d - timedelta(minutes=45) }}
+        id: remind
       - trigger: template
         value_template: >-
           {% set d = states('sensor.car_unplug_by') | as_datetime(none) %}
-          {{ d is not none and now() >= d - timedelta(minutes=15) }}
-      - trigger: template
-        value_template: >-
-          {% set d = states('sensor.car_unplug_by') | as_datetime(none) %}
-          {{ d is not none and now() >= d }}
+          {{ d is not none and now() >= d - timedelta(minutes=30) }}
+        id: alarm
       - trigger: homeassistant
         event: start
+        id: start
     conditions:
       - condition: state
         entity_id: binary_sensor.car_plugged_in
         state: "on"
       - >-
         {% set d = states('sensor.car_unplug_by') | as_datetime(none) %}
-        {{ d is not none and d - timedelta(minutes=46) <= now() < d + timedelta(hours=6) }}
+        {{ is_state('input_boolean.car_charger_alarm', 'on')
+           or (d is not none and d - timedelta(minutes=46) <= now() < d + timedelta(hours=6)) }}
     actions:
-      - action: script.turn_on
-        target:
-          entity_id: script.car_unplug_reminder
+      - variables:
+          ring: >-
+            {% set d = states('sensor.car_unplug_by') | as_datetime(none) %}
+            {{ trigger.id == 'alarm' or is_state('input_boolean.car_charger_alarm', 'on')
+               or (d is not none and now() >= d - timedelta(minutes=30)) }}
+      - if: "{{ ring }}"
+        then:
+          - action: script.turn_on
+            target:
+              entity_id: script.car_charger_alarm
+        else:
+          - action: script.turn_on
+            target:
+              entity_id: script.car_unplug_reminder
+            data:
+              variables:
+                why: limit
+
+  # The backstop, sharing nothing with the alarm but the deadline: at it and 10 minutes after, still
+  # plugged in, straight to the phone, the Hub at full volume and the bedroom lights, and the alarm
+  # started again if it isn't going. Its own few lines, so whatever broke the alarm can't break this
+  - id: car_charger_backstop
+    alias: "Car: charger backstop"
+    mode: queued
+    triggers:
+      - trigger: template
+        value_template: >-
+          {% set d = states('sensor.car_unplug_by') | as_datetime(none) %}
+          {{ d is not none and now() >= d }}
+      - trigger: template
+        value_template: >-
+          {% set d = states('sensor.car_unplug_by') | as_datetime(none) %}
+          {{ d is not none and now() >= d + timedelta(minutes=10) }}
+    conditions:
+      - condition: state
+        entity_id: binary_sensor.car_plugged_in
+        state: "on"
+    actions:
+      - action: notify.mobile_app_phone
+        continue_on_error: true
         data:
-          variables:
-            why: limit
+          title: "Car"
+          message: "The car's still on the charger at home and its time is up. Unplug it now."
+          data:
+            push:
+              sound:
+                name: default
+                critical: 1
+                volume: 1.0
+      - action: media_player.volume_set
+        continue_on_error: true
+        target:
+          entity_id: media_player.hub_500_voice_media_player
+        data:
+          volume_level: 1.0
+      - action: assist_satellite.announce
+        continue_on_error: true
+        target:
+          entity_id: assist_satellite.hub_500_voice_assist_satellite
+        data:
+          message: "The car's still on the charger and its time is up. Unplug it now."
+          preannounce: true
+      - repeat:
+          for_each: >-
+            {{ (label_entities('light_sunrise') + label_entities('light_bedside')) | select('match', 'light[.]') | unique | list }}
+          sequence:
+            - action: script.light_set
+              continue_on_error: true
+              data:
+                entity: "{{ repeat.item }}"
+                level: 100
+                fade: 1
+                priority: 1
+                hold: 0
+                source: car-alarm
+      - if: "{{ not is_state('script.car_charger_alarm', 'on') }}"
+        then:
+          - action: script.turn_on
+            continue_on_error: true
+            target:
+              entity_id: script.car_charger_alarm
 
   # going to bed with the car on the charger at home and its time running out overnight: at the
   # bedtime nudge, and again going to Night, out loud both times (the Night one straight to the Hub,
@@ -612,7 +886,7 @@ automation:
             The car's still on the charger, and its time is up at {{ by.strftime('%-I:%M') }}{{
             (', about ' ~ ((by - done).total_seconds() / 60) | round | int ~ ' minutes after it finishes charging')
               if is_state('sensor.car_charging_state', 'charging') and done and done < by else '' }}.
-            Unplug it before you sleep, or the idle fees run until you do.
+            Unplug it before you sleep, or I'll wake you at {{ (by - timedelta(minutes=30)).strftime('%-I:%M') }}.
       - if: "{{ trigger.id == 'night' }}"
         then:
           - action: assist_satellite.announce
@@ -640,8 +914,10 @@ automation:
               message: "{{ message }}"
 
   # every change to the car, to the journal on the Hub. The integration changes a dozen entities in
-  # one fetch, so this waits for them to settle and only the last change sends; hourly as well, so a
-  # car that's said nothing for a while still has a line
+  # one fetch, so this waits for them to settle and only the last change sends; every 15 minutes as
+  # well, because a change that lands while Home Assistant is starting up comes before this is
+  # listening (a charge went 51 to 55% over two restarts one evening and the Hub never heard). The
+  # Hub only keeps a row when something changed or an hour's gone by, so that costs nothing
   - id: car_to_journal
     alias: "The car to the journal"
     mode: restart
@@ -652,7 +928,7 @@ automation:
                     binary_sensor.car_doors_open, binary_sensor.car_trunk_open, sensor.car_charging_type]
         not_to: [unavailable, unknown]
       - trigger: time_pattern
-        minutes: 41
+        minutes: "/15"
     conditions:
       - "{{ states('input_text.hub_address') not in ['', 'unknown', 'unavailable'] }}"
       - "{{ states('sensor.car_battery') | is_number }}"

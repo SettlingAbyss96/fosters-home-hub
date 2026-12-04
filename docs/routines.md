@@ -287,16 +287,25 @@ be done starts the same reminders, because Audi's data comes every 15 minutes at
 could already be 14 minutes old by the time it shows. The bedtime nudge mentions a charge that won't
 finish until after bed, and Morning mentions one that finished overnight and is still plugged in.
 
-The charger at home works differently. It gives the car 4 hours from plugging in and then bills $20
-an hour whether it's finished charging or not, which is predatory, but it's their charger and their
-rules. So `input_number.car_home_charger_hours` holds the limit, and a plug-in while I'm home turns
+The charger at home works differently. It gives the car 4 hours from plugging in and 20 minutes of
+grace, and then bills $20 an hour whether it's finished charging or not, which is predatory, but it's
+their charger and their rules. The goal is that it never happens by accident, not even once. So `input_number.car_home_charger_hours` holds the limit, and a plug-in while I'm home turns
 into a deadline, `sensor.car_unplug_by`, counted from the car's own report of the plug-in because
 Home Assistant hears about it a few minutes late. At the plug the house says when it went on and when
 it has to come off, and whether that's after bedtime. The bedtime nudge says it again and so does
 going to Night, straight to the Hub that time since Night is when the house goes quiet, and it's
-also the moment I'm most likely to walk past it. From 45 minutes out, then 15, then at the deadline
-the unplug reminders start over, out loud even during a movie in the last 15 minutes, and they keep
-going every 10 minutes for six hours. The "Unplugged" button doesn't end them anymore, here or at a
+also the moment I'm most likely to walk past it, and both say what time I'll be woken if it's still
+in. 45 minutes out it's the ordinary unplug reminders. 30 minutes out it's an alarm, built the way
+the wake-up is, because the wake-up is the one thing in the house I know gets me out of bed. Jarvis
+at full volume on the Hub and out of the computer whatever the mode, the bedroom lights full if it's
+Night, and critical alerts on the phone, every 5 minutes and every 3 in the last 10, until the car
+says the plug is out. "On my way" on the phone buys 10 quiet minutes for the walk down, and then the
+car gets asked and the alarm carries on if it still says plugged in. The lights go up at the alarm's
+priority with no hold, so I can still switch them off and the next round puts them back, which is
+annoying on purpose. A restart picks the alarm back up, and a backstop with none of the alarm's code
+goes off at the deadline and again 10 minutes after if the car's still in, the same idea as the
+wake-up's. 30 minutes before is 50 before the fees, which I think is enough for a half-asleep walk
+to the garage, and it's a number in the automation if it isn't. The "Unplugged" button doesn't end them anymore, here or at a
 public charger, because unlocking the cable at the charger leaves it in the car with the meter still
 running. A tap asks the car for fresh data, and only the car saying the plug is out stops it.
 

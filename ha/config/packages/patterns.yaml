@@ -66,15 +66,20 @@ automation:
               entity_id: [input_number.tonight_tv_minutes, input_number.tonight_screen_minutes]
             data:
               value: 0
+      # the plan as a number: a time put in a variable comes out the other side as text, and text
+      # against now() was a TypeError every evening from 30 November to 3 December, which left
+      # tonight's plan, and the bedtime target built on it, on the 30th
       - variables:
-          p: "{{ states('sensor.bedtime_plan') | as_datetime(none) }}"
-      - if: "{{ p is not none and p > now() and p - now() < timedelta(hours=14) }}"
+          p: >-
+            {% set d = states('sensor.bedtime_plan') | as_datetime(none) %}
+            {{ d.timestamp() if d is not none else 0 }}
+      - if: "{{ p > now().timestamp() and p - now().timestamp() < 14 * 3600 }}"
         then:
           - action: input_datetime.set_datetime
             target:
               entity_id: input_datetime.tonight_plan
             data:
-              timestamp: "{{ p.timestamp() }}"
+              timestamp: "{{ p }}"
 
   # a minute past the plan, awake: which screen was on
   - id: patterns_night_minute

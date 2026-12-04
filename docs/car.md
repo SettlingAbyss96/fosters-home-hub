@@ -180,10 +180,21 @@ in it.
   and how long the car's been left plugged in after charging lately. Distance and efficiency drift
   in ways nobody notices from the seat, which is the only reason they're there
 
-The tile on Home is the charge as a ring, blue while it's charging and green when it's plugged in
-and done, with where the car is and today's driving under it, or whatever needs attention instead.
-Tapping it opens the car's page, with the drives and where they went, the charges and how long each
-one sat afterwards, a day's driving over 30 days, the charge over the last week, and the range and
+The tile on Home is the charge as a ring, with where the car is and today's driving under it, or
+whatever needs attention instead, and it takes a colour from how far the car will go, the lower of
+the two ranges. Blue normally, yellow at 60 miles or under, red at 30 or under (`low` and `mid` on
+the card, in the house's units). Charging it's green and the colour breathes, slowly, and under the
+name it says when it'll be done and when it has to come off the charger. Plugged in at home with
+the charger's clock running and the charge done it's amber, and in the last half hour of that clock,
+the alarm's half hour, it's red and pulses faster. The colour is a wash from behind the ring and a
+tint on the border, never a filled card, so it reads from across the room and still sits with the
+glass tiles around it, and with reduced motion on it stays still. Tapping it opens the car's page, with the drives and where they went, the charges and how long each
+one sat afterwards, a day's driving over 30 days, and while it's plugged in a card for the charge
+going on now: a time bar from the plug going in to the fees starting, with the charge so far, the
+car's done time, the charger's deadline and the grace after it, and under it how long it's been
+charging, when it'll be done, when it has to be out, when it'll reach 80% at the rate it's charged
+at so far (after 45 minutes, since the start of a charge ramps), what it'll be at by the deadline
+when it won't finish in time, and what's gone in, the charge over the last week, and the range and
 battery numbers from above.
 
 ## What I'd like to try next
