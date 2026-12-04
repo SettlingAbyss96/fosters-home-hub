@@ -287,6 +287,19 @@ be done starts the same reminders, because Audi's data comes every 15 minutes at
 could already be 14 minutes old by the time it shows. The bedtime nudge mentions a charge that won't
 finish until after bed, and Morning mentions one that finished overnight and is still plugged in.
 
+The charger at home works differently. It gives the car 4 hours from plugging in and then bills $20
+an hour whether it's finished charging or not, which is predatory, but it's their charger and their
+rules. So `input_number.car_home_charger_hours` holds the limit, and a plug-in while I'm home turns
+into a deadline, `sensor.car_unplug_by`, counted from the car's own report of the plug-in because
+Home Assistant hears about it a few minutes late. At the plug the house says when it went on and when
+it has to come off, and whether that's after bedtime. The bedtime nudge says it again and so does
+going to Night, straight to the Hub that time since Night is when the house goes quiet, and it's
+also the moment I'm most likely to walk past it. From 45 minutes out, then 15, then at the deadline
+the unplug reminders start over, out loud even during a movie in the last 15 minutes, and they keep
+going every 10 minutes for six hours. The "Unplugged" button doesn't end them anymore, here or at a
+public charger, because unlocking the cable at the charger leaves it in the car with the meter still
+running. A tap asks the car for fresh data, and only the car saying the plug is out stops it.
+
 It sat there with nothing to read for six weeks. Audi Connect signed in on my US account and then
 answered 3003 to everything about the car, until 3 December, when the myAudi account got set up
 properly and the data started coming. I think being the car's key user is what did it, but I

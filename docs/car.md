@@ -69,9 +69,16 @@ phone saw goes to the first car trip that ended at or after it, within 15 minute
 gets a from, a to and the stops in between, named the way the journal names places: home, a place
 from the map or your own list, somewhere on a street, or somewhere with no name.
 
-The car's timestamp on a trip turned out to be when it reported the trip, not when the drive ended.
-The first one came in stamped 13:36, three minutes before it reached Home Assistant, for a commute
-that had finished at half past nine. So a trip's time comes from the odometer instead. It ends at
+Where the phone sat somewhere for 15 minutes or more in the middle of a car trip, that's two drives.
+The first real one was work, an hour and three quarters at Home Depot, and back to work, which the
+car counted as a single 66-minute trip from work to work. Split, the car's distance and minutes are
+shared out by the phone's legs, and both halves get the trip's average consumption because that's
+all the car gives. A shorter stop, the coffee on the way in, stays a stop in the middle of one drive.
+
+The car's timestamp on a trip is when it reported the trip, which is usually a minute or two after
+it's parked and sometimes hours. The first one came in stamped 13:36, three minutes before it
+reached Home Assistant, for a commute that had finished at half past nine, because the login had
+only just come back to life. So a trip's time comes from the odometer instead. It ends at
 its start mileage plus its distance, which puts the end between the last snapshot short of that and
 the first one at it, and the phone's legs in that window are the drive. The stamp is only the
 fallback for a trip the snapshots don't reach yet.
@@ -163,6 +170,8 @@ in it.
   tomorrow, and carries the sentence that says which
 - At the bedtime nudge or Night mode a car left unlocked or open gets mentioned, at most once in 8
   hours
+- On a charger at home with a time limit, a deadline counted from the plug-in and reminders before
+  it that only stop when the car says the plug is out ([routines.md](routines.md#the-car) has how)
 - "How's the car", "where's the car", "warm up the car" and "turn off the car's climate" work by
   voice. Warming it up starts the car's climate at `input_number.car_climate_temp` with the window
   heating on, and off the plug that comes out of the battery, so the button on the page asks first

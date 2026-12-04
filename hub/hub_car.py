@@ -33,6 +33,8 @@ KM_PER_MI = 1.609344
 # charges come out in % only), the reserve is what you'd never want to arrive with, and the margin
 # covers a day that's longer than usual
 CAR = {"usable_kwh": None, "reserve_km": 25.0, "margin": 1.3}
+# a stop the phone saw in the middle of one of the car's trips that's this long or more splits it in two
+SPLIT_MIN = 15
 P = ["car"]
 KEEP_DRIVES, KEEP_CHARGES = 12, 8
 
@@ -185,26 +187,44 @@ def window(j):
 
 def drives(journeys, segs):
     """Each journey with the phone's legs in it: a leg belongs to the first journey that ended
-    after it (give or take a fetch), and not to the one before"""
+    after it (give or take a fetch), and not to the one before. The car keeps one trip going until
+    it's been parked a couple of hours, so a run to the shop and back is one trip to the car, and
+    wherever the phone stopped for SPLIT_MIN or more in the middle of one it's split into drives
+    there, the distance and the minutes shared out by the phone's legs and the kWh per 100 km the
+    trip's average for each"""
     legs = [s for s in segs if s["kind"] == "trip" and s["mode"] == "car"]
     stays = [s for s in segs if s["kind"] == "stay"]
     out, prev_end = [], 0.0
     for j in sorted(journeys, key=lambda x: x["end"]):
         a, b = window(j)
         mine = [g for g in legs if prev_end < g["end"] <= b and g["start"] >= a]
-        d = {**j, "legs": mine, "from": None, "to": None, "stops": []}
-        if mine:
-            before = [s for s in stays if s["end"] <= mine[0]["start"] + 60]
-            after = [s for s in stays if s["start"] >= mine[-1]["end"] - 60]
-            d["from"] = before[-1] if before else None
-            d["to"] = after[0] if after else None
-            d["stops"] = [s for s in stays if mine[0]["end"] - 60 <= s["start"] and s["end"] <= mine[-1]["start"] + 60]
-            # the phone's times, since the car's stamp is when it reported the trip
-            d["start"], d["end"] = mine[0]["start"], mine[-1]["end"]
-        else:
-            d["start"] = j["end"] - (j["minutes"] or 0) * 60
-        out.append(d)
-        prev_end = max(prev_end, mine[-1]["end"] if mine else j["end"])
+        if not mine:
+            out.append({**j, "legs": [], "from": None, "to": None, "stops": [], "start": j["end"] - (j["minutes"] or 0) * 60})
+            prev_end = max(prev_end, j["end"])
+            continue
+        groups = [[mine[0]]]
+        for g in mine[1:]:
+            if g["start"] - groups[-1][-1]["end"] >= SPLIT_MIN * 60:
+                groups.append([g])
+            else:
+                groups[-1].append(g)
+        km_all = sum(g.get("km") or 0 for g in mine)
+        min_all = sum(g["end"] - g["start"] for g in mine)
+        for grp in groups:
+            share = (sum(g.get("km") or 0 for g in grp) / km_all if km_all
+                     else sum(g["end"] - g["start"] for g in grp) / min_all if min_all else 1 / len(groups))
+            share_t = sum(g["end"] - g["start"] for g in grp) / min_all if min_all else share
+            before = [s for s in stays if s["end"] <= grp[0]["start"] + 60]
+            after = [s for s in stays if s["start"] >= grp[-1]["end"] - 60]
+            d = {**j, "legs": grp, "part": len(groups) > 1,
+                 "km": j["km"] * share if j.get("km") is not None else None,
+                 "minutes": j["minutes"] * share_t if j.get("minutes") is not None else None,
+                 "from": before[-1] if before else None, "to": after[0] if after else None,
+                 "stops": [s for s in stays if grp[0]["end"] - 60 <= s["start"] and s["end"] <= grp[-1]["start"] + 60],
+                 # the phone's times, since the car's stamp is when it reported the trip
+                 "start": grp[0]["start"], "end": grp[-1]["end"]}
+            out.append(d)
+        prev_end = max(prev_end, mine[-1]["end"])
     return out
 
 

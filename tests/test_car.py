@@ -53,6 +53,8 @@ async def test_unplugged_and_snooze_from_the_notification(house_at):
     await house.advance(minutes=2)
     assert len(reminders(house)) == 2
     house.hass.bus.async_fire("mobile_app_notification_action", {"action": "CAR_UNPLUGGED"})
+    await house.advance(minutes=1)
+    house.set("binary_sensor.car_plugged_in", "off")           # the car agreeing, a minute later
     await house.advance(minutes=30)
     assert len(reminders(house)) == 2
 
@@ -93,6 +95,80 @@ async def test_the_morning_after_says_its_still_plugged_in(house_at):
     await house.run("house_mode_set", mode="Morning")
     await house.advance(seconds=10)
     assert house.said("finished charging at 2:00")
+
+
+# -- the charger at home, with a time limit of its own --------------------------------------------
+def on_the_home_charger(since: str, hours: float = 4) -> dict:
+    """Plugged in at home at `since` (local, the bench's October, UTC-4), with a limit of `hours`"""
+    from datetime import datetime, timedelta, timezone
+    t = datetime.fromisoformat(since).replace(tzinfo=timezone(timedelta(hours=-4)))
+    return {"input_number.car_home_charger_hours": str(hours), "person.resident": "home",
+            "input_datetime.car_plugged_in_at": (since.replace("T", " "), {"timestamp": t.timestamp()})}
+
+
+async def test_plugged_in_at_home_says_when_it_has_to_come_off(house_at):
+    # plugged in at 9:12 by the car's own report, which Home Assistant heard three minutes later
+    house = await house_at(f"{TUESDAY} 21:15", {"input_select.house_mode": "Evening", "sensor.bedtime_plan": PLAN,
+                                                "person.resident": "home", "input_number.car_home_charger_hours": "4",
+                                                "binary_sensor.car_plugged_in": "off", "sensor.car_battery": "51"})
+    house.set("sensor.car_last_update", "2026-10-14T01:12:00+00:00")
+    house.set("sensor.car_charging_state", "charging")
+    house.set("sensor.car_charging_done_at", ("2026-10-14T04:03:00+00:00", {"device_class": "timestamp"}))
+    house.set("binary_sensor.car_plugged_in", "on")
+    await house.advance(seconds=70)
+    assert house.state("input_datetime.car_plugged_in_at") == "2026-10-13 21:12:00"
+    told = [c for c in house.phoned() if c.data.get("title") == "Car"]
+    assert len(told) == 1
+    assert ("Plugged in at 9:12. The charger's 4 hours are up at 1:12, and it should be done charging about 12:03."
+            in " ".join(told[0].data["message"].split()))
+    assert "after bedtime" in told[0].data["message"]
+    assert "unplug by 1:12 AM" in house.attr("sensor.car_status", "line")
+
+
+async def test_plugged_in_somewhere_else_has_no_deadline(house_at):
+    house = await house_at(f"{TUESDAY} 13:00", {"input_select.house_mode": "Day", "person.resident": "not_home",
+                                                "input_number.car_home_charger_hours": "4",
+                                                "binary_sensor.car_plugged_in": "off", "sensor.car_battery": "51"})
+    house.set("binary_sensor.car_plugged_in", "on")
+    await house.advance(seconds=70)
+    assert house.state("sensor.car_unplug_by") == "unknown"
+    assert not [c for c in house.phoned() if c.data.get("title") == "Car"]
+
+
+async def test_the_charger_time_running_out_keeps_on_until_the_car_says_its_unplugged(house_at):
+    # on at 5 PM with 4 hours, so out by 9. A movie on: the 45-minute one is the phone's, the
+    # 15-minute one gets said anyway
+    house = await house_at(f"{TUESDAY} 20:00", {"input_select.house_mode": "Movie", **charging("2026-10-14T03:00:00+00:00"),
+                                                **on_the_home_charger("2026-10-13T17:00:00")})
+    await house.advance(minutes=14)
+    assert not reminders(house)
+    await house.advance(minutes=2)
+    assert len(reminders(house)) == 1
+    assert "45 minutes left on the charger, the car has to be unplugged by 9:00" in reminders(house)[0].data["message"]
+    assert not house.said("left on the charger"), "a movie, and still 45 minutes"
+    await house.advance(minutes=30)                       # 8:46
+    assert house.said("15 minutes left on the charger")
+    assert [a["action"] for a in reminders(house)[-1].data["data"]["actions"]] == ["CAR_UNPLUGGED"], "no snoozing now"
+    # the cable unlocked at the charger and "Unplugged" tapped, but it's still in the car
+    house.hass.bus.async_fire("mobile_app_notification_action", {"action": "CAR_UNPLUGGED"})
+    await house.advance(minutes=6)
+    assert house.phoned("still says it's plugged in")
+    await house.advance(minutes=9)                        # 9:01
+    assert house.said("The charger's time ran out at 9:00")
+    n = len(reminders(house))
+    house.set("binary_sensor.car_plugged_in", "off")
+    await house.advance(minutes=60)
+    assert len(reminders(house)) == n, "the car says it's out, so that's it"
+    assert house.phoned("clear_notification")
+
+
+async def test_going_to_bed_with_the_charger_time_still_ahead_gets_said_out_loud(house_at):
+    house = await house_at(f"{TUESDAY} 22:00", {"input_select.house_mode": "Evening", **charging("2026-10-14T04:03:00+00:00"),
+                                                **on_the_home_charger("2026-10-13T20:46:00")})
+    await house.run("house_mode_set", mode="Night")
+    await house.advance(seconds=10)
+    assert house.said("its time is up at 12:46, about 43 minutes after it finishes charging")
+    assert house.phoned("Unplug it before you sleep")
 
 
 # -- the rest of the car: snapshots to the Hub, the status, the watchdog, bedtime -------------------

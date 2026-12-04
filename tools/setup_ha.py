@@ -66,6 +66,7 @@ DEFAULTS = [
     # (a load done, a ring tonight). Long ago means never
     ("input_datetime.lights_blend_until", "input_datetime/set_datetime", {"datetime": "2000-01-01 00:00:00"}),
     ("input_datetime.washer_done_at", "input_datetime/set_datetime", {"datetime": "2000-01-01 00:00:00"}),
+    ("input_datetime.car_plugged_in_at", "input_datetime/set_datetime", {"datetime": "2000-01-01 00:00:00"}),
     ("input_datetime.doorbell_last_ring", "input_datetime/set_datetime", {"datetime": "2000-01-01 00:00:00"}),
     ("input_datetime.doorbell_last_lingering", "input_datetime/set_datetime", {"datetime": "2000-01-01 00:00:00"}),
     ("input_datetime.probably_asleep_since", "input_datetime/set_datetime", {"datetime": "2000-01-01 00:00:00"}),

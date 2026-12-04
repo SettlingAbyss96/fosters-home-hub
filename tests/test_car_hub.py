@@ -152,10 +152,22 @@ def test_drives_get_where_they_went_from_the_phone(tmp_path):
     p = page(db)
     last = p["drives"][0]
     assert (last["from"], last["to"]) == ("Plug Station", "home")
-    wed = next(d for d in p["drives"] if d["stops"])
-    assert (wed["from"], wed["stops"], wed["to"]) == ("Work", ["Corner Cafe"], "home"), "one journey, a stop on the way"
-    assert wed["dist"] == 24.0
     assert p["now"]["parked"]["at"] == "home"
+
+
+def test_an_hour_at_a_cafe_splits_the_cars_one_trip_into_two_drives(tmp_path):
+    """The car keeps a trip open until it's been parked a couple of hours, so Wednesday's work, cafe,
+    home is one trip of 24 km to it. The phone saw the hour at the cafe, so it's two drives"""
+    db, car = three_weeks(tmp_path)
+    p = page(db)
+    there = next(i for i, d in enumerate(p["drives"]) if d["to"] == "Corner Cafe")
+    back, there = p["drives"][there - 1], p["drives"][there]           # newest first
+    assert (there["from"], there["to"]) == ("Work", "Corner Cafe")
+    assert (back["from"], back["to"]) == ("Corner Cafe", "home")
+    # shared out by the phone's legs, and the cafe is nearer work than home on this made-up map
+    assert round(there["dist"] + back["dist"], 1) == 24.0 and there["dist"] < back["dist"]
+    assert there["eff"] == back["eff"], "the car only gives the trip's average"
+    assert datetime.fromisoformat(back["start"]) - datetime.fromisoformat(there["end"]) >= timedelta(minutes=50)
 
 
 def test_a_trip_the_car_reports_hours_late_still_finds_its_drive(tmp_path):
