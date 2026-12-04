@@ -27,11 +27,16 @@
 #     the time the alarm will go off if it's still in
 #   - 45 minutes before: the same reminders as a finished charge
 #   - 30 minutes before: an alarm, script.car_charger_alarm, built like the wake-up's. Jarvis at full
-#     volume on the Hub and out of the computer, the bedroom lights full if it's Night, and critical
-#     alerts on the phone, every 5 minutes and every 3 in the last 10, until the car says it's
-#     unplugged. "On my way" on the phone quiets it for 10 minutes, then it asks the car and carries
-#     on. input_boolean.car_charger_alarm brings it back after a restart
-#   - and a backstop with none of the alarm's code, at the deadline and 10 minutes after
+#     volume on the Hub and out of the computer and critical alerts on the phone, every 5 minutes and
+#     every 3 in the last 10, until the car says it's unplugged. Asleep by the house's guess, not
+#     only in Night, it's the wake-up from the first round: the bedroom lights full and every 3
+#     minutes. Then it goes quiet as soon as there's a sign you're on it: up (the phone off its
+#     charger, the Hub seeing you) for 6 minutes, once, and out of the door, the phone off the home
+#     Wi-Fi, in the car (CarPlay) or "On my way" for 10 to 15. In the car it asks the car for fresh
+#     data, and at the end of the quiet it asks again and only carries on if the car still says
+#     plugged in. input_boolean.car_charger_alarm brings it back after a restart
+#   - and a backstop with none of the alarm's code, at the deadline and 10 minutes after, unless the
+#     alarm's been told you're on your way (input_datetime.car_alarm_quiet_until)
 # input_number.car_home_charger_grace is how long the charger gives after its time before the fees
 # start, for what gets said. Tapping "Unplugged" isn't taken for it, here or for a finished charge.
 # Unlocking the cable at the charger leaves it in the car, so the reminders end when the car itself
@@ -204,6 +209,13 @@ input_datetime:
     icon: mdi:ev-plug-type1
     has_date: true
     has_time: true
+  # the charger alarm keeping quiet until then, because you're on your way. A helper rather than a
+  # variable so it lives through a restart and the backstop can see it
+  car_alarm_quiet_until:
+    name: "Car alarm quiet until"
+    icon: mdi:alarm-snooze
+    has_date: true
+    has_time: true
 
 script:
   car_unplug_reminder:
@@ -353,17 +365,43 @@ script:
                 - stop: "Unplugged"
 
   # The charger at home's time running out with the car still in: an alarm until the car itself says
-  # it's unplugged. Out loud at full volume wherever you are in the house and whatever the mode,
-  # the bedroom lights full at Night (priority 1 with no hold, so a hand at the switch still works
-  # and the next round puts them back), critical alerts on the phone after the first. "On my way"
-  # gives 10 quiet minutes, then the car's asked for fresh data, and if it still says plugged in
-  # the alarm carries on
+  # it's unplugged. Out loud at full volume wherever you are in the house and whatever the mode, and
+  # critical alerts on the phone after the first. Asleep as far as the house can tell (Night, or the
+  # asleep filter past its "awake" line), it's the wake-up from the first round: the bedroom lights
+  # full (priority 1 with no hold, so a hand at the switch still works and the next round puts them
+  # back), critical straight away, and every 3 minutes. Night alone wasn't enough. Asleep with a lamp
+  # on and the house still in the evening's mode, it went four rounds without the lights before
+  # anyone woke, with 12 minutes left to get down to the charger.
+  #
+  # Then it gets out of the way, because an alarm still going at you while you're walking to the car
+  # is just noise. A sign you're on it makes it quiet: up (the phone off its charger, the Hub seeing
+  # you) for 6 minutes, and out of the door, off the home Wi-Fi or in the car (CarPlay) for 15, and
+  # "On my way" for 10. The phone's alarm turns into a quiet note saying until when. Getting in the car
+  # asks the car for fresh data, and so does the end of the quiet, with two minutes for an answer,
+  # because Audi's data can be 15 minutes old and a car unplugged at the start of that kept the alarm
+  # ringing at you in the car. If the car still says plugged in after that, the alarm carries on, and
+  # from then on only "On my way" quiets it, so a walk out and back without unplugging can't keep it
+  # quiet forever. Coming back in the middle of a quiet (the door a second time, or the home Wi-Fi)
+  # asks the car early
   car_charger_alarm:
     alias: "Car: charger alarm"
-    description: "Rings until the car says it's unplugged from the charger at home."
+    description: "Rings until the car says it's unplugged from the charger at home, and keeps quiet while you're on your way to it."
     icon: mdi:alarm-light
     mode: single
     sequence:
+      - variables:
+          started: "{{ now().timestamp() }}"
+          asked_again: false
+          # out of the door, so the door next is coming back
+          out: false
+      # a fresh alarm starts with no quiet; picked up after a restart, it keeps the one it had
+      - if: "{{ is_state('input_boolean.car_charger_alarm', 'off') }}"
+        then:
+          - action: input_datetime.set_datetime
+            target:
+              entity_id: input_datetime.car_alarm_quiet_until
+            data:
+              timestamp: "{{ now().timestamp() | int }}"
       - action: input_boolean.turn_on
         target:
           entity_id: input_boolean.car_charger_alarm
@@ -379,119 +417,215 @@ script:
             - condition: state
               entity_id: input_boolean.car_charger_alarm
               state: "on"
-            - "{{ repeat.index <= 90 }}"
+            - "{{ now().timestamp() - started < 4 * 3600 }}"
           sequence:
             - variables:
+                until: "{{ state_attr('input_datetime.car_alarm_quiet_until', 'timestamp') | float(0) }}"
+                quiet: "{{ until > now().timestamp() + 1 }}"
                 by: >-
                   {% set d = states('sensor.car_unplug_by') | as_datetime(none) %}
                   {{ d.timestamp() if d else 0 }}
                 grace: "{{ states('input_number.car_home_charger_grace') | float(0) * 60 }}"
                 left: "{{ ((by - now().timestamp()) / 60) | round(0) | int if by else 0 }}"
-                night: "{{ is_state('input_select.house_mode', 'Night') }}"
+                asleep: >-
+                  {{ is_state('input_select.house_mode', 'Night') or is_state('binary_sensor.asleep', 'on')
+                     or states('sensor.asleep_belief') | float(0) >= 35 }}
                 home: "{{ is_state('person.resident', 'home') or is_state('binary_sensor.someone_home', 'on') }}"
                 message: >-
                   {% set at = as_local(as_datetime(by)).strftime('%-I:%M') if by else '' %}
                   {% set fees = as_local(as_datetime(by + grace)).strftime('%-I:%M') if by else '' %}
                   {% set to_fees = ((by + grace - now().timestamp()) / 60) | round(0) | int if by else 0 %}
-                  {% if not by %}The car's still on the charger. Unplug it now.
+                  {{ "The car still says it's plugged in. " if asked_again else '' }}
+                  {%- if not by %}The car's still on the charger. Unplug it now.
                   {% elif left > 0 %}The car has to come off the charger by {{ at }}, {{ left }} minutes from now{{ (', and the idle fees start at ' ~ fees) if grace > 0 else '' }}. Time to go and unplug it.
                   {% elif to_fees > 0 %}The charger's time ran out at {{ at }}. The idle fees start at {{ fees }}, in {{ to_fees }} minutes. Unplug the car now.
                   {% else %}The car's still on the charger and the idle fees have been running since {{ fees }}. Unplug it now.{% endif %}
-                gap: "{{ 3 if by and left <= 10 else 5 }}"
-            - if: "{{ home }}"
+                gap: "{{ 3 if asleep or (by and left <= 10) else 5 }}"
+            - if: "{{ not quiet }}"
               then:
-                - action: media_player.volume_set
-                  continue_on_error: true
-                  target:
-                    entity_id: media_player.hub_500_voice_media_player
-                  data:
-                    volume_level: "{{ 1.0 if night or repeat.index > 1 else [states('input_number.jarvis_normal_volume') | float(0.66), 0.8] | max }}"
-                - action: assist_satellite.announce
-                  continue_on_error: true
-                  target:
-                    entity_id: assist_satellite.hub_500_voice_assist_satellite
-                  data:
-                    message: "{{ message }}"
-                    preannounce: true
-                - action: script.turn_on
-                  continue_on_error: true
-                  target:
-                    entity_id: script.computer_say
-                  data:
-                    variables:
-                      message: "{{ message }}"
-                      volume: 1.0
-                - if: "{{ night }}"
+                - if: "{{ home }}"
                   then:
-                    - repeat:
-                        for_each: >-
-                          {{ (label_entities('light_sunrise') + label_entities('light_bedside')) | select('match', 'light[.]') | unique | list }}
-                        sequence:
-                          - action: script.light_set
-                            continue_on_error: true
-                            data:
-                              entity: "{{ repeat.item }}"
-                              level: 100
-                              fade: 1
-                              priority: 1
-                              hold: 0
-                              source: car-alarm
-            - if: "{{ repeat.first and not night }}"
-              then:
-                - action: notify.mobile_app_phone
-                  continue_on_error: true
-                  data:
-                    title: "Car"
-                    message: "{{ message }}"
-                    data:
-                      tag: car_alarm
-                      push:
-                        interruption-level: time-sensitive
-                      actions:
-                        - action: CAR_ON_MY_WAY
-                          title: "On my way"
-              else:
-                - action: notify.mobile_app_phone
-                  continue_on_error: true
-                  data:
-                    title: "Car"
-                    message: "{{ message }}"
-                    data:
-                      tag: car_alarm
-                      push:
-                        sound:
-                          name: default
-                          critical: 1
-                          volume: "{{ 0.8 if repeat.index <= 2 else 1.0 }}"
-                      actions:
-                        - action: CAR_ON_MY_WAY
-                          title: "On my way"
+                    - action: media_player.volume_set
+                      continue_on_error: true
+                      target:
+                        entity_id: media_player.hub_500_voice_media_player
+                      data:
+                        volume_level: "{{ 1.0 if asleep or repeat.index > 1 else [states('input_number.jarvis_normal_volume') | float(0.66), 0.8] | max }}"
+                    - action: assist_satellite.announce
+                      continue_on_error: true
+                      target:
+                        entity_id: assist_satellite.hub_500_voice_assist_satellite
+                      data:
+                        message: "{{ message }}"
+                        preannounce: true
+                    - action: script.turn_on
+                      continue_on_error: true
+                      target:
+                        entity_id: script.computer_say
+                      data:
+                        variables:
+                          message: "{{ message }}"
+                          volume: 1.0
+                    - if: "{{ asleep }}"
+                      then:
+                        - repeat:
+                            for_each: >-
+                              {{ (label_entities('light_sunrise') + label_entities('light_bedside')) | select('match', 'light[.]') | unique | list }}
+                            sequence:
+                              - action: script.light_set
+                                continue_on_error: true
+                                data:
+                                  entity: "{{ repeat.item }}"
+                                  level: 100
+                                  fade: 1
+                                  priority: 1
+                                  hold: 0
+                                  source: car-alarm
+                - if: "{{ repeat.first and not asleep }}"
+                  then:
+                    - action: notify.mobile_app_phone
+                      continue_on_error: true
+                      data:
+                        title: "Car"
+                        message: "{{ message }}"
+                        data:
+                          tag: car_alarm
+                          push:
+                            interruption-level: time-sensitive
+                          actions:
+                            - action: CAR_ON_MY_WAY
+                              title: "On my way"
+                  else:
+                    - action: notify.mobile_app_phone
+                      continue_on_error: true
+                      data:
+                        title: "Car"
+                        message: "{{ message }}"
+                        data:
+                          tag: car_alarm
+                          push:
+                            sound:
+                              name: default
+                              critical: 1
+                              volume: "{{ 0.8 if repeat.index <= 2 else 1.0 }}"
+                          actions:
+                            - action: CAR_ON_MY_WAY
+                              title: "On my way"
+            # the car coming out, or a sign you're on it. Each one that doesn't exist in a house just
+            # never fires
             - wait_for_trigger:
                 - trigger: state
                   entity_id: binary_sensor.car_plugged_in
                   to: "off"
+                  id: unplugged
                 - trigger: event
                   event_type: mobile_app_notification_action
                   event_data:
                     action: CAR_ON_MY_WAY
+                  id: tap
+                - trigger: state
+                  entity_id: input_boolean.phone_on_charger
+                  from: "on"
+                  to: "off"
+                  id: up
+                - trigger: state
+                  entity_id: sensor.seen_up
+                  not_from: [unknown, unavailable]
+                  not_to: [unknown, unavailable]
+                  id: up
+                - trigger: state
+                  entity_id: binary_sensor.front_door
+                  from: "off"
+                  to: "on"
+                  id: door
+                - trigger: state
+                  entity_id: binary_sensor.phone_on_home_wifi
+                  from: "on"
+                  to: "off"
+                  id: left
+                - trigger: state
+                  entity_id: person.resident
+                  from: home
+                  not_to: [unknown, unavailable]
+                  id: left
+                - trigger: state
+                  entity_id: sensor.phone_audio_output
+                  to: CarPlay
+                  id: car
+                - trigger: state
+                  entity_id: binary_sensor.phone_on_home_wifi
+                  from: "off"
+                  to: "on"
+                  id: back
               timeout:
-                minutes: "{{ gap }}"
-            - if: "{{ wait.trigger is not none and wait.trigger.platform == 'event' }}"
+                seconds: "{{ [until - now().timestamp(), 1] | max if quiet else gap * 60 }}"
+            # the front door is leaving the first time and coming back the second
+            - variables:
+                sign: >-
+                  {% set s = wait.trigger.id if wait.trigger is not none else ('ended' if quiet else 'none') %}
+                  {{ ('back' if out else 'left') if s == 'door' else s }}
+            - variables:
+                out: "{{ true if sign in ['left', 'car'] else (false if sign == 'back' else out) }}"
+                # how many minutes of quiet that sign buys. Being up doesn't stretch a quiet already
+                # going, or moving about the house would keep it quiet for good
+                minutes: >-
+                  {% if sign == 'tap' %}10
+                  {% elif asked_again %}0
+                  {% elif sign in ['left', 'car'] %}15
+                  {% elif sign in ['up', 'back'] and not quiet %}6
+                  {% else %}0{% endif %}
+            - if: "{{ minutes | int > 0 }}"
               then:
+                - action: input_datetime.set_datetime
+                  target:
+                    entity_id: input_datetime.car_alarm_quiet_until
+                  data:
+                    timestamp: "{{ [until, now().timestamp() + minutes | int * 60] | max | int }}"
+                - if: "{{ not quiet }}"
+                  then:
+                    - action: notify.mobile_app_phone
+                      continue_on_error: true
+                      data:
+                        title: "Car"
+                        message: >-
+                          Quiet till {{ (now() + timedelta(minutes=minutes | int)).strftime('%-I:%M') }} while you unplug it.
+                          If the car still says it's plugged in then, I'll start again.
+                        data:
+                          tag: car_alarm
+                          push:
+                            interruption-level: passive
+                          actions:
+                            - action: CAR_ON_MY_WAY
+                              title: "On my way"
+            - if: "{{ sign == 'car' }}"
+              then:
+                - action: script.car_refresh
+                  continue_on_error: true
+            # the quiet over, or back on the home Wi-Fi in the middle of it, and the car still says
+            # plugged in: ask it, give it two minutes, and carry on if it still does
+            - if: "{{ (sign == 'ended' or (sign == 'back' and quiet)) and is_state('binary_sensor.car_plugged_in', 'on') }}"
+              then:
+                - action: script.car_refresh
+                  continue_on_error: true
                 - wait_for_trigger:
                     - trigger: state
                       entity_id: binary_sensor.car_plugged_in
                       to: "off"
-                  timeout: "00:10:00"
+                  timeout: "00:02:00"
                 - if: "{{ is_state('binary_sensor.car_plugged_in', 'on') }}"
                   then:
-                    - action: script.car_refresh
-                      continue_on_error: true
-                    - wait_for_trigger:
-                        - trigger: state
-                          entity_id: binary_sensor.car_plugged_in
-                          to: "off"
-                      timeout: "00:02:00"
+                    - action: input_datetime.set_datetime
+                      target:
+                        entity_id: input_datetime.car_alarm_quiet_until
+                      data:
+                        timestamp: "{{ now().timestamp() | int }}"
+                    - variables:
+                        asked_again: true
+      - action: input_datetime.set_datetime
+        target:
+          entity_id: input_datetime.car_alarm_quiet_until
+        data:
+          timestamp: "{{ now().timestamp() | int }}"
       - action: notify.mobile_app_phone
         continue_on_error: true
         data:
@@ -793,7 +927,9 @@ automation:
 
   # The backstop, sharing nothing with the alarm but the deadline: at it and 10 minutes after, still
   # plugged in, straight to the phone, the Hub at full volume and the bedroom lights, and the alarm
-  # started again if it isn't going. Its own few lines, so whatever broke the alarm can't break this
+  # started again if it isn't going. Its own few lines, so whatever broke the alarm can't break this.
+  # The one thing it takes from the alarm is the quiet: walking to the car with the deadline going by
+  # on the way, it rang at you anyway. A quiet that never got set just means it rings
   - id: car_charger_backstop
     alias: "Car: charger backstop"
     mode: queued
@@ -810,6 +946,7 @@ automation:
       - condition: state
         entity_id: binary_sensor.car_plugged_in
         state: "on"
+      - "{{ state_attr('input_datetime.car_alarm_quiet_until', 'timestamp') | float(0) <= now().timestamp() }}"
     actions:
       - action: notify.mobile_app_phone
         continue_on_error: true

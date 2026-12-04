@@ -297,10 +297,14 @@ going to Night, straight to the Hub that time since Night is when the house goes
 also the moment I'm most likely to walk past it, and both say what time I'll be woken if it's still
 in. 45 minutes out it's the ordinary unplug reminders. 30 minutes out it's an alarm, built the way
 the wake-up is, because the wake-up is the one thing in the house I know gets me out of bed. Jarvis
-at full volume on the Hub and out of the computer whatever the mode, the bedroom lights full if it's
-Night, and critical alerts on the phone, every 5 minutes and every 3 in the last 10, until the car
-says the plug is out. "On my way" on the phone buys 10 quiet minutes for the walk down, and then the
-car gets asked and the alarm carries on if it still says plugged in. The lights go up at the alarm's
+at full volume on the Hub and out of the computer whatever the mode, and critical alerts on the
+phone, every 5 minutes and every 3 in the last 10, until the car says the plug is out. If the house
+thinks I'm asleep, Night or not, it's the whole wake-up from the first round, the bedroom lights
+full and every 3 minutes. And as soon as there's a sign I'm on it, it shuts up. The phone coming off
+its charger buys 6 minutes, out the door or off the Wi-Fi or into the car buys 15, and "On my way"
+buys 10. Getting in the car asks the car for fresh data, so does the end of the quiet, and the alarm
+only comes back if the car still says plugged in after that. From then on only "On my way" quiets
+it, so walking out and back in with the cable only unlocked doesn't count. The lights go up at the alarm's
 priority with no hold, so I can still switch them off and the next round puts them back, which is
 annoying on purpose. A restart picks the alarm back up, and a backstop with none of the alarm's code
 goes off at the deadline and again 10 minutes after if the car's still in, the same idea as the
@@ -312,8 +316,13 @@ running. A tap asks the car for fresh data, and only the car saying the plug is 
 It sat there with nothing to read for six weeks. Audi Connect signed in on my US account and then
 answered 3003 to everything about the car, until 3 December, when the myAudi account got set up
 properly and the data started coming. I think being the car's key user is what did it, but I
-didn't test which step mattered. The reminders haven't been through a real charge yet, only the
-tests, so the first night at a charger is the real check. Everything else the car feeds, the drives,
+didn't test which step mattered. The first real night at the charger showed two things the tests
+hadn't. I'd fallen asleep with the lamp on and the house never went to Night, so the alarm ran its
+awake version, no lights and a polite first notification, and it took four rounds and 17 minutes to
+get me up. Then it rang the whole walk down and at me sitting in the car with the cable already out,
+because Audi's data runs up to 15 minutes behind and the car only said unplugged 6 minutes after it
+was. No fees, I was out 4 minutes before the deadline, but that's closer than it needed to be and
+genuinely annoying on the way. Both are fixed above. Everything else the car feeds, the drives,
 the charges, a car left unlocked at bedtime and whether tomorrow's covered, is in
 [car.md](car.md).
 
