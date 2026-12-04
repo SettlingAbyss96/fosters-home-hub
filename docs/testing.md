@@ -109,8 +109,8 @@ light, says so with `@pytest.mark.expect_errors(...)`.
 | `test_reminders.py` | 2 | reminders go off on time, in order |
 | `test_alarms.py` | 7 | the alarm times: one just this once moving the morning, a day set to no alarm staying quiet backstop and all, a set time on a day off still being an alarm, a nudge moving the next morning and back, the week laid out, the sunrise preview putting the bedroom back, two changes close together both counting |
 | `test_vacuum.py` | 7 | the house's own record of a run, leaving an hour after a clean not sending it again, the tanks counting washes and learning their size, a dropout not counting as the tank running dry again, a start doing what was picked then going back to the usual, saying when it can't mop, runs from before carrying over |
-| `test_lately.py` | 6 | Trends: a later week of sleep, a slow drift as a trend, a fever night, time out of the house and the laundry, Home getting the biggest moves, no ring and nothing recorded being no lines rather than wrong ones |
-| `test_patterns.py` | 8 | the night against its plan, tonight's plan written down at 6 PM two evenings running, a screen left on and unlocked not being you on it, input the house caused not being you, a morning from the alarm to the door, the target stepping from where you are, the nudge going by it, the pattern lines |
+| `test_lately.py` | 7 | Trends: a later week of sleep, a slow drift as a trend, a fever night, nights with no sleep counting as 0 h and said out loud, time out of the house and the laundry, Home getting the biggest moves, no ring and nothing recorded being no lines rather than wrong ones |
+| `test_patterns.py` | 11 | the night against its plan, a night with no sleep still closed at noon with its plan, the ring turning up late after that, the new day's score kept out of the night before, tonight's plan written down at 6 PM two evenings running, a screen left on and unlocked not being you on it, input the house caused not being you, a morning from the alarm to the door, the target stepping from where you are, the nudge going by it, the pattern lines |
 | `test_places.py` | 7 | the timeline on its own: the car found by its Wi-Fi without breaking home, trips with a mode and a commute, a park you stopped going to, a week away not being a usual week, today as a timeline, places you name beating the map, time with friends as a line |
 | `test_why.py` | 4 | why, on made-up nights: a bar night's real effect found and the TV's non-effect not claimed, a late night saying where you were, the week put down to the extra bar nights, too few nights saying nothing |
 | `test_errors.py` | 1 | an error being one alert that clears once it runs again |
@@ -121,7 +121,7 @@ light, says so with `@pytest.mark.expect_errors(...)`.
 | `test_tv.py` | 3 | a TV dozing after its own sleep timer reading as off, "off" when it already is being done, and a TV asleep only asked if it's awake, keeping its volume and mute |
 | `test_smoke.py` | 1 | everything loads |
 
-262 in all, about four minutes on the Hub. It runs three at a time (`TEST_WORKERS`) at the lowest
+266 in all, about four minutes on the Hub. It runs three at a time (`TEST_WORKERS`) at the lowest
 priority, which leaves the house on the same box first in line, and a template compiled for one test
 is kept for the next: every test builds a new Home Assistant, and every one of them used to compile
 the same few hundred templates again, about a second of each test's two. The PID test is the closest thing here to hardware in the

@@ -55,6 +55,23 @@ async def test_a_fever_night_is_flagged(house_at):
     assert f["temp"]["text"] == "Skin temperature +0.7 °C off your normal last night" and f["temp"]["tone"] == "bad"
 
 
+async def test_nights_with_no_sleep_count_as_none_not_as_missing(house_at):
+    """Two nights up all night: left out, the week averaged 6.5 h and looked fine. They're 0 h for
+    how much, nothing for when, and said out loud"""
+    house = await house_at(f"{TUESDAY} 12:00", {"input_number.sleep_goal": "7.5"})
+    log = nights(late_from=99)
+    for n in log[-2:]:
+        for k in ("bed", "up", "score", "readiness", "hrv", "rhr", "latency", "deep", "temp"):
+            n.pop(k)
+        n.update(hours=0, ring="none")
+    f = await lately(house, log)
+    assert f["no_sleep"]["text"] == "2 nights with no sleep the ring could find in the last week"
+    assert f["no_sleep"]["vs"] == "none in the four weeks before" and f["no_sleep"]["tone"] == "bad"
+    assert f["sleep_hours"]["text"] == "4.6 h asleep a night"
+    assert f["sleep_debt"]["text"].startswith("20 h short")
+    assert f["bedtime"]["text"] == "Asleep around 1:30 AM", "the sleepless nights have no bedtime to count"
+
+
 async def test_time_out_of_the_house_and_the_laundry(house_at):
     house = await house_at(f"{TUESDAY} 12:00", {
         "sensor.lately_home": "100", "sensor.lately_home_before": "420",

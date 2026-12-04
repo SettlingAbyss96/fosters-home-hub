@@ -9,7 +9,7 @@ control system behind them. Set up the way I set up mine, for anyone with the sa
 ![Hardware](https://img.shields.io/badge/Lenovo-ThinkSmart%20Hub%20500-e2231a?style=flat-square)
 ![Debian](https://img.shields.io/badge/Debian-13%20trixie-a81d33?style=flat-square)
 ![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.11%20in%20a%20VM-41bdf5?style=flat-square)
-![Tests](https://img.shields.io/badge/tests-262-2ea44f?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-266-2ea44f?style=flat-square)
 
 </div>
 
@@ -184,7 +184,7 @@ docs/               the write-ups, and figures/ with the script that draws every
 
 ## Status
 
-Everything here runs on my Hub, and the 262 tests pass on it. The parts I can't vouch for
+Everything here runs on my Hub, and the 266 tests pass on it. The parts I can't vouch for
 yet are the ones that depend on your devices being like mine: the optional modules are tested with
 the hardware [devices.md](docs/devices.md) lists, and anything else is a reasonable guess with the
 names it expects written down. One person living alone is the design point; two residents would need

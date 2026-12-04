@@ -4,8 +4,9 @@
 # Home Assistant's long-term statistics (the integration can import it back as far as your account
 # goes), so this asks the recorder for the last 30 days, day by day, and averages them: the 7-day and
 # 30-day sleep score, hours slept, readiness, HRV, lowest night heart rate and steps. Today doesn't
-# count, it isn't over. Refreshed at startup, every three hours, and when a new night's sleep score
-# lands
+# count, it isn't over. The sleep numbers come from the sleep log further down when it has the nights,
+# so a night without sleep counts as one. Refreshed at startup, every three hours, and when a new
+# night's sleep score or line lands
 template:
   - trigger:
       - trigger: homeassistant
@@ -17,6 +18,9 @@ template:
         to: null
       - trigger: event
         event_type: health_trends_refresh
+      # any change, the nights are in its attributes
+      - trigger: state
+        entity_id: sensor.sleep_log
     action:
       # at startup the recorder may not be ready to answer yet
       - if: "{{ trigger.platform == 'homeassistant' }}"
@@ -55,6 +59,19 @@ template:
               {% set out.d = dict(out.d, **{key ~ '_7': (last7 | sum / last7 | count) if last7 else none,
                                              key ~ '_30': (vals | sum / vals | count) if vals else none}) %}
             {% endfor %}
+            {# sleep from the sleep log below instead, where it has the nights: the statistics are a number
+               a day, and a night the ring found no sleep just repeats the night before's numbers there,
+               while the log has it as 0 h and no score #}
+            {% set log = (state_attr('sensor.sleep_log', 'nights') or []) | rejectattr('ring', 'eq', 'waiting') | list %}
+            {% for days in [7, 30] %}
+              {% set since = (now().date() - timedelta(days=days)) | string %}
+              {% set ns = log | selectattr('night', 'ge', since) | list %}
+              {% set ring = ns | rejectattr('ring', 'eq', 'none') | list %}
+              {% for key, field in [('hours', 'hours'), ('sleep', 'score'), ('readiness', 'readiness'), ('hrv', 'hrv'), ('hr', 'rhr')] %}
+                {% set vals = (ns if key == 'hours' else ring | selectattr(field, 'gt', 0) | list) | map(attribute=field) | list %}
+                {% if vals %}{% set out.d = dict(out.d, **{key ~ '_' ~ days: vals | sum / vals | count}) %}{% endif %}
+              {% endfor %}
+            {% endfor %}
             {{ out.d }}
     sensor:
       - name: "Health trends"
@@ -83,11 +100,24 @@ template:
   # the recorder once, by hand, through sleep_log_seed
   #   bed   minutes after 6 PM you fell asleep (2:30 AM is 510), so a late night is a bigger number
   #   up    minutes after midnight you woke
+  #   ring  only on a line the house wrote itself: "waiting" for the ring, or "none" when the ring has
+  #         synced since and has no sleep for that night, so there never will be (hours 0, no bed)
+  # The ring's numbers don't all land at once. Each morning the new day's score and readiness turn up
+  # hours before its bedtime does, and they used to go into the night before's line, so
+  # every number is taken only when its own data_date is the bedtime's. And at noon the house closes
+  # last night itself (sleep_log_close from packages/patterns.yaml, with the plan and the screens), so
+  # a night with no sleep still gets its line and its evening
   - triggers:
       - trigger: state
         entity_id: [sensor.oura_ring_bedtime_start, sensor.oura_ring_bedtime_end, sensor.oura_ring_total_sleep_duration,
-                    sensor.oura_ring_sleep_score, sensor.oura_ring_average_sleep_hrv]
+                    sensor.oura_ring_sleep_score, sensor.oura_ring_readiness_score, sensor.oura_ring_average_sleep_hrv]
         not_to: [unknown, unavailable]
+      - trigger: state
+        entity_id: sensor.oura_ring_ring_last_sync
+        not_to: [unknown, unavailable]
+      - trigger: event
+        event_type: sleep_log_close
+        id: close
       - trigger: event
         event_type: sleep_log_seed
         id: seed
@@ -101,35 +131,63 @@ template:
             {% set had = this.attributes.nights | default([]) %}
             {% if trigger.id == 'seed' %}{{ trigger.event.data.nights }}
             {% else %}
+              {% set log = namespace(l=had) %}
+              {# the ring's night, when its bedtime and the numbers are all the same day's #}
+              {% set day = state_attr('sensor.oura_ring_bedtime_start', 'data_date') %}
               {% set b = states('sensor.oura_ring_bedtime_start') | as_datetime(none) %}
               {% set e = states('sensor.oura_ring_bedtime_end') | as_datetime(none) %}
-              {% if b is none or e is none or e <= b %}{{ had }}
-              {% else %}
+              {% if b is not none and e is not none and e > b and day
+                    and state_attr('sensor.oura_ring_bedtime_end', 'data_date') == day
+                    and ((as_local(b) - timedelta(hours=12)).date() + timedelta(days=1)) | string == day %}
                 {% set bl, el = as_local(b), as_local(e) %}
                 {% set night = (bl - timedelta(hours=12)).date() %}
-                {% set entry = {'night': night | string, 'wd': night.weekday(),
-                                'bed': (bl.hour * 60 + bl.minute - 1080) % 1440, 'up': el.hour * 60 + el.minute,
-                                'hours': states('sensor.oura_ring_total_sleep_duration') | float(0) | round(2),
-                                'score': states('sensor.oura_ring_sleep_score') | int(0),
-                                'readiness': states('sensor.oura_ring_readiness_score') | int(0),
-                                'hrv': states('sensor.oura_ring_average_sleep_hrv') | float(0),
-                                'rhr': states('sensor.oura_ring_lowest_sleep_heart_rate') | float(0),
-                                'latency': states('sensor.oura_ring_sleep_latency') | float(0),
-                                'deep': states('sensor.oura_ring_deep_sleep_duration') | float(0) | round(2),
-                                'temp': states('sensor.oura_ring_temperature_deviation') | float(0)} %}
-                {# the evening against its plan (packages/patterns.yaml): kept from the first write, or taken
-                   from tonight's counts when tonight's plan is this night's #}
                 {% set olds = had | selectattr('night', 'eq', night | string) | list %}
                 {% set old = olds[0] if olds else {} %}
+                {% set entry = namespace(d={'night': night | string, 'wd': night.weekday(),
+                                            'bed': (bl.hour * 60 + bl.minute - 1080) % 1440, 'up': el.hour * 60 + el.minute}) %}
+                {% for key, eid, digits in [('hours', 'total_sleep_duration', 2), ('score', 'sleep_score', -1),
+                                            ('readiness', 'readiness_score', -1), ('hrv', 'average_sleep_hrv', 1),
+                                            ('rhr', 'lowest_sleep_heart_rate', 1), ('latency', 'sleep_latency', 1),
+                                            ('deep', 'deep_sleep_duration', 2), ('temp', 'temperature_deviation', 2)] %}
+                  {% set s = 'sensor.oura_ring_' ~ eid %}
+                  {% if state_attr(s, 'data_date') == day and states(s) | is_number %}
+                    {% set v = states(s) | float %}
+                    {% set v = v | int if digits < 0 else v | round(digits) %}
+                  {% elif old.ring is not defined and old[key] is defined %}{% set v = old[key] %}
+                  {% else %}{% set v = 0 %}{% endif %}
+                  {% set entry.d = dict(entry.d, **{key: v}) %}
+                {% endfor %}
+                {# the evening against its plan (packages/patterns.yaml): kept once it's there, or taken from
+                   tonight's counts when tonight's plan is this night's #}
                 {% set pts = state_attr('input_datetime.tonight_plan', 'timestamp') %}
                 {% set pl = as_local(pts | as_datetime) if pts else none %}
                 {% if old.plan is defined %}
-                  {% set entry = dict(entry, plan=old.plan, tv=old.tv, pc=old.pc) %}
+                  {% set entry.d = dict(entry.d, plan=old.plan, tv=old.tv, pc=old.pc) %}
                 {% elif pl is not none and (pl - timedelta(hours=12)).date() == night %}
-                  {% set entry = dict(entry, plan=(pl.hour * 60 + pl.minute - 1080) % 1440,
-                                      tv=states('input_number.tonight_tv_minutes') | int(0), pc=states('input_number.tonight_screen_minutes') | int(0)) %}
+                  {% set entry.d = dict(entry.d, plan=(pl.hour * 60 + pl.minute - 1080) % 1440,
+                                        tv=states('input_number.tonight_tv_minutes') | int(0), pc=states('input_number.tonight_screen_minutes') | int(0)) %}
                 {% endif %}
-                {% set out = (had | rejectattr('night', 'eq', night | string) | list + [entry]) | sort(attribute='night') %}
-                {{ out[-90:] }}
+                {% set log.l = log.l | rejectattr('night', 'eq', night | string) | list + [entry.d] %}
               {% endif %}
+              {# noon: last night closed by the house, with its evening. Only last night: a night with no line
+                 further back may be one the ring had while Home Assistant was down, not one without sleep #}
+              {% if trigger.id == 'close' %}
+                {% set ev = trigger.event.data %}
+                {% set n = (ev.night | as_datetime).date() %}
+                {% set olds = log.l | selectattr('night', 'eq', n | string) | list %}
+                {% set line = olds[0] if olds else {'night': n | string, 'wd': n.weekday(), 'hours': 0, 'ring': 'waiting'} %}
+                {% if ev.plan is not none %}{% set line = dict(line, plan=ev.plan, tv=ev.tv, pc=ev.pc) %}{% endif %}
+                {% set log.l = log.l | rejectattr('night', 'eq', n | string) | list + [line] %}
+              {% endif %}
+              {# a night still waiting, once the ring has synced the afternoon after it with nothing for it:
+                 no sleep the ring could find, and none coming #}
+              {% set sync = states('sensor.oura_ring_ring_last_sync') | as_datetime(none) %}
+              {% set done = namespace(l=[]) %}
+              {% for n in log.l %}
+                {% if n.ring is defined and n.ring == 'waiting' and sync is not none
+                      and as_local(sync) >= today_at('14:00') - timedelta(days=(now().date() - (n.night | as_datetime).date()).days - 1) %}
+                  {% set done.l = done.l + [dict(n, ring='none')] %}
+                {% else %}{% set done.l = done.l + [n] %}{% endif %}
+              {% endfor %}
+              {{ (done.l | sort(attribute='night'))[-90:] }}
             {% endif %}

@@ -115,9 +115,16 @@ template:
             {% set f = namespace(l=[]) %}
             {% set P = ['trends', 'home'] %}
             {# -- sleep, from the nightly log: the last 7 nights against the 28 before them -- #}
-            {% set log = (state_attr('sensor.sleep_log', 'nights') or []) | selectattr('hours', 'gt', 2) | list %}
+            {% set all = state_attr('sensor.sleep_log', 'nights') or [] %}
+            {% set log = all | selectattr('hours', 'gt', 2) | list %}
             {% set w, p = log[-7:], log[-35:-7] %}
-            {% set fresh = w and ((now().date() - (w[-1].night | as_datetime).date()).days <= 3) %}
+            {# for how much sleep, a night the ring found none counts as 0 h (packages/health.yaml); for
+               when, it has no time to count, so it stays out #}
+            {% set hs = namespace(l=[]) %}
+            {% for n in all %}{% if n.hours > 2 or (n.ring is defined and n.ring == 'none') %}{% set hs.l = hs.l + [n] %}{% endif %}{% endfor %}
+            {% set hl = hs.l %}
+            {% set hw_, hp_ = hl[-7:], hl[-35:-7] %}
+            {% set fresh = hl and ((now().date() - (hl[-1].night | as_datetime).date()).days <= 3) %}
             {% if fresh and w | count >= 4 and p | count >= 5 %}
               {% set bw, bp = stats(w, 'bed') | from_json, stats(p, 'bed') | from_json %}
               {% set f.l = f.l + [fact('bedtime', P, 'mdi:bed-clock', 'Asleep around ' ~ clock(bw.mean + 1080), bw.mean, bp.mean,
@@ -125,17 +132,17 @@ template:
               {% set uw, up = stats(w, 'up') | from_json, stats(p, 'up') | from_json %}
               {% set f.l = f.l + [fact('waketime', ['trends'], 'mdi:weather-sunset-up', 'Up around ' ~ clock(uw.mean), uw.mean, up.mean,
                                        '', 0, 20, '', 'the four weeks before', 'later', 'earlier', true, 60) | from_json] %}
-              {% set hw, hp = stats(w, 'hours') | from_json, stats(p, 'hours') | from_json %}
+              {% set hw, hp = stats(hw_, 'hours') | from_json, stats(hp_, 'hours') | from_json %}
               {% set f.l = f.l + [fact('sleep_hours', P, 'mdi:sleep', hours(hw.mean) ~ ' h asleep a night', hw.mean, hp.mean,
                                        ' h', 1, 0.25, 'up', 'the four weeks before', 'more', 'less', false, 1) | from_json] %}
               {# how far short of the goal, which an average hides #}
               {% set goal = states('input_number.sleep_goal') | float(8) %}
               {% set short = namespace(h=0) %}
-              {% for n in w %}{% set short.h = short.h + [goal - n.hours | float(0), 0] | max %}{% endfor %}
+              {% for n in hw_ %}{% set short.h = short.h + [goal - n.hours | float(0), 0] | max %}{% endfor %}
               {% if short.h >= 2 %}
                 {% set f.l = f.l + [{'key': 'sleep_debt', 'pages': P, 'icon': 'mdi:battery-low',
-                                     'text': hours(short.h) ~ ' h short of your ' ~ hours(goal) ~ ' h goal over ' ~ w | count ~ ' nights',
-                                     'vs': 'about ' ~ dur(short.h * 60 / w | count) ~ ' a night', 'dir': 'down', 'tone': 'bad',
+                                     'text': hours(short.h) ~ ' h short of your ' ~ hours(goal) ~ ' h goal over ' ~ hw_ | count ~ ' nights',
+                                     'vs': 'about ' ~ dur(short.h * 60 / hw_ | count) ~ ' a night', 'dir': 'down', 'tone': 'bad',
                                      'score': [short.h / 7, 3] | min | round(2)}] %}{% endif %}
               {# how regular: the spread of bedtimes #}
               {% if (bw.sd - bp.sd) | abs >= 15 %}
@@ -146,7 +153,7 @@ template:
                                      'score': [(bw.sd - bp.sd) | abs / 45, 3] | min | round(2)}] %}{% endif %}
               {# the drift: a line through the last five weeks of bedtimes and hours #}
               {% set all5 = log[-35:] %}
-              {% set ba, ha = stats(all5, 'bed') | from_json, stats(all5, 'hours') | from_json %}
+              {% set ba, ha = stats(all5, 'bed') | from_json, stats(hl[-35:], 'hours') | from_json %}
               {% if all5 | count >= 14 and ba.week | abs >= 10 %}
                 {% set f.l = f.l + [{'key': 'bed_drift', 'pages': P, 'icon': 'mdi:trending-up' if ba.week > 0 else 'mdi:trending-down',
                                      'text': 'Falling asleep ' ~ dur(ba.week) ~ (' later' if ba.week > 0 else ' earlier') ~ ' every week',
@@ -172,11 +179,19 @@ template:
               {% endif %}
               {# a run of short nights, which an average smooths over #}
               {% set run = namespace(n=0, on=true) %}
-              {% for n in log | reverse %}{% if run.on and n.hours | float(0) < 6 %}{% set run.n = run.n + 1 %}{% else %}{% set run.on = false %}{% endif %}{% endfor %}
+              {% for n in hl | reverse %}{% if run.on and n.hours | float(0) < 6 %}{% set run.n = run.n + 1 %}{% else %}{% set run.on = false %}{% endif %}{% endfor %}
               {% if run.n >= 3 %}
                 {% set f.l = f.l + [{'key': 'short_run', 'pages': P, 'icon': 'mdi:alert-circle-outline',
-                                     'text': run.n ~ ' nights in a row under 6 h', 'vs': 'the last one ' ~ hours(log[-1].hours) ~ ' h',
+                                     'text': run.n ~ ' nights in a row under 6 h', 'vs': 'the last one ' ~ hours(hl[-1].hours) ~ ' h',
                                      'dir': 'down', 'tone': 'bad', 'score': [run.n / 2, 3] | min}] %}{% endif %}
+              {# nights with no sleep at all, which an average of the rest would never show #}
+              {% set gone = hl[-7:] | rejectattr('hours', 'gt', 0) | list | count %}
+              {% set gone_before = hl[-35:-7] | rejectattr('hours', 'gt', 0) | list | count %}
+              {% if gone >= 1 %}
+                {% set f.l = f.l + [{'key': 'no_sleep', 'pages': P, 'icon': 'mdi:sleep-off',
+                                     'text': (gone ~ ' nights' if gone > 1 else 'A night') ~ ' with no sleep the ring could find in the last week',
+                                     'vs': (gone_before ~ ' in the four weeks before') if gone_before else 'none in the four weeks before',
+                                     'dir': 'up', 'tone': 'bad', 'score': [gone, 3] | min}] %}{% endif %}
               {% set late = w | selectattr('bed', 'ge', 480) | list | count %}
               {% set late_before = (p | selectattr('bed', 'ge', 480) | list | count) * 7 / p | count %}
               {% if late >= 3 %}

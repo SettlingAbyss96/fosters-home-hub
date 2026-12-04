@@ -81,6 +81,38 @@ automation:
             data:
               timestamp: "{{ p }}"
 
+  # noon: last night closed in the sleep log (packages/health.yaml) with its plan and screens, ring or
+  # no ring. Without this a night the ring never has (no sleep, or a ring left on the charger) had no
+  # line, and by the time anything noticed, 6 PM had moved the plan on to the next night. Before
+  # noon because the plan can move to tonight's from 12. Again at startup, if Home Assistant was down
+  # at noon and last night still has no line
+  - id: patterns_close_night
+    alias: "Patterns: last night closed"
+    mode: queued
+    triggers:
+      - trigger: time
+        at: "11:58:00"
+      - trigger: homeassistant
+        event: start
+        id: start
+    conditions:
+      - >-
+        {{ trigger.id != 'start' or (12 <= now().hour and
+           not (state_attr('sensor.sleep_log', 'nights') or []) | selectattr('night', 'eq', (now().date() - timedelta(days=1)) | string) | list) }}
+    actions:
+      - if: "{{ trigger.id == 'start' }}"
+        then:
+          - delay: "00:01:00"
+      - event: sleep_log_close
+        event_data:
+          night: "{{ (now().date() - timedelta(days=1)) | string }}"
+          plan: >-
+            {% set ts = state_attr('input_datetime.tonight_plan', 'timestamp') %}
+            {% set p = as_local(ts | as_datetime) if ts else none %}
+            {{ (p.hour * 60 + p.minute - 1080) % 1440 if p is not none and (p - timedelta(hours=12)).date() == now().date() - timedelta(days=1) else none }}
+          tv: "{{ states('input_number.tonight_tv_minutes') | int(0) }}"
+          pc: "{{ states('input_number.tonight_screen_minutes') | int(0) }}"
+
   # a minute past the plan, awake: which screen was on
   - id: patterns_night_minute
     alias: "Patterns: a minute past the planned bedtime"

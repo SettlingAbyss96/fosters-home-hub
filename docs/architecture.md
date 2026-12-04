@@ -184,6 +184,17 @@ reading a number. Home shows the four lines that moved furthest for their kind, 
 counting half again as much as a better one. I'm not sure half again is right; it's a guess that a
 week of short nights should outrank a week of more TV.
 
+The hole in all of that was a night with no sleep. The sleep log only got a line when the ring synced
+a night, so a night I was up straight through never had one, and every average just skipped it and
+came out looking fine. Now the house closes last night itself at noon, with its plan and the
+screens, and once the ring has synced that afternoon with nothing for it, the line says `ring:
+none`. It counts as 0 hours for how much sleep, the debt and the health trends, stays out of
+anything about when, gets its own Lately line and shows on the thirty nights as a faint red column.
+The ring's numbers had a quieter problem too. Each morning the new day's score turns up hours before
+its bedtime does, and it was landing in the night before's line, so a long night could end up with
+the next day's terrible score next to it. Every number now has to carry the same `data_date` as the
+bedtime before it gets filed.
+
 The evening and the morning get more than a line, because that's where time goes missing. Each night
 is written down against its plan along with the minutes of TV and of the computer really in use
 after it (`packages/patterns.yaml`), and each morning from the alarm to first being seen up to out

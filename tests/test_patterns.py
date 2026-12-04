@@ -54,13 +54,92 @@ async def test_the_night_is_written_down_with_its_plan(house_at):
     await house.advance(minutes=30)
     await typing(house, 30)
     # the ring syncs the night the next morning
-    house.set("sensor.oura_ring_total_sleep_duration", "5.5")
-    house.set("sensor.oura_ring_bedtime_start", "2026-10-14T05:30:00+00:00")   # 1:30 AM local
-    house.set("sensor.oura_ring_bedtime_end", "2026-10-14T11:10:00+00:00")
+    ring_syncs(house, WEDNESDAY, "05:30", "11:10", hours=5.5)                   # 1:30 AM local
     await house.settle()
     (n,) = house.hass.states.get("sensor.sleep_log").attributes["nights"]
     assert n["night"] == TUESDAY and n["bed"] == 450 and n["plan"] == 210
-    assert 28 <= n["pc"] <= 33
+    assert 28 <= n["pc"] <= 33 and n["hours"] == 5.5 and "ring" not in n
+
+
+WEDNESDAY = "2026-10-14"
+
+
+def ring_syncs(house, day, start, end, hours=5.0, score=60, readiness=60):
+    """The ring's sensors for the night ending on day (its data_date), times in UTC. Each sensor
+    carries its own data_date, the way the Oura integration's do"""
+    d = {"data_date": day}
+    house.set("sensor.oura_ring_total_sleep_duration", (str(hours), d))
+    house.set("sensor.oura_ring_sleep_score", (str(score), d))
+    house.set("sensor.oura_ring_readiness_score", (str(readiness), d))
+    house.set("sensor.oura_ring_bedtime_start", (f"{day}T{start}:00+00:00", d))
+    house.set("sensor.oura_ring_bedtime_end", (f"{day}T{end}:00+00:00", d))
+
+
+def monday_from_the_ring():
+    return [{"night": "2026-10-12", "wd": 0, "bed": 420, "up": 420, "hours": 6.0, "score": 70, "readiness": 68, "hrv": 45,
+             "rhr": 55, "latency": 15, "deep": 1.0, "temp": 0, "plan": 210, "tv": 0, "pc": 0}]
+
+
+async def test_a_night_with_no_sleep_still_gets_its_line(house_at):
+    """Up all night: the ring never has a night to sync, so nothing wrote one, and by the evening
+    the plan had moved on. Noon closes last night anyway, with its plan and screens, and
+    once the ring has synced that afternoon with nothing for it, the night is one with no sleep"""
+    house = await house_at(f"{TUESDAY} 21:00", {"sensor.computer_monitor_power_state": "PowerOn",
+                                                "sensor.computer_session_state": "Unlocked"})
+    house.hass.bus.async_fire("sleep_log_seed", {"nights": monday_from_the_ring()})
+    ring_syncs(house, TUESDAY, "04:00", "11:00", hours=6.0, score=70, readiness=68)     # Monday night, already in
+    await plan_tonight(house, "21:30")
+    await house.advance(minutes=30)
+    await typing(house, 30)
+    await house.advance(minutes=14 * 60 - 2, step=300)                          # to 11:58 on Wednesday, the real trigger
+    await house.advance(minutes=3)
+    tue = [n for n in house.attr("sensor.sleep_log", "nights") if n["night"] == TUESDAY]
+    assert tue and tue[0]["ring"] == "waiting" and tue[0]["hours"] == 0
+    assert tue[0]["plan"] == 210 and 28 <= tue[0]["pc"] <= 33
+    # a sync mid-morning could still be before the night's sleep lands: not given up on yet
+    house.set("sensor.oura_ring_ring_last_sync", "2026-10-14T15:30:00+00:00")   # 11:30 AM local
+    await house.settle()
+    assert [n for n in house.attr("sensor.sleep_log", "nights") if n["night"] == TUESDAY][0]["ring"] == "waiting"
+    await house.advance(minutes=180, step=300)
+    house.set("sensor.oura_ring_ring_last_sync", "2026-10-14T18:40:00+00:00")   # 2:40 PM, nothing for Tuesday
+    await house.settle()
+    log = house.attr("sensor.sleep_log", "nights")
+    (tue,) = [n for n in log if n["night"] == TUESDAY]
+    assert tue["ring"] == "none" and tue["plan"] == 210
+    assert [n for n in log if n["night"] == "2026-10-12"][0]["score"] == 70, "Monday untouched"
+
+
+async def test_the_ring_turning_up_late_still_fills_the_night(house_at):
+    """Closed at noon as waiting, then the ring syncs the night in the afternoon: the ring's numbers,
+    the evening kept"""
+    house = await house_at(f"{WEDNESDAY} 11:50")
+    await house.hass.services.async_call("input_datetime", "set_datetime",
+                                         {"entity_id": "input_datetime.tonight_plan", "datetime": f"{TUESDAY} 21:30:00"}, blocking=True)
+    await house.advance(minutes=10)
+    ring_syncs(house, WEDNESDAY, "05:30", "11:10", hours=5.5, score=58)
+    await house.settle()
+    (n,) = house.attr("sensor.sleep_log", "nights")
+    assert n["night"] == TUESDAY and n["hours"] == 5.5 and n["score"] == 58 and n["plan"] == 210 and "ring" not in n
+
+
+async def test_the_new_days_score_doesnt_go_into_the_night_before(house_at):
+    """The ring sends the new day's score and readiness hours before its bedtime, and they used to go
+    into the night before's line"""
+    house = await house_at(f"{WEDNESDAY} 07:00")
+    house.hass.bus.async_fire("sleep_log_seed", {"nights": monday_from_the_ring()})
+    ring_syncs(house, TUESDAY, "04:00", "11:00", hours=6.0, score=70, readiness=68)
+    await house.settle()
+    house.set("sensor.oura_ring_sleep_score", ("37", {"data_date": WEDNESDAY}))
+    house.set("sensor.oura_ring_readiness_score", ("56", {"data_date": WEDNESDAY}))
+    house.set("sensor.oura_ring_total_sleep_duration", ("2.86", {"data_date": WEDNESDAY}))
+    await house.settle()
+    (mon,) = house.attr("sensor.sleep_log", "nights")
+    assert (mon["score"], mon["readiness"], mon["hours"]) == (70, 68, 6.0)
+    # then the bedtime catches up, and the numbers go where they belong
+    ring_syncs(house, WEDNESDAY, "07:27", "11:09", hours=2.86, score=37, readiness=56)
+    await house.settle()
+    mon, tue = house.attr("sensor.sleep_log", "nights")
+    assert (mon["score"], mon["hours"]) == (70, 6.0) and (tue["night"], tue["score"], tue["readiness"]) == (TUESDAY, 37, 56)
 
 
 async def test_a_morning_from_the_alarm_to_the_door(house_at):
