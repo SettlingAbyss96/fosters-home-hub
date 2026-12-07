@@ -53,6 +53,8 @@ template:
         id: bedroom_door
     conditions:
       - "{{ trigger.id != 'bedroom_door' or 4 <= now().hour < 12 }}"
+      # and not the Hub seeing itself talk (estimates.jinja)
+      - "{% from 'estimates.jinja' import hub_heard_itself %}{{ trigger.id != 'hub' or hub_heard_itself() == 'false' }}"
     sensor:
       - name: "Seen up"
         unique_id: seen_up

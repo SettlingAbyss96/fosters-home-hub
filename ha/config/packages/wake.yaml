@@ -157,8 +157,11 @@ template:
               {% if t is not none and c is not none and c - timedelta(seconds=2) <= t <= c + timedelta(seconds=75) %}{% set ours.v = true %}{% endif %}
             {% endfor %}
           {% endif %}
-          {# the house talking out of the computer isn't you (packages/estimates.yaml, seen_up) #}
+          {# the house talking out of the computer isn't you (packages/estimates.yaml, seen_up), and nor is
+             the Hub seeing itself talk (estimates.jinja) #}
+          {% from 'estimates.jinja' import hub_heard_itself %}
           {% set nobody = ours.v or trigger.platform == 'state' and (
+               (trigger.entity_id == 'binary_sensor.hub_500_motion' and hub_heard_itself() == 'true') or
                (trigger.entity_id == 'binary_sensor.tv_picture' and trigger.to_state.state == 'off')
                or (trigger.entity_id == 'sensor.phone_battery_state' and trigger.to_state.state | lower == 'full')) %}
           {# nobody keeps the last one, if there is one: a fresh house has none yet #}
@@ -173,7 +176,9 @@ template:
                 {% if t is not none and c is not none and c - timedelta(seconds=2) <= t <= c + timedelta(seconds=75) %}{% set ours.v = true %}{% endif %}
               {% endfor %}
             {% endif %}
+            {% from 'estimates.jinja' import hub_heard_itself %}
             {% set nobody = ours.v or trigger.platform == 'state' and (
+                 (trigger.entity_id == 'binary_sensor.hub_500_motion' and hub_heard_itself() == 'true') or
                  (trigger.entity_id == 'binary_sensor.tv_picture' and trigger.to_state.state == 'off')
                  or (trigger.entity_id == 'sensor.phone_battery_state' and trigger.to_state.state | lower == 'full')) %}
             {% if nobody %}{{ this.attributes.get('what') if this is defined else none }}

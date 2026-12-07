@@ -434,8 +434,14 @@ so a restart halfway through picks it up where it should be instead of starting 
 
 At the wake time the house goes to Morning, the sunrise lights and the bedside lamp go full, and
 Jarvis says good morning. Then it wants proof. The Hub seeing someone counts, so does "I'm up" or
-"good morning", typing at the computer, or the bedroom door opening. Until then it escalates. With
-$`w`$ the wake time:
+"good morning", typing at the computer, or the bedroom door opening. Not the Hub seeing itself,
+though. Three alarm mornings in two weeks its motion sensor went off a few seconds after it had
+spoken, one lone blip in the dark with nobody in front of it, then nothing for 12 minutes or more. I
+don't know what it's reacting to (its own screen waking up is my guess), but it ended the alarm at
+the 10-minute round and played the whole briefing to an empty cafe. So movement that starts while the
+Hub's talking or in the 30 seconds after doesn't count as anyone, for the alarm, the briefing, Morning
+or someone being home. If it really is me, I set it off again a minute later. Until there's proof it
+escalates. With $`w`$ the wake time:
 
 | When | What |
 |---|---|

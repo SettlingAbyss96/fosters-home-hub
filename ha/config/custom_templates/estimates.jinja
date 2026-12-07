@@ -15,6 +15,16 @@
     kind is what just happened, label says what it was, for the record.
     Returns JSON: phase (in, checking, out, unknown), door_closed_at and last_inside (epoch
     seconds), why -#}
+{#- The Hub's motion sensor going off because of the Hub itself. On a dark alarm morning it "saw
+    someone" seconds after it spoke, three mornings in two weeks, each one a lone blip with nobody
+    there and then nothing for 12 minutes or more. That ended the alarm and played the briefing to an
+    empty room. So motion that starts while the Hub's talking, or in the 30 seconds after, isn't
+    anyone. Someone really there sets it off again a minute later. Returns 'true' or 'false' -#}
+{%- macro hub_heard_itself() -%}
+{%- set s = states.assist_satellite.hub_500_voice_assist_satellite -%}
+{{- 'true' if s is not none and (s.state == 'responding' or (s.state == 'idle' and (now() - s.last_changed).total_seconds() < 30)) else 'false' -}}
+{%- endmacro -%}
+
 {%- macro occupancy_next(kind, label='') -%}
 {%- from 'control.jinja' import param -%}
 {%- set t = now().timestamp() -%}
@@ -30,7 +40,7 @@
                        or ((now() - vac.last_changed).total_seconds() < 300 and vac.last_changed > started)) -%}
 {%- if kind == 'door_close' -%}
   {%- set phase, closed, why = 'checking', t, 'the door closed, waiting to see if anyone moves inside' -%}
-{%- elif kind == 'inside' and not (label == 'the Hub saw someone' and vacuum_about) -%}
+{%- elif kind == 'inside' and not (label == 'the Hub saw someone' and (vacuum_about or hub_heard_itself() == 'true')) -%}
   {%- set phase, inside, why = 'in', t, label -%}
 {%- elif kind == 'tick' and phase == 'checking' and t - closed > (param('empty_after_door_minutes') | float) * 60 -%}
   {%- set phase, why = 'out', 'nobody moved inside for ' ~ param('empty_after_door_minutes') ~ ' minutes after the door closed' -%}

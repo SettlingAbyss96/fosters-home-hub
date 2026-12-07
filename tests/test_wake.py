@@ -146,6 +146,35 @@ async def test_the_alarms_own_voice_on_the_computer_isnt_me_up(house_at):
     assert house.said("Time to get up"), "the alarm carries on"
 
 
+async def test_the_hub_seeing_itself_talk_isnt_me_up(house_at):
+    # the Hub said "time to get up" at the 10-minute round and its own motion sensor went off 3 s
+    # later, with nobody there. That ended the alarm, played the briefing to an empty room, and
+    # nothing else moved for 18 minutes
+    house = await house_at(f"{TUESDAY} 04:50", {"input_select.house_mode": "Night"})
+    await house.advance(minutes=44)  # 5:34
+    house.forget()
+    while not house.said("Time to get up"):
+        await house.advance(seconds=10)
+    house.set("assist_satellite.hub_500_voice_assist_satellite", "responding")
+    await house.advance(seconds=5)
+    house.set("assist_satellite.hub_500_voice_assist_satellite", "idle")
+    await house.advance(seconds=3)
+    house.set("binary_sensor.hub_500_motion", "on")
+    await house.advance(seconds=30)
+    house.set("binary_sensor.hub_500_motion", "off")
+    await house.settle()
+    assert not house.state("sensor.seen_up").startswith(TUESDAY)
+    assert not house.state("input_datetime.last_morning_briefing").startswith(TUESDAY), "no briefing to an empty room"
+    assert house.state("script.wake_up") == "on"
+    await house.advance(minutes=10)
+    assert house.said("Up you get"), "the alarm carries on"
+    # and the Hub seeing someone well clear of its own voice still counts
+    await house.advance(minutes=1)
+    house.set("binary_sensor.hub_500_motion", "on")
+    await house.settle()
+    assert house.attr("sensor.seen_up", "how") == "the Hub saw someone"
+
+
 async def test_up_at_the_alarm_then_back_to_bed_gets_the_whole_house(house_at):
     # the rest of 30 November: up at the computer for a minute, back to bed. The nudges were the Hub
     # alone, in the cafe, at its everyday volume, and they stopped 45 minutes in

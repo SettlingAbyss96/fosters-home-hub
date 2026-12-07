@@ -439,6 +439,7 @@ automation:
         entity_id: binary_sensor.hub_500_motion
         from: "off"
         to: "on"
+        id: hub
       - trigger: state
         entity_id: input_select.house_mode
         from: Night
@@ -447,6 +448,9 @@ automation:
       - condition: state
         entity_id: input_boolean.auto_briefing
         state: "on"
+      # not the Hub seeing itself talk, which on one alarm morning played the whole briefing to an
+      # empty room (estimates.jinja)
+      - "{% from 'estimates.jinja' import hub_heard_itself %}{{ trigger.id != 'hub' or hub_heard_itself() == 'false' }}"
       - condition: time
         after: "04:00:00"
         before: "13:00:00"

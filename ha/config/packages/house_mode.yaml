@@ -247,9 +247,12 @@ automation:
         entity_id: binary_sensor.hub_500_motion
         from: "off"
         to: "on"
+        id: hub
       - trigger: time
         at: "11:00:00"
     conditions:
+      # not the Hub seeing itself talk (estimates.jinja)
+      - "{% from 'estimates.jinja' import hub_heard_itself %}{{ trigger.id != 'hub' or hub_heard_itself() == 'false' }}"
       - condition: state
         entity_id: input_boolean.auto_clock_modes
         state: "on"
