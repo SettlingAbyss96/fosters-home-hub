@@ -19,10 +19,12 @@ doesn't get believed.
   closed cellular shade does to it
 - The bedroom with the door shut, because plenty of apartments have no return in the bedroom, and
   then the air pushed in has nowhere to go but the gap under the door
+- How much the tall rooms layer with the heating on, and what the ceiling fan does to that at each
+  speed and in each direction
 - Which spots read the room's temperature and which read a draught, for where the sensors and the
   thermostat should be
 - What changes are worth trying: deflectors on the vents, which way a register points, furniture off
-  a return, a fan, the door open
+  a return, the ceiling fan, the door open
 
 ## The model
 
@@ -39,8 +41,12 @@ cells a 5 by 4 by 2.5 m room is
 \frac{5}{0.05}\times\frac{4}{0.05}\times\frac{2.5}{0.05} = 100 \times 80 \times 50 = 400{,}000 \text{ cells}
 ```
 
-before refining near the vents and the glass. The whole apartment is a few million, which the PC
-can run, probably in hours.
+before refining near the vents and the glass. The tall rooms cost more, since the count goes up
+with the height. The whole apartment is a few million, which the PC can run, probably in hours.
+
+The ceiling fan goes in as an actuator disk, a thin disc that gives the air the push the blades
+would, instead of spinning blades, which would need a moving mesh and a transient run for a question
+that needs neither. OpenFOAM has a fan pressure-jump boundary and a rotor disk source for this.
 
 It's OpenFOAM, with FreeCAD's CfdOF workbench as the front end if its buoyant solvers cover this and
 plain OpenFOAM case files if they don't, and ParaView to look at the result. CfdOF runs OpenFOAM on
@@ -56,6 +62,7 @@ library.
 | Supply air temperature | the vent probe from [climate.md](climate.md) |
 | Window surface temperature | an infrared thermometer, or a probe stuck to the glass |
 | Walls | outside walls from $`T_{\text{out}}`$ and the fitted $`UA`$, walls to the neighbours at about room temperature |
+| Ceiling fan | blade span with the laser meter, speed from a slow-motion video at each setting, and the anemometer under it for the push. The Raptor can catch a blade's pitch if it matters |
 | Heat sources | me at about 100 W, and the computer at whatever the desk plug says it draws |
 
 ## Checking it

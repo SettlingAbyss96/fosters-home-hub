@@ -52,6 +52,12 @@ Two quick passes go alongside it, mostly as cross-checks:
   the stills carry the colour and texture for materials, and photogrammetry if the LiDAR turns out
   too soft somewhere
 
+The tall ceilings need their own pass. Apple gives the LiDAR about 5 m of range, so from standing a
+high ceiling is near the edge of it and seen at a shallow angle across most of the room, which is
+where depth gets noisy. I'd do a slow pass looking straight up, maybe with the phone on a pole to get
+closer, and take the ceiling height with the laser meter at several spots, more if it slopes. The
+fan gets scanned stopped.
+
 For the lighting later, a set of bracketed exposures from a few fixed spots at a few known lamp
 settings, with the eye-level sensors logging lux at the same time, so the renders have something
 real to be checked against.

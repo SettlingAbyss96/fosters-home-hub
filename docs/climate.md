@@ -89,12 +89,42 @@ heating with the blinds left where they are.
 This winter is the time to start logging, since a heating season is exactly what the fit needs and
 the recorder keeps everything already.
 
+## The tall rooms and the fan
+
+Some of the rooms here have tall ceilings, and warm air goes straight up into them. The heating fills
+the top of the room first, a thermostat at chest height doesn't see it, and the room ends up warmer
+where nobody is than where I am. How much warmer is the first thing I'd measure, and a few degrees
+from floor to ceiling wouldn't surprise me.
+
+The ceiling fan undoes that if it runs slow in its winter direction, with the blades pushing air up
+so it spreads across the ceiling and comes back down the walls without blowing on anyone. That makes
+it an actuator for the planner: with the heating on and the top of the room more than a degree or
+two warmer than head height, run it on low. In the model the tall rooms get two air temperatures
+instead of one, upper and lower, and the fan is the exchange between them,
+
+```math
+C_u\,rac{dT_u}{dt} = \ldots - \dot m\,c_p\,(T_u - T_l), \qquad C_l\,rac{dT_l}{dt} = \ldots + \dot m\,c_p\,(T_u - T_l)
+```
+
+where $`\dot m`$ is the mass of air it swaps between the layers each second. It's small with the fan
+off, since warm air on top of cool is stable, and the fit finds it for each speed.
+
+Summer runs the other way round. A fan cools people, by moving air over skin, and does nothing for
+the room, so in summer it only runs when someone's in the room and never while I'm out.
+
+It isn't in Home Assistant yet, so the first question is how it's controlled now. A remote usually
+means a radio code around 315 or 433 MHz, which an ESP32 with a CC1101 radio can learn and send, no
+wiring, which suits an apartment. Bond's bridge does the same thing off the shelf with a local API. A
+wall switch means a fan-rated smart switch, and that's the landlord's wiring. The direction is often
+a slide switch on the motor housing, in which case it stays a twice-a-year job by hand.
+
 ## What it needs to see
 
 | Signal | From | For |
 |---|---|---|
 | Room temperature and humidity | the SHT40 on each room node ([esp32.md](esp32.md)) | the state the model tracks |
-| Temperature near the floor | a second SHT40 on a lead under the main room's node | how much the air layers, and checking the CFD |
+| Temperature near the floor, and near the ceiling in the tall rooms | a second SHT40 on a lead under the main room's node, and one up high on a long lead or a shelf | how much the air layers, when the fan should run, and checking the CFD |
+| Fan speed and direction | whatever ends up controlling it | $`\dot m`$ |
 | Heating on or off, and how hot the supply air is | a DS18B20 probe in a supply vent on a small node | $`Q_{\text{heat}}`$, without touching the thermostat |
 | Sun on each side of the apartment | a `window-light` per side, later in each blind's own box | $`S`$, and the open or closed call |
 | Outdoor temperature | the weather integration Home Assistant already has | $`T_{\text{out}}`$ |
@@ -128,7 +158,7 @@ back on moving out.
 | 3 | Fit the thermal model | a few weeks of step 2 |
 | 4 | The airflow sim ([airflow.md](airflow.md)) | steps 1 and 2 |
 | 5 | One blind ([blinds.md](blinds.md)) | step 1 for the sizes |
-| 6 | The open or closed rule while I'm out | steps 2 and 5 |
+| 6 | The open or closed rule while I'm out, and the fan on low when the tall rooms layer | steps 2 and 5, and a way to drive the fan |
 | 7 | The thermostat, then the planner driving it | step 3 and the landlord |
 | 8 | Model predictive control across the blinds and the thermostat together | all of it |
 
@@ -142,6 +172,8 @@ is simple enough to run as a template long before there's a planner.
   might be printed in a corner of the glass
 - How much heat comes from the neighbours
 - Whether the landlord's fine with a thermostat swap and blind brackets
+- How the ceiling fan is controlled, and whether its direction is on the remote or a switch on the
+  motor
 
 ## References
 

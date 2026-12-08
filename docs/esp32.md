@@ -106,8 +106,10 @@ the secrets file. Every update after that is `run`, over Wi-Fi.
   the extra
 - CO2 in the bedroom (an SCD41 is the usual one), which the climate plan wants now for air change
   rates as much as for the nights ([climate.md](climate.md), [airflow.md](airflow.md))
-- A DS18B20 probe in a supply vent, to tell when the heating runs and how hot, and a second SHT40
-  near the floor in the main room
+- A DS18B20 probe in a supply vent, to tell when the heating runs and how hot, a second SHT40
+  near the floor in the main room, and one near the ceiling in the tall rooms
+- A CC1101 radio on a XIAO to learn and send the ceiling fan's remote, if it has a radio remote
+  ([climate.md](climate.md))
 - A blind node: a TMC2209 and a stepper on the cord loop, with the window's light sensor in the
   same box ([blinds.md](blinds.md))
 - A node with a small speaker in the bedroom, so the alarm doesn't depend on Home Assistant either
