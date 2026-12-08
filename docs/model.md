@@ -24,21 +24,39 @@ So the scan is the reference, the laser is the dimensions, and the model gets dr
 
 ## Measuring
 
-The laser measure comes first, because it's cheap and it's the part I'd trust. Every wall, the
-ceiling height in each room, every window and door with its sill and head heights, every supply vent
-and return grille with its size and position, the outlets, and anything sticking out of a wall. All
-of it goes in a table in the house folder, never in this repo, since a floor plan with measurements
-is exactly the kind of thing [privacy.md](privacy.md) keeps at home.
+A laser distance meter comes first, the $30 point-and-click kind, because it's cheap and it's the
+part I'd trust. Every wall, the ceiling height in each room, every window and door with its sill and
+head heights, every supply vent and return grille with its size and position, the outlets, and
+anything sticking out of a wall. All of it goes in a table in the house folder, never in this repo,
+since a floor plan with measurements is exactly the kind of thing [privacy.md](privacy.md) keeps at
+home, and the same goes for every scan below.
 
 ## Scanning
 
-LiDAR is only on the Pro iPhones and iPads, and mine's a 17 Pro, so two scans of each room:
+The aim is to keep as much raw data as the phone can give, because the software for turning it into
+a model keeps getting better and raw data can be processed again later where a finished mesh can't.
+The phone's a 17 Pro, so it has LiDAR, and each room gets four passes:
 
-- One with an app built on Apple's RoomPlan, which recognises walls, doors, windows and the bigger
-  furniture and exports them as sized boxes in USDZ. Apple doesn't publish an accuracy figure for
-  it, so the laser numbers are how I'd find out
-- One textured mesh (Polycam or Scaniverse) for everything RoomPlan simplifies away, plus photos of
-  every surface for materials
+- Stray Scanner, which is open source and saves everything: the colour video, the LiDAR depth for
+  every frame with its confidence, the camera's position for every frame and the lens calibration.
+  It's the one pass that keeps the sensor data instead of a finished product, and Open3D can fuse it
+  into a mesh on the PC
+- A RoomPlan capture, which recognises walls, doors, windows and the bigger furniture and exports
+  them as sized boxes in USDZ. Apple doesn't publish an accuracy figure for it, so the laser numbers
+  are how I'd find out
+- A textured mesh from Polycam or Scaniverse. Polycam's free plan only exports glTF, and point
+  clouds need its top tier, which is part of why the raw pass matters
+- ProRAW photos of every surface with plenty of overlap, for materials and colour, and for
+  photogrammetry if the LiDAR mesh turns out too soft
+
+For the lighting later, a set of bracketed exposures from a few fixed spots at a few known lamp
+settings, with the eye-level sensors logging lux at the same time, so the renders have something
+real to be checked against.
+
+The Creality Raptor isn't for rooms. Its blue laser wants marker dots and its infrared mode works
+from about 17 cm to 1.2 m, which is a scanner for objects. That's still useful here, for the vent
+grilles (their real free area is a CFD input), the window frames and sills, the light fittings and
+the furniture I already own, all at a fraction of a millimetre.
 
 Gaussian splats are the prettiest thing a phone can capture now and useless here, because the
 lighting is baked into them and the whole point of the model is to change the lighting.
