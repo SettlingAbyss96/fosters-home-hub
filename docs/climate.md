@@ -112,11 +112,14 @@ off, since warm air on top of cool is stable, and the fit finds it for each spee
 Summer runs the other way round. A fan cools people, by moving air over skin, and does nothing for
 the room, so in summer it only runs when someone's in the room and never while I'm out.
 
-It isn't in Home Assistant yet, so the first question is how it's controlled now. A remote usually
-means a radio code around 315 or 433 MHz, which an ESP32 with a CC1101 radio can learn and send, no
-wiring, which suits an apartment. Bond's bridge does the same thing off the shelf with a local API. A
-wall switch means a fan-rated smart switch, and that's the landlord's wiring. The direction is often
-a slide switch on the motor housing, in which case it stays a twice-a-year job by hand.
+It isn't in Home Assistant yet, and it's a DC fan, which changes what controls it. The speed and the
+direction live in its own controller, so a smart switch on its circuit can only turn the power on
+and off, and a dimmer or a fan-speed switch is the one thing it mustn't get, since a DC fan wants a
+steady full supply. The useful control is whatever it already listens to. If that's a radio remote,
+an ESP32 with a CC1101 can learn the codes and send them, speed and direction included, with no
+wiring, which suits an apartment, and Bond's bridge does the same off the shelf with a local API.
+Some DC fans have Wi-Fi of their own, and the model number on the motor housing says which kind
+this is.
 
 ## What it needs to see
 
@@ -172,8 +175,7 @@ is simple enough to run as a template long before there's a planner.
   might be printed in a corner of the glass
 - How much heat comes from the neighbours
 - Whether the landlord's fine with a thermostat swap and blind brackets
-- How the ceiling fan is controlled, and whether its direction is on the remote or a switch on the
-  motor
+- The ceiling fan's make and model, and whether it has a remote
 
 ## References
 
