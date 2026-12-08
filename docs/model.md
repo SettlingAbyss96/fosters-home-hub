@@ -33,21 +33,24 @@ home, and the same goes for every scan below.
 
 ## Scanning
 
-The aim is to keep as much raw data as the phone can give, because the software for turning it into
-a model keeps getting better and raw data can be processed again later where a finished mesh can't.
-The phone's a 17 Pro, so it has LiDAR, and each room gets four passes:
+The aim is to keep as much raw data as the phone can give and do the processing on the PC, because
+the software for turning it into a model keeps getting better and raw data can be processed again
+later where a finished mesh can't. The phone's a 17 Pro, so it has LiDAR, and the core of it is
+Stray Scanner. It's open source and saves everything: the colour video, the LiDAR depth for every
+frame with its confidence, the camera's position for every frame and the lens calibration. On the PC
+that becomes a mesh through Open3D, the walls and floors get fitted as planes, and the planes get
+checked against the laser numbers before they turn into the FreeCAD shell. The camera positions
+drift a little over a long pass, so I'd scan in loops that come back to where they started, which
+gives the processing something to correct against.
 
-- Stray Scanner, which is open source and saves everything: the colour video, the LiDAR depth for
-  every frame with its confidence, the camera's position for every frame and the lens calibration.
-  It's the one pass that keeps the sensor data instead of a finished product, and Open3D can fuse it
-  into a mesh on the PC
-- A RoomPlan capture, which recognises walls, doors, windows and the bigger furniture and exports
-  them as sized boxes in USDZ. Apple doesn't publish an accuracy figure for it, so the laser numbers
-  are how I'd find out
-- A textured mesh from Polycam or Scaniverse. Polycam's free plan only exports glTF, and point
-  clouds need its top tier, which is part of why the raw pass matters
-- ProRAW photos of every surface with plenty of overlap, for materials and colour, and for
-  photogrammetry if the LiDAR mesh turns out too soft
+Two quick passes go alongside it, mostly as cross-checks:
+
+- A RoomPlan capture, which takes a minute and gives its own guess at the walls, doors and windows
+  as sized boxes. Apple doesn't publish an accuracy figure for it, so it's a second opinion to
+  compare against, not the source
+- ProRAW photos of every surface with plenty of overlap. Stray's frames are compressed video, so
+  the stills carry the colour and texture for materials, and photogrammetry if the LiDAR turns out
+  too soft somewhere
 
 For the lighting later, a set of bracketed exposures from a few fixed spots at a few known lamp
 settings, with the eye-level sensors logging lux at the same time, so the renders have something
