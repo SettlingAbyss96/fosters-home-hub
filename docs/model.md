@@ -217,7 +217,7 @@ checked against the lux sensors, an LD2450 if the sofa turns out to matter, and 
 - [Luetzenburg, Kroon and Bjørk, the iPhone 12 Pro LiDAR in geosciences (Scientific Reports, 2021)](https://doi.org/10.1038/s41598-021-01763-9): ±1 cm on objects over 10 cm, ±10 cm over a 130 m cliff
 - [Download IKEA furniture as 3D models (Digital Production, 2026)](https://digitalproduction.com/2026/02/09/download-ikea-furniture-as-3d-models-minus-the-trolley/): what the product-page GLBs are, and what they aren't
 - [pvlib](https://pvlib-python.readthedocs.io/): sun position and the sun on a tilted plane
-- [SMH-Bench (2026)](https://arxiv.org/html/2606.01912): LLM agents on smart homes, and how they fall off on commands that depend on where things are
-- [Home Assistant, exposing scripts to LLMs](https://www.home-assistant.io/voice_control/exposing_scripts_to_llms/)
+- [SMH-Bench (2026)](https://arxiv.org/html/2606.01912): voice agents on smart homes, and how they fall off on commands that depend on where things are
+- [Home Assistant, exposing scripts to the voice agent](https://www.home-assistant.io/voice_control/exposing_scripts_to_llms/)
 - [ESPHome LD2450](https://esphome.io/components/sensor/ld2450/): three targets with positions, polygon zones on the chip
 - [home-assistant-floor-plan](https://github.com/shmuelzon/home-assistant-floor-plan): the Sweet Home 3D plugin behind the lit-layers trick
