@@ -201,8 +201,10 @@ the Everything Presence Lite) are an ESP32 around radar chips that cost a few do
 so the rooms that need one get a node I build ([esp32.md](esp32.md)). The door and leak sensors
 stay Aqara's, because for those a battery and Zigbee beat a USB cable.
 
-Temperature sensors in every room I'd leave until there's a thermostat or the blinds to act on
-them. A number on a dashboard that nothing uses is exactly the drawer I'm trying not to fill.
+Temperature sensors in every room go up before the thermostat and the blinds, because those need a
+model of how the apartment holds heat, and a model needs a winter of logged data to fit
+([climate.md](climate.md)). They have a job from the first day, which is the line between a sensor
+and a number on a dashboard that nothing uses.
 
 The other thing worth knowing, because it costs almost nothing: the phone's own Bluetooth can say
 which room you're in. The Home Assistant app can broadcast an iBeacon, and every ESP32 node is a

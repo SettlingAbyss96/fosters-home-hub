@@ -307,6 +307,8 @@ shows up in it twice.
   with a 60-second one, a smooth ramp or a staircase they hide well
 - The same blending for Jarvis's quiet voice and the Hub's screen, and a ramp for a thermostat when
   there is one
+- Each look rendered in the 3D model at its real levels, checked against the eye-level sensors, so a
+  new lamp gets tried in a corner before it's bought ([model.md](model.md))
 
 ## References
 

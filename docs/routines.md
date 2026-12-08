@@ -548,8 +548,8 @@ The odds of all of them breaking on the same morning are low.
 
 - A speaker in the bedroom, when the Hub isn't in there: the phone is often the only thing in the
   room that can make noise, which is the biggest hole in the wake-up
-- Blinds opening at the wake time, since real daylight beats any bulb
-- A thermostat warming the place up before the alarm instead of after
+- Blinds opening at the wake time, since real daylight beats any bulb ([blinds.md](blinds.md))
+- A thermostat warming the place up before the alarm instead of after ([climate.md](climate.md))
 - The bedroom radar node ([esp32.md](esp32.md)), so "still in bed" is a fact instead of a guess from
   wherever the Hub is
 - Music in the morning, once there's something to play it on

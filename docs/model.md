@@ -1,0 +1,83 @@
+# The apartment in 3D
+
+*Level 2. Status: spec. Scanning the apartment, rebuilding it as a clean model with real dimensions,
+and using that to place sensors, try lighting and pick furniture before ordering any. The same
+model feeds the airflow sim ([airflow.md](airflow.md)) and the climate plan
+([climate.md](climate.md)).*
+
+Whether a sofa fits an alcove comes down to two measurements and how wrong each of them might be. If
+the gap is $`W_g`$ and the sofa is $`W_s`$, each known to within $`\sigma`$, it fits with
+reasonable confidence when
+
+```math
+W_g - W_s > 2\sqrt{\sigma_g^2 + \sigma_s^2}
+```
+
+A laser distance meter is good to about ±2 mm, so with one on the gap the bigger error is the
+listing rounding the sofa to the nearest half centimetre, and a margin of a centimetre or so is
+enough to order on. A phone LiDAR scan is good to about ±1 cm
+on objects in Luetzenburg's tests, and it drifts as the scan goes on (±10 cm over a 130 m cliff), so
+over a whole room I'd expect a couple of centimetres. That puts the margin it can promise at 4 or 5
+cm, fine for lighting and airflow and no good for an alcove.
+
+So the scan is the reference, the laser is the dimensions, and the model gets drawn clean from both.
+
+## Measuring
+
+The laser measure comes first, because it's cheap and it's the part I'd trust. Every wall, the
+ceiling height in each room, every window and door with its sill and head heights, every supply vent
+and return grille with its size and position, the outlets, and anything sticking out of a wall. All
+of it goes in a table in the house folder, never in this repo, since a floor plan with measurements
+is exactly the kind of thing [privacy.md](privacy.md) keeps at home.
+
+## Scanning
+
+LiDAR is only on the Pro iPhones and iPads. With it, two scans of each room:
+
+- One with an app built on Apple's RoomPlan, which recognises walls, doors, windows and the bigger
+  furniture and exports them as sized boxes in USDZ. Apple doesn't publish an accuracy figure for
+  it, so the laser numbers are how I'd find out
+- One textured mesh (Polycam or Scaniverse) for everything RoomPlan simplifies away, plus photos of
+  every surface for materials
+
+Without LiDAR, photogrammetry from photos works, but plain white walls give it nothing to lock onto,
+and an apartment is mostly plain white walls.
+
+Gaussian splats are the prettiest thing a phone can capture now and useless here, because the
+lighting is baked into them and the whole point of the model is to change the lighting.
+
+## Rebuilding it
+
+The shell gets drawn in FreeCAD from the laser dimensions, with the scan underneath to catch what I
+forgot to measure: walls, openings, vents, windows and the ceiling. It's parametric, so when a
+measurement turns out wrong it's one number to change, and it exports a clean solid for the CFD.
+Blender takes the shell for everything visual, with the furniture as separate objects to move
+around. Comparing the scan against the laser numbers along the way gives the scan's real error in
+this apartment, which is worth knowing before trusting it for anything I didn't measure.
+
+## Lighting
+
+Blender's Cycles renders physically, so the lamps go in with their real lumens and colour
+temperature from the box or the spec sheet, as IES profiles where the maker publishes one. The
+surfaces need reflectances, and white paint is somewhere around 80% to 90%, which I'd start from and
+then tune. The tuning is what makes it more than a pretty picture. The eye-level light sensors on the
+room nodes ([esp32.md](esp32.md)) read real lux at known spots, so the render at those spots has to
+match them at a few lamp settings before I'd trust it for anything new. If Cycles won't line up,
+Radiance is the tool lighting people validate against, and DIALux evo is free for plain lux plans.
+
+Once it matches, each look in [lighting.md](lighting.md) can be rendered at its real levels and
+colour, including the 30 lux wind-down, and a new lamp can be tried in a corner before it's bought.
+
+## Furniture
+
+Boxes first, at the listing's dimensions, for whether it fits and whether there's still room to walk
+past it, which is where most furniture goes wrong. Then the seller's 3D model if there is one, for
+how it looks under the real lighting. Anything that goes in a tight spot gets the sum at the top
+with laser numbers, not scan numbers.
+
+## Sensors
+
+The model is also where the sensors get placed, before any holes or adhesive. A radar has a field of
+view, so the bedroom node's cone can be drawn from the foot of the bed to check it covers the bed and
+the desk band. Temperature sensors want a spot away from the supply vents, the windows and the sun,
+and the airflow sim says which spots read the room's real temperature instead of a draught.

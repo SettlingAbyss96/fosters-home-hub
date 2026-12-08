@@ -563,6 +563,7 @@ forecasts doing this saves real energy in buildings, because heating is slow and
 beats reacting. It only pays when the plant is slow and there's something to predict, so a
 thermostat or the blinds. It's too much for templates: it would be a small Python service on the
 Hub, like the stats and the LED ring, sending its first move through the same gate at a priority.
+The plan for it, with the sun and the blinds in the model, is [climate.md](climate.md).
 
 ## What an ESP32 would add
 
@@ -578,7 +579,7 @@ asks Home Assistant whether it's Night and falls back to its own clock when ther
 - On the same node, an alarm that doesn't need Home Assistant: a small speaker, with the wake time
   copied over each evening. The backstop's backstop
 - Load cells under the bed legs, the most direct "in bed" there is
-- The blinds, when they happen: the stepper and its limits on the board, Home Assistant only saying
+- The blinds ([blinds.md](blinds.md)): the stepper and its limits on the board, Home Assistant only saying
   where to go
 
 ## What I'd like to build next
