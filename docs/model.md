@@ -32,16 +32,13 @@ is exactly the kind of thing [privacy.md](privacy.md) keeps at home.
 
 ## Scanning
 
-LiDAR is only on the Pro iPhones and iPads. With it, two scans of each room:
+LiDAR is only on the Pro iPhones and iPads, and mine's a 17 Pro, so two scans of each room:
 
 - One with an app built on Apple's RoomPlan, which recognises walls, doors, windows and the bigger
   furniture and exports them as sized boxes in USDZ. Apple doesn't publish an accuracy figure for
   it, so the laser numbers are how I'd find out
 - One textured mesh (Polycam or Scaniverse) for everything RoomPlan simplifies away, plus photos of
   every surface for materials
-
-Without LiDAR, photogrammetry from photos works, but plain white walls give it nothing to lock onto,
-and an apartment is mostly plain white walls.
 
 Gaussian splats are the prettiest thing a phone can capture now and useless here, because the
 lighting is baked into them and the whole point of the model is to change the lighting.
