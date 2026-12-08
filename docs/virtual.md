@@ -28,9 +28,9 @@ an uncertainty alongside its value, and the house trusts it about as far as that
 | Virtual sensor | Worked out from | For |
 |---|---|---|
 | Lux at each seat | the measured lamp table, daylight from the window sensors and the geometry, corrected by the nearest VEML7700 | the light at the seat that's taken ([model.md](model.md)) |
-| Temperature in a room without a node | the fitted heat model and the rooms next to it | the planner, and a stand-in when a node dies |
+| Temperature where the node isn't: by the window, near the floor, up under a tall ceiling | the room's own SHT40, the heat model and the layering the CFD and the high and low sensors show | the planner, and a stand-in when a node dies |
 | Feels-like temperature at each seat | air temperature, surface temperatures and how much of each surface the seat sees | a comfort target that isn't the thermostat's corner |
-| Inside of the glass, and whether it's below the dew point | the U-value, both temperatures, the blind's position and the room's humidity | opening a shade a crack before water collects ([blinds.md](blinds.md)) |
+| Inside of the glass, and whether it's below the dew point | the U-value, both temperatures, the blind's position and that room's own humidity, since every room has an SHT40 | opening a shade a crack before water collects ([blinds.md](blinds.md)) |
 | Heat the heating delivers | supply air temperature from the vent probe times the measured vent flow | $`Q_{\text{heat}}`$ in watts for the heat model ([climate.md](climate.md)) |
 | CO2 in a room without an SCD41 | a mass balance with the measured air change rate and who's in there | stale air where there's no sensor |
 | Sun on each window and each piece of furniture | the geometry, pvlib and the window light sensors | the blinds, and the heat model's $`S`$ |
