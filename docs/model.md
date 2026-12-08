@@ -24,12 +24,26 @@ So the scan is the reference, the laser is the dimensions, and the model gets dr
 
 ## Measuring
 
-A laser distance meter comes first, the $30 point-and-click kind, because it's cheap and it's the
-part I'd trust. Every wall, the ceiling height in each room, every window and door with its sill and
-head heights, every supply vent and return grille with its size and position, the outlets, and
-anything sticking out of a wall. All of it goes in a table in the house folder, never in this repo,
-since a floor plan with measurements is exactly the kind of thing [privacy.md](privacy.md) keeps at
-home, and the same goes for every scan below.
+A Bosch laser distance meter, borrowed for a day, is the part I'd trust, so the scan comes first.
+With the scan processed, the model shows what it's unsure of, and the day with the meter goes on
+exactly those numbers plus the ones that have to be right whatever the scan says:
+
+- Every wall corner to corner at about a metre up, and both diagonals of each room, which is what
+  catches a room that isn't square
+- The ceiling height at several spots, and at every step, beam or slope
+- Every window: the width inside the frame at the top, middle and bottom, the height, the sill and
+  head heights and the depth of the recess, since the blinds mount inside it and get ordered off
+  these
+- Every door, with the gap under it, which is the bedroom's only way for air out with the door shut
+- Every supply vent and return grille, its size and its distance from two walls and the floor or
+  ceiling
+- The fan's blade span, the height of the blades and the drop from the ceiling
+- The thermostat and where each sensor's meant to go
+- Any gap a piece of furniture is meant to fit
+
+A tape does the short ones. All of it goes in a table in the house folder, never in this repo, since
+a floor plan with measurements is exactly the kind of thing [privacy.md](privacy.md) keeps at home,
+and the same goes for every scan below.
 
 ## Scanning
 
@@ -64,17 +78,11 @@ step, beam or slope, since those edges are where warm air gets trapped and the C
 The fan gets scanned off and still, because spinning blades come out as a smeared disc and can throw
 the tracking. Even stopped, a blade a centimetre or two thick is too thin for the phone's depth to
 get right, and the CFD only wants it as a disc anyway, so the laser meter takes the blade span, the
-height of the blades and the drop from the ceiling, and the Raptor can do one blade from the ladder
-if its pitch ever matters.
+height of the blades and the drop from the ceiling.
 
 For the lighting later, a set of bracketed exposures from a few fixed spots at a few known lamp
 settings, with the eye-level sensors logging lux at the same time, so the renders have something
 real to be checked against.
-
-The Creality Raptor isn't for rooms. Its blue laser wants marker dots and its infrared mode works
-from about 17 cm to 1.2 m, which is a scanner for objects. That's still useful here, for the vent
-grilles (their real free area is a CFD input), the window frames and sills, the light fittings and
-the furniture I already own, all at a fraction of a millimetre.
 
 Gaussian splats are the prettiest thing a phone can capture now and useless here, because the
 lighting is baked into them and the whole point of the model is to change the lighting.

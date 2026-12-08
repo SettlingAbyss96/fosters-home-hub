@@ -158,7 +158,7 @@ back on moving out.
 
 | Step | What | Needs |
 |---|---|---|
-| 1 | Measure and scan the apartment ([model.md](model.md)) | a laser measure and the phone |
+| 1 | Scan the apartment, then measure what the scan can't be trusted on ([model.md](model.md)) | the phone, then a laser meter for a day |
 | 2 | Room nodes, `window-light`, the vent probe and the air sensors up and logging | step 1 for where they go |
 | 3 | Fit the thermal model | a few weeks of step 2 |
 | 4 | The airflow sim ([airflow.md](airflow.md)) | steps 1 and 2 |

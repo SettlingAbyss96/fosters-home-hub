@@ -62,7 +62,7 @@ library.
 | Supply air temperature | the vent probe from [climate.md](climate.md) |
 | Window surface temperature | an infrared thermometer, or a probe stuck to the glass |
 | Walls | outside walls from $`T_{\text{out}}`$ and the fitted $`UA`$, walls to the neighbours at about room temperature |
-| Ceiling fan | blade span with the laser meter, speed from a slow-motion video at each setting, and the anemometer under it for the push. The Raptor can catch a blade's pitch if it matters |
+| Ceiling fan | blade span with the laser meter, speed from a slow-motion video at each setting, and the anemometer under it for the push |
 | Heat sources | me at about 100 W, and the computer at whatever the desk plug says it draws |
 
 ## Checking it
