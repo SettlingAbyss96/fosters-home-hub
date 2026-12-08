@@ -115,7 +115,7 @@ Levels as in my handbook: 1 is no math, 4 is in the weeds.
 | ESP32 sensor nodes to build, and why they beat buying | [docs/esp32.md](docs/esp32.md) | 2 |
 | Heating with the sun: blinds and a thermostat run as one controller, and the order to build it in | [docs/climate.md](docs/climate.md) | 3 |
 | Building the blinds: cellular shades, a stepper on the cord loop, limits on the board | [docs/blinds.md](docs/blinds.md) | 2 |
-| The apartment in 3D: scan, measure, rebuild, then lighting and furniture before buying | [docs/model.md](docs/model.md) | 2 |
+| The apartment in 3D: scan, measure, rebuild, lighting and IKEA furniture before buying, and the coordinates the house runs on | [docs/model.md](docs/model.md) | 2 |
 | Where the air goes: a CFD of the apartment, set up from measurements and checked against the sensors | [docs/airflow.md](docs/airflow.md) | 3 to 4 |
 | The scenario tests and the bench they run on | [docs/testing.md](docs/testing.md) | 2 to 3 |
 | What broke along the way, and why | [docs/lessons.md](docs/lessons.md) | 1 to 2 |

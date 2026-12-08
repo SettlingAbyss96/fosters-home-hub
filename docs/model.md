@@ -145,11 +145,28 @@ sinking into the floor, starts where it is today so the first render looks like 
 lives in its own collection by room, so a layout can be tried and thrown away without touching the
 original.
 
-Things I'm thinking of buying go in the same way, as boxes at the listing's dimensions first, for
-whether they fit and whether there's still room to walk past, which is where most furniture goes
-wrong. Then the seller's 3D model if there is one, for how it looks under the real lighting.
-Anything that goes in a tight spot gets the sum at the top with tape or laser numbers, never scan
-numbers.
+### IKEA first
+
+Most of what I'd buy comes from IKEA, partly because I like the designs and partly because it's a
+short drive, so anything going in a tight spot can get a tape on it in the showroom before it's
+bought. It's also the easiest of the big retailers to model from. A product page that shows "View in
+3D" loads a GLB file, and the browser can save that one at a time for a model nobody else sees.
+They're web preview models, so the scale, orientation and detail vary from product to product, and
+IKEA doesn't license them for anything beyond looking, which is fine for a private model and is why
+none of them ever goes in a repo.
+
+Every one gets rescaled on import to the width, depth and height in the product's spec table, since
+that's the number IKEA stands behind and the preview mesh isn't. A small Blender script does the
+import and the rescale and puts the article number on the object, so the model doubles as a
+shopping list. Where there's no 3D file, a box at the spec dimensions does the job. The things IKEA
+sells as systems, the PAX wardrobes and the kitchens, have planners of IKEA's own that know the parts
+and the rules, so those get planned there and come over as boxes. IKEA Kreativ can't export its
+scans, so it stays a quick look on the phone.
+
+Anything from somewhere else goes in as a box at the listing's dimensions, for whether it fits and
+whether there's still room to walk past, which is where most furniture goes wrong, and then the
+maker's 3D model if there is one. Anything in a tight spot gets the sum at the top with tape or laser
+numbers, never scan numbers.
 
 ## Sensors
 
@@ -157,3 +174,50 @@ The model is also where the sensors get placed, before any holes or adhesive. A 
 view, so the bedroom node's cone can be drawn from the foot of the bed to check it covers the bed and
 the desk band. Temperature sensors want a spot away from the supply vents, the windows and the sun,
 and the airflow sim says which spots read the room's real temperature instead of a draught.
+
+## What the house gets from it
+
+The part of all this that the house itself runs on is small, a file of coordinates in one frame
+lined up with true north: each room as a polygon, each window as its corners, the way it faces and
+the depth of its recess, every node and lamp as a position with its entity id, the furniture as
+outlines, and room ids that match Home Assistant's areas. It lives in the private house repo, and the
+code that reads it lives here with no coordinates in it. Almost nothing off the shelf reads a file
+like this yet, so most of what follows is code of my own.
+
+- Sun on the furniture. Each window projected along the sun's direction from pvlib lands as a patch
+  on the floor and the furniture, which gives sensors like "sun on the sofa" and "sun on the TV" for
+  the blinds ([blinds.md](blinds.md)). Adaptive Cover gets partway with one glare distance per
+  window, and nothing I've found works out the patch. The same geometry gives the sun on each
+  window in W/m², which is the $`S`$ the heat model in [climate.md](climate.md) wants
+- Light where I'm sitting. Light from several lamps adds up, so with $`d`$ the lamp levels and
+  $`A`$ the lux each one puts at each seat, the light at the seats is $`E = A\,d + E_{\text{day}}`$,
+  and finding the $`d`$ that gives the evening's 30 lux at the seat the radar says is taken is a
+  small least-squares problem. $`A`$ gets measured, one lamp at a time at night against the
+  VEML7700s, and the model fills in the seats with no sensor. The solver asks the arbiter at its own
+  priority like everything else ([control.md](control.md)), so my hand and the looks still win
+- Voice that knows where things are. Home Assistant gives the agent names and areas and no
+  positions, and SMH-Bench found models get a lot worse once a command depends on where things are,
+  one dropping from 87% to 53%. So the geometry stays in code, as scripts the agent can call like
+  `devices_near` and `light_where_i_sit`, and the lamps get aliases written from the model, like
+  "floor lamp, left of the sofa"
+- Where the radar points. The LD2410C only gives a distance, so the model is where its mount and its
+  distance bands get chosen to match where people sit. Which end of the sofa someone's on needs an
+  LD2450, which gives positions and runs polygon zones on the chip
+- The dashboard, last. The lit-layers trick from the Sweet Home 3D plugin works just as well from
+  Blender: one render with everything off and one per lamp from the same camera, blended in a
+  picture-elements card, physically lit and nothing for a wall tablet to draw. Plenty of people who
+  built 3D floor plans say they hardly look at them, which is why it's last
+
+In the order I think they pay off: the coordinates file, the sun on the furniture and the windows,
+the measured lux table, the voice scripts, the heat model fit, the furniture library with Cycles
+checked against the lux sensors, an LD2450 if the sofa turns out to matter, and the dashboard.
+
+## References
+
+- [Luetzenburg, Kroon and Bjørk, the iPhone 12 Pro LiDAR in geosciences (Scientific Reports, 2021)](https://doi.org/10.1038/s41598-021-01763-9): ±1 cm on objects over 10 cm, ±10 cm over a 130 m cliff
+- [Download IKEA furniture as 3D models (Digital Production, 2026)](https://digitalproduction.com/2026/02/09/download-ikea-furniture-as-3d-models-minus-the-trolley/): what the product-page GLBs are, and what they aren't
+- [pvlib](https://pvlib-python.readthedocs.io/): sun position and the sun on a tilted plane
+- [SMH-Bench (2026)](https://arxiv.org/html/2606.01912): LLM agents on smart homes, and how they fall off on commands that depend on where things are
+- [Home Assistant, exposing scripts to LLMs](https://www.home-assistant.io/voice_control/exposing_scripts_to_llms/)
+- [ESPHome LD2450](https://esphome.io/components/sensor/ld2450/): three targets with positions, polygon zones on the chip
+- [home-assistant-floor-plan](https://github.com/shmuelzon/home-assistant-floor-plan): the Sweet Home 3D plugin behind the lit-layers trick
