@@ -112,14 +112,16 @@ off, since warm air on top of cool is stable, and the fit finds it for each spee
 Summer runs the other way round. A fan cools people, by moving air over skin, and does nothing for
 the room, so in summer it only runs when someone's in the room and never while I'm out.
 
-It isn't in Home Assistant yet, and it's a DC fan, which changes what controls it. The speed and the
-direction live in its own controller, so a smart switch on its circuit can only turn the power on
-and off, and a dimmer or a fan-speed switch is the one thing it mustn't get, since a DC fan wants a
-steady full supply. The useful control is whatever it already listens to. If that's a radio remote,
-an ESP32 with a CC1101 can learn the codes and send them, speed and direction included, with no
-wiring, which suits an apartment, and Bond's bridge does the same off the shelf with a local API.
-Some DC fans have Wi-Fi of their own, and the model number on the motor housing says which kind
-this is.
+It isn't in Home Assistant yet and it didn't come with a remote, so how to drive it depends on what
+the label on the motor says. If it's an ordinary AC fan with pull chains, a smart fan-speed switch on
+the wall does speed, one rated for ceiling fans and never a light dimmer, which makes a motor hum and
+run hot. The chain stays on high so the switch has the full range, and the direction stays a slide
+switch on the motor housing, a twice-a-year job by hand. A plain on and off smart switch would almost
+do on its own, with the chain left on low all winter, since mixing the tall rooms only ever wants
+low. If it turns out to be DC, the speed and the direction live in its own controller, a switch on
+its circuit can only cut the power, and anything that varies the voltage is out, so it'd be whatever
+that controller listens to: a wired wall control, Wi-Fi of its own, or a radio an ESP32 with a CC1101
+can learn. Either way the old switch goes in a drawer, to put back on moving out.
 
 ## What it needs to see
 
@@ -175,7 +177,7 @@ is simple enough to run as a template long before there's a planner.
   might be printed in a corner of the glass
 - How much heat comes from the neighbours
 - Whether the landlord's fine with a thermostat swap and blind brackets
-- The ceiling fan's make and model, and whether it has a remote
+- Whether the ceiling fan is AC or DC, from the label on its motor
 
 ## References
 
