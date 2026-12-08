@@ -54,9 +54,18 @@ Two quick passes go alongside it, mostly as cross-checks:
 
 The tall ceilings need their own pass. Apple gives the LiDAR about 5 m of range, so from standing a
 high ceiling is near the edge of it and seen at a shallow angle across most of the room, which is
-where depth gets noisy. I'd do a slow pass looking straight up, maybe with the phone on a pole to get
-closer, and take the ceiling height with the laser meter at several spots, more if it slopes. The
-fan gets scanned stopped.
+where depth gets noisy. The phone also works out where it is from what the camera sees, and a blank
+white ceiling gives it almost nothing, so pointing straight up for long is how a scan drifts. I'd go
+slowly with a wall edge or a corner always in frame, start and finish the pass on something with
+detail, maybe put the phone on a pole to get closer, and keep only the confident depth for the
+ceiling when it's processed. The laser meter takes the ceiling height at several spots, and at every
+step, beam or slope, since those edges are where warm air gets trapped and the CFD needs them right.
+
+The fan gets scanned off and still, because spinning blades come out as a smeared disc and can throw
+the tracking. Even stopped, a blade a centimetre or two thick is too thin for the phone's depth to
+get right, and the CFD only wants it as a disc anyway, so the laser meter takes the blade span, the
+height of the blades and the drop from the ceiling, and the Raptor can do one blade from the ladder
+if its pitch ever matters.
 
 For the lighting later, a set of bracketed exposures from a few fixed spots at a few known lamp
 settings, with the eye-level sensors logging lux at the same time, so the renders have something
