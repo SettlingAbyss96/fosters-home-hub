@@ -103,7 +103,7 @@ two warmer than head height, run it on low. In the model the tall rooms get two 
 instead of one, upper and lower, and the fan is the exchange between them,
 
 ```math
-C_u\,rac{dT_u}{dt} = \ldots - \dot m\,c_p\,(T_u - T_l), \qquad C_l\,rac{dT_l}{dt} = \ldots + \dot m\,c_p\,(T_u - T_l)
+C_u\,\frac{dT_u}{dt} = \ldots - \dot m\,c_p\,(T_u - T_l), \qquad C_l\,\frac{dT_l}{dt} = \ldots + \dot m\,c_p\,(T_u - T_l)
 ```
 
 where $`\dot m`$ is the mass of air it swaps between the layers each second. It's small with the fan
