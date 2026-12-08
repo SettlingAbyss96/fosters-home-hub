@@ -39,6 +39,8 @@ exactly those numbers plus the ones that have to be right whatever the scan says
   ceiling
 - The fan's blade span, the height of the blades and the drop from the ceiling
 - The thermostat and where each sensor's meant to go
+- Every piece of furniture I own: width, depth and height, plus the heights that set how it's used,
+  like a seat, an arm, a desk top or a shelf
 - Any gap a piece of furniture is meant to fit
 
 A tape does the short ones. All of it goes in a table in the house folder, never in this repo, since
@@ -56,6 +58,10 @@ that becomes a mesh through Open3D, the walls and floors get fitted as planes, a
 checked against the laser numbers before they turn into the FreeCAD shell. The camera positions
 drift a little over a long pass, so I'd scan in loops that come back to where they started, which
 gives the processing something to correct against.
+
+The furniture gets passes of its own, each piece close up, a metre or so away, and all the way round
+where it can be reached. Close is where the LiDAR is at its best, around a centimetre, and a piece
+scanned from across the room is mostly guesswork about its back and sides.
 
 Two quick passes go alongside it, mostly as cross-checks:
 
@@ -111,10 +117,24 @@ colour, including the 30 lux wind-down, and a new lamp can be tried in a corner 
 
 ## Furniture
 
-Boxes first, at the listing's dimensions, for whether it fits and whether there's still room to walk
-past it, which is where most furniture goes wrong. Then the seller's 3D model if there is one, for
-how it looks under the real lighting. Anything that goes in a tight spot gets the sum at the top
-with laser numbers, not scan numbers.
+Everything I own gets drawn as its own clean object, so it can be picked up and moved around the
+model. Each piece starts from its close-up scan for the shape, gets its overall size and the heights
+that matter set from the tape numbers, and is drawn back as simple solids: a sofa is a base, a back,
+two arms and the cushions, a table is a top and four legs where the legs really are. The scan is good
+to about a centimetre on a piece that size and the tape to a few millimetres, so the outline is what
+the tape says and the scan fills in the shape between. Where I know the make and model, the maker's
+dimensions get checked against both, and their 3D model used if there is one.
+
+Every piece sits with its origin on the floor at its centre, so it can be dragged and turned without
+sinking into the floor, starts where it is today so the first render looks like the apartment, and
+lives in its own collection by room, so a layout can be tried and thrown away without touching the
+original.
+
+Things I'm thinking of buying go in the same way, as boxes at the listing's dimensions first, for
+whether they fit and whether there's still room to walk past, which is where most furniture goes
+wrong. Then the seller's 3D model if there is one, for how it looks under the real lighting.
+Anything that goes in a tight spot gets the sum at the top with tape or laser numbers, never scan
+numbers.
 
 ## Sensors
 
