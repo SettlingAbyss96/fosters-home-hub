@@ -213,6 +213,9 @@ the bedroom". The phone isn't the person, but at 3 a.m. it usually is.
 
 ## What I'd like to build next
 
+- Virtual sensors ([virtual.md](virtual.md)): numbers at spots with no sensor, from the model of the
+  apartment, corrected by the sensors nearby and carrying their own error bars
+
 - Feed the Oura nights back into the bedtime plan: a week of short nights should move the nudge
   earlier on its own, the sleep debt is right there in the ring's data
 - The ESP32 nodes ([esp32.md](esp32.md)): radar presence in the bedroom, the living room and the

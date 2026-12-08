@@ -208,6 +208,9 @@ like this yet, so most of what follows is code of my own.
   picture-elements card, physically lit and nothing for a wall tablet to draw. Plenty of people who
   built 3D floor plans say they hardly look at them, which is why it's last
 
+The same file is what makes virtual sensors possible, lux at every seat and the feels-like
+temperature by a cold window, worked out instead of measured ([virtual.md](virtual.md)).
+
 In the order I think they pay off: the coordinates file, the sun on the furniture and the windows,
 the measured lux table, the voice scripts, the heat model fit, the furniture library with Cycles
 checked against the lux sensors, an LD2450 if the sofa turns out to matter, and the dashboard.
