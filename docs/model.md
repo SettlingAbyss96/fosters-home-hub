@@ -34,13 +34,15 @@ exactly those numbers plus the ones that have to be right whatever the scan says
 - Every window: the width inside the frame at the top, middle and bottom, the height, the sill and
   head heights and the depth of the recess, since the blinds mount inside it and get ordered off
   these
-- Every door, with the gap under it, which is the bedroom's only way for air out with the door shut
+- Every door, with the gap under it, which is the bedroom's only way for air out with the door shut,
+  which side the hinges are on and how far it swings
 - Every supply vent and return grille, its size and its distance from two walls and the floor or
   ceiling
 - The fan's blade span, the height of the blades and the drop from the ceiling
 - The thermostat and where each sensor's meant to go
 - Every piece of furniture I own: width, depth and height, plus the heights that set how it's used,
-  like a seat, an arm, a desk top or a shelf
+  like a seat, an arm, a desk top or a shelf, and the range of anything that moves: a desk that goes
+  up and down, a table that extends, a recliner, how far a chair pulls out
 - Any gap a piece of furniture is meant to fit
 
 A tape does the short ones. All of it goes in a table in the house folder, never in this repo, since
@@ -58,6 +60,13 @@ that becomes a mesh through Open3D, the walls and floors get fitted as planes, a
 checked against the laser numbers before they turn into the FreeCAD shell. The camera positions
 drift a little over a long pass, so I'd scan in loops that come back to where they started, which
 gives the processing something to correct against.
+
+Anything that moves has to stay put while its room is scanned. Stray fuses every frame into one
+mesh, so a chair that gets nudged between passes comes out twice, or as a ghost of both. Each room
+gets done in one go with the doors and blinds in a position I write down, the bags, laundry and
+boxes taken out since they won't be there next week anyway, and nobody walking through. The room
+passes come first with everything where it lives, and only then do pieces get pulled away from the
+wall for their own close-up passes, so the room scan never sees them moved.
 
 The furniture gets passes of its own, each piece close up, a metre or so away, and all the way round
 where it can be reached. Close is where the LiDAR is at its best, around a centimetre, and a piece
@@ -124,6 +133,12 @@ two arms and the cushions, a table is a top and four legs where the legs really 
 to about a centimetre on a piece that size and the tape to a few millimetres, so the outline is what
 the tape says and the scan fills in the shape between. Where I know the make and model, the maker's
 dimensions get checked against both, and their 3D model used if there is one.
+
+Things that move get drawn so they move. A door turns on its hinge, with its swing drawn on the
+floor, since a sofa that blocks a door only shows up once the door opens. A desk that goes up and
+down, a table that extends and a recliner get their real range, and a chair gets the space it needs
+pulled out, which is the part a floor plan always forgets. The blinds get their open and closed
+positions, and the fan stays a disc.
 
 Every piece sits with its origin on the floor at its centre, so it can be dragged and turned without
 sinking into the floor, starts where it is today so the first render looks like the apartment, and
