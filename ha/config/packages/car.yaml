@@ -833,6 +833,31 @@ automation:
             The car finished charging at {{ as_local(states('input_datetime.car_charge_done_at') | as_datetime).strftime('%-I:%M') }}
             and it's still plugged in.
 
+  # off the charger, the plug-in time goes back to long ago. Kept, it handed its old deadline to the
+  # next plug-in for the minute before the car's new report time arrived, and a deadline already gone
+  # by set the backstop off the moment the car went back on the charger. To "off" from anything, so a
+  # car that went unavailable and came back unplugged counts, and at start in case it was missed
+  - id: car_off_the_charger
+    alias: "Car: off the charger"
+    mode: single
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.car_plugged_in
+        to: "off"
+      - trigger: homeassistant
+        event: start
+    conditions:
+      - condition: state
+        entity_id: binary_sensor.car_plugged_in
+        state: "off"
+      - "{{ state_attr('input_datetime.car_plugged_in_at', 'timestamp') | float(0) > 946684800 }}"
+    actions:
+      - action: input_datetime.set_datetime
+        target:
+          entity_id: input_datetime.car_plugged_in_at
+        data:
+          timestamp: 946684800
+
   # on the charger at home: when it went on, from the car's own report of it when that's recent
   # (Home Assistant hears it up to a few minutes late), and when it has to come off. A minute's wait
   # lets the phone get home first and the car's report time arrive

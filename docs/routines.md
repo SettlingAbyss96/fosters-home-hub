@@ -322,7 +322,12 @@ awake version, no lights and a polite first notification, and it took four round
 get me up. Then it rang the whole walk down and at me sitting in the car with the cable already out,
 because Audi's data runs up to 15 minutes behind and the car only said unplugged 6 minutes after it
 was. No fees, I was out 4 minutes before the deadline, but that's closer than it needed to be and
-genuinely annoying on the way. Both are fixed above. Everything else the car feeds, the drives,
+genuinely annoying on the way. Both are fixed above. The second one found a third. Plugged in at 5
+one afternoon and back on at 3 the next, which is inside the 24 hours the deadline trusted an old
+plug-in time for, so for the minute before the car's new report came in the deadline was the old
+one, gone by the night before. The backstop saw a deadline in the past with the car on the charger
+and did exactly what it's built for, critical alert and the Hub at full volume, the second I got
+home. Unplugging clears the plug-in time now, so a new plug-in starts from nothing. Everything else the car feeds, the drives,
 the charges, a car left unlocked at bedtime and whether tomorrow's covered, is in
 [car.md](car.md).
 

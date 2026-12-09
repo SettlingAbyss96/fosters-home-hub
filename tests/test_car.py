@@ -125,6 +125,31 @@ async def test_plugged_in_at_home_says_when_it_has_to_come_off(house_at):
     assert "unplug by 1:12 AM" in house.attr("sensor.car_status", "line")
 
 
+async def test_back_on_the_charger_the_next_day_starts_a_new_deadline_not_the_old_one(house_at):
+    # on at 5:13 PM, out at 7:29, and back on at 3:08 the next afternoon, inside the 24 hours the old
+    # plug-in time used to count for. It handed over its 9:13 deadline, long gone, for the minute
+    # before the new report time arrived, and the backstop rang the moment the car went back on
+    house = await house_at(f"{TUESDAY} 18:00", {"input_select.house_mode": "Evening", "sensor.car_battery": "60",
+                                                "binary_sensor.car_plugged_in": "on",
+                                                **on_the_home_charger("2026-10-13T17:13:00")})
+    await house.advance(minutes=89)                       # 7:29
+    house.set("binary_sensor.car_plugged_in", "off")
+    await house.advance(minutes=5)
+    assert house.state("sensor.car_unplug_by") == "unknown"
+    await house.advance(minutes=1174, step=600)           # 3:08 PM the next day
+    house.set("input_select.house_mode", "Day")
+    house.forget()
+    house.set("sensor.car_last_update", "2026-10-14T19:08:00+00:00")
+    house.set("binary_sensor.car_plugged_in", "on")
+    await house.advance(seconds=70)
+    assert not house.said("its time is up")
+    assert not house.phoned("its time is up")
+    assert house.state("input_boolean.car_charger_alarm") == "off"
+    told = [c for c in house.phoned() if c.data.get("title") == "Car"]
+    assert len(told) == 1
+    assert "Plugged in at 3:08. The charger's 4 hours are up at 7:08" in " ".join(told[0].data["message"].split())
+
+
 async def test_plugged_in_somewhere_else_has_no_deadline(house_at):
     house = await house_at(f"{TUESDAY} 13:00", {"input_select.house_mode": "Day", "person.resident": "not_home",
                                                 "input_number.car_home_charger_hours": "4",
