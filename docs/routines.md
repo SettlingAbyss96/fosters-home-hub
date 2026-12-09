@@ -329,7 +329,16 @@ right along with the plug, but the plug-in automation waits a minute for the pho
 before it writes the time down, and for that minute the deadline was the old one, 1:37 that
 morning. The backstop saw a deadline in the past with the car on the charger
 and did exactly what it's built for, critical alert and the Hub at full volume, the second I got
-home. Unplugging clears the plug-in time now, so a new plug-in starts from nothing. Everything else the car feeds, the drives,
+home. Unplugging clears the plug-in time now, so a new plug-in starts from nothing.
+
+That left the plug-ins the house never sees happen, because Audi's side dropped out or Home
+Assistant was restarting. A charge that drops out and comes back keeps its plug-in time, since only
+the car saying unplugged clears it. One that went on while nobody was looking has no real time at
+all, only the earliest it could have been, which is when the car was last seen unplugged and never
+before it parked at home. The deadline counts from that, because guessing late is the guess that
+costs $20 an hour, and the phone asks "Just now?", since that's nearly always the answer and one
+tap moves the count and stops an alarm the early guess started. I'd rather be asked once than rung
+at for nothing. Everything else the car feeds, the drives,
 the charges, a car left unlocked at bedtime and whether tomorrow's covered, is in
 [car.md](car.md).
 

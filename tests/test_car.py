@@ -150,6 +150,76 @@ async def test_back_on_the_charger_the_next_day_starts_a_new_deadline_not_the_ol
     assert "Plugged in at 3:08. The charger's 4 hours are up at 7:08" in " ".join(told[0].data["message"].split())
 
 
+def car_messages(house):
+    return [c for c in house.phoned() if c.data.get("title") == "Car"]
+
+
+def told(house, words: str) -> bool:
+    return any(words in " ".join(str(c.data.get("message", "")).split()) for c in house.phoned())
+
+
+async def test_back_from_a_dropout_in_the_middle_of_a_charge_the_plug_in_time_stays(house_at):
+    house = await house_at(f"{TUESDAY} 18:00", {"input_select.house_mode": "Evening", "sensor.car_battery": "60",
+                                                "binary_sensor.car_plugged_in": "on",
+                                                **on_the_home_charger("2026-10-13T17:00:00")})
+    house.set("binary_sensor.car_plugged_in", "unavailable")
+    await house.advance(minutes=40)
+    house.set("binary_sensor.car_plugged_in", "on")
+    await house.advance(minutes=2)
+    assert house.state("input_datetime.car_plugged_in_at") == "2026-10-13 17:00:00"
+    assert not car_messages(house), "the same plug-in, nothing new to say"
+
+
+async def test_plugged_in_while_the_car_was_out_of_sight_counts_from_when_it_was_lost(house_at):
+    # Audi's side down from 2:00, the car parked at home at 1:00 and plugged in somewhere in there
+    house = await house_at(f"{TUESDAY} 14:00", {"input_select.house_mode": "Day", "person.resident": "home",
+                                                "input_number.car_home_charger_hours": "4", "sensor.car_battery": "51",
+                                                "binary_sensor.car_plugged_in": "off"})
+    house.set("sensor.car_story", "ok", now={"parked": {"at": "home", "since": "2026-10-13T13:00:00-04:00"}})
+    house.set("binary_sensor.car_plugged_in", "unavailable")
+    await house.advance(minutes=70)                       # 3:10
+    house.set("binary_sensor.car_plugged_in", "on")
+    await house.advance(seconds=70)
+    assert house.state("input_datetime.car_plugged_in_at") == "2026-10-13 14:00:00"
+    assert told(house, "I lost track of the car at 2:00 and it came back plugged in")
+    assert told(house, "Did it just go on?")
+    await house.advance(minutes=31)
+    assert told(house, "Counting from 2:00, when I lost track of it. The charger's 4 hours are up at 6:00")
+
+
+async def test_just_now_moves_the_count_to_when_it_came_back(house_at):
+    house = await house_at(f"{TUESDAY} 09:00", {"input_select.house_mode": "Day", "person.resident": "home",
+                                                "input_number.car_home_charger_hours": "4", "sensor.car_battery": "51",
+                                                "input_number.car_home_charger_grace": "20",
+                                                "binary_sensor.car_plugged_in": "off"})
+    house.set("sensor.car_story", "ok", now={"parked": {"at": "home", "since": "2026-10-13T08:00:00-04:00"}})
+    house.set("binary_sensor.car_plugged_in", "unavailable")
+    await house.advance(minutes=370, step=300)            # 3:10, five hours lost, so the old count's already up
+    house.set("binary_sensor.car_plugged_in", "on")
+    await house.advance(seconds=80)
+    assert house.said("its time is up"), "counting from 9:00 until it's told otherwise"
+    house.forget()
+    house.hass.bus.async_fire("mobile_app_notification_action", {"action": "CAR_PLUGGED_JUST_NOW"})
+    await house.advance(seconds=30, step=5)
+    assert house.state("input_datetime.car_plugged_in_at") == "2026-10-13 15:10:00"
+    assert told(house, "Plugged in at 3:10. The charger's 4 hours are up at 7:10")
+    await house.advance(minutes=20)
+    assert house.state("input_boolean.car_charger_alarm") == "off"
+    assert not house.said("Unplug it") and not house.said("come off the charger by"), "and the alarm the old count started has stopped"
+
+
+async def test_plugged_in_through_a_restart_asks_too(house_at):
+    house = await house_at(f"{TUESDAY} 15:10", {"input_select.house_mode": "Day", "person.resident": "home",
+                                                "input_number.car_home_charger_hours": "4", "sensor.car_battery": "51",
+                                                "binary_sensor.car_plugged_in": "on"})
+    house.set("sensor.car_story", "ok", now={"parked": {"at": "home", "since": "2026-10-13T14:55:00-04:00"}})
+    await house.hass.services.async_call("automation", "trigger", {"entity_id": "automation.car_plugged_in_at_home",
+                                                                   "skip_condition": False})
+    await house.advance(seconds=70)
+    assert house.state("input_datetime.car_plugged_in_at") == "2026-10-13 14:55:00"
+    assert told(house, "I lost track of the car at 2:55")
+
+
 async def test_plugged_in_somewhere_else_has_no_deadline(house_at):
     house = await house_at(f"{TUESDAY} 13:00", {"input_select.house_mode": "Day", "person.resident": "not_home",
                                                 "input_number.car_home_charger_hours": "4",
