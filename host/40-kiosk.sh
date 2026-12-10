@@ -246,9 +246,16 @@ elif [ -f "$state" ]; then
   rm -f "$state"
   # a freeze with the GPU on is the old kind, so come back drawing in software (slower, but it
   # stays up). Setting KIOSK_GPU=1 again in /etc/default/ha-kiosk tries the GPU next restart
+  # And the whole box wants a restart. The night it froze with the GPU on at 1:50, the next thing
+  # the speaker played, the charger alarm at 3:01 at full volume, came out as loud static in the
+  # rhythm of the words, and a power cycle cleared it. So the GPU going wrong leaves the sound
+  # broken too, I think, and a restart is the only thing known to fix it. hub_screen.py tells Home
+  # Assistant, and Home Assistant picks a quiet moment and presses the Hub's Restart button
   if grep -q '^KIOSK_GPU=1' /etc/default/ha-kiosk; then
     sed -i 's/^KIOSK_GPU=1/KIOSK_GPU=0/' /etc/default/ha-kiosk
     echo "it froze with the GPU on, so it's drawing in software from now on (KIOSK_GPU=0)"
+    echo "the kiosk froze with the GPU on at $(date '+%-I:%M %p')" >/run/ha-hub-restart-wanted
+    echo "asking Home Assistant to restart the box at a quiet moment, the sound may be broken too"
   fi
   systemctl restart ha-kiosk
 else

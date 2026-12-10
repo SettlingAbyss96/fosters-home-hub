@@ -7,6 +7,10 @@
   Motion       binary_sensor from the PIR, held on for MOTION_HOLD s after the last detection
   Auto sleep   switch. Sleep after N minutes without motion or touch, wake on motion
   Sleep after  number, minutes
+  Restart wanted  binary_sensor, on when the kiosk watchdog has asked for the whole box to restart
+               (/run/ha-hub-restart-wanted, gone again after the restart)
+  Restart      button, restarts the box. Home Assistant presses it at a quiet moment, because only
+               it knows whether an alarm is going or one is about to
 
 Touch always wakes a sleeping screen. While asleep the touchscreen is grabbed, so the tap that
 wakes it doesn't also press whatever was under the finger.
@@ -33,6 +37,7 @@ STATE_FILE = Path("/var/lib/ha-hub/screen.json")
 BASE = "ha-hub"
 AVAIL = f"{BASE}/availability"
 MOTION_HOLD = 30
+RESTART_FLAG = Path("/run/ha-hub-restart-wanted")
 DEVICE = {"identifiers": ["ha-hub"], "name": "Hub 500", "manufacturer": "Lenovo",
           "model": "ThinkSmart Hub 500"}
 EVIOCGRAB = 0x40044590
@@ -220,6 +225,8 @@ class Hub:
         self.last_motion = 0.0
         self.last_activity = time.monotonic()
         self.last_touch = 0.0
+        self.restart_wanted = False
+        self.restart_checked = 0.0
         self.lock = threading.RLock()
 
         self.mq = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="ha-hub-screen")
@@ -256,6 +263,11 @@ class Hub:
                                    "command_topic": f"{BASE}/sleep_after/set",
                                    "state_topic": f"{BASE}/sleep_after/state",
                                    "icon": "mdi:timer-outline"},
+            "binary_sensor/restart_wanted": {"name": "Restart wanted", "device_class": "problem",
+                                             "entity_category": "diagnostic",
+                                             "state_topic": f"{BASE}/restart_wanted/state"},
+            "button/restart": {"name": "Restart", "device_class": "restart", "entity_category": "config",
+                               "command_topic": f"{BASE}/restart/set"},
         }
         for key, cfg in entities.items():
             comp, obj = key.split("/")
@@ -268,6 +280,13 @@ class Hub:
         self.mq.publish(f"{BASE}/motion/state", "ON" if self.motion else "OFF", retain=True)
         self.mq.publish(f"{BASE}/auto_sleep/state", "ON" if self.auto else "OFF", retain=True)
         self.mq.publish(f"{BASE}/sleep_after/state", str(self.sleep_after), retain=True)
+        self._pub_restart(force=True)
+
+    def _pub_restart(self, force=False):
+        wanted = RESTART_FLAG.exists()
+        if force or wanted != self.restart_wanted:
+            self.restart_wanted = wanted
+            self.mq.publish(f"{BASE}/restart_wanted/state", "ON" if wanted else "OFF", retain=True)
 
     def _pub_screen(self):
         self.mq.publish(f"{BASE}/screen/state", json.dumps(
@@ -315,6 +334,10 @@ class Hub:
                 self.sleep_after = max(1, min(120, int(float(payload))))
                 self._save()
                 self.mq.publish(f"{BASE}/sleep_after/state", str(self.sleep_after), retain=True)
+            elif topic == f"{BASE}/restart/set":
+                why = RESTART_FLAG.read_text().strip() if RESTART_FLAG.exists() else "asked for"
+                log(f"restarting the box: {why}")
+                subprocess.Popen(["systemctl", "reboot"])
 
     def _save(self):
         STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
@@ -363,6 +386,9 @@ class Hub:
             # let go of the touchscreen once the waking finger has lifted
             if self.awake and self.touch.grabbed and now - self.last_touch > 0.4:
                 self.touch.grab(False)
+            if now - self.restart_checked > 10:
+                self.restart_checked = now
+                self._pub_restart()
 
     def run(self):
         self.panel.set(power=True)

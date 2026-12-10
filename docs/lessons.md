@@ -35,6 +35,16 @@ something else first.
   320 ms to show and a new page came in at about 15 frames a second. With the GPU back on (and
   direct scanout still off) a frame takes 10 ms at worst and the old freeze recipe ran ten minutes
   clean. If it ever does freeze again, the watchdog puts the kiosk back in software by itself
+- It did, at 1:50 one morning in December, and the watchdog did its job. What nobody checked was
+  the sound. The next thing the speaker played was the charger alarm at 3:01, at full volume, and
+  it came out as loud static in the rhythm of the words, the kind of noise that has you sprinting
+  across a dark flat to pull a plug. After the power cycle the same alarm sounded fine. I can't
+  prove the freeze broke the audio, there's nothing in any log, but the announcements before 1:50
+  were clean and the first one after wasn't, which is as close to proof as I'm getting. So now a
+  freeze with the GPU on also asks for the whole box to restart, and Home Assistant
+  (`packages/hub.yaml`) presses the Hub's Restart button at a quiet moment: no alarm going or due
+  soon, nothing playing, nobody at the screen. Restarting is the only fix I know works, and doing
+  it at 2 AM on purpose beats finding out at 3 when the alarm goes
 - A light takes 0.1 to 0.8 s to answer a command (the Govee lamp is the slow one, the bedroom
   dimmer has taken 3 s), and a tile that waits for the answer feels broken even when nothing is.
   The house's tiles flip the moment they're tapped and the real state confirms it, the way the Home

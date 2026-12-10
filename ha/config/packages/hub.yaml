@@ -1,0 +1,46 @@
+# The Hub 500 box itself, as opposed to its screen (screen.yaml) or its voice (hub_volume.yaml).
+
+automation:
+  # The kiosk watchdog asks for the whole box to restart after the screen freezes with the GPU on
+  # (host/40-kiosk.sh has why: the one time it happened, the next alarm came out of the speaker as
+  # static, and a power cycle fixed it). Restarting the box restarts Home Assistant with it, so this
+  # waits for a quiet moment: no alarm going, the charger alarm and the wake-up not due within the
+  # hour and 20 minutes, nothing playing or being said, and nobody near the screen for 10 minutes.
+  # Both alarms carry on after a restart anyway, this is so they never have to. No notification,
+  # it's the house looking after itself
+  - id: hub_restart_when_quiet
+    alias: "Hub: restart when it's quiet"
+    mode: single
+    max_exceeded: silent
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.hub_500_restart_wanted
+        to: "on"
+        for: {minutes: 1}
+      - trigger: time_pattern
+        minutes: "/5"
+    conditions:
+      # a template, so a house without the Hub's MQTT entities just never matches
+      - "{{ is_state('binary_sensor.hub_500_restart_wanted', 'on') }}"
+      - condition: state
+        entity_id: binary_sensor.hub_500_motion
+        state: "off"
+        for: {minutes: 10}
+      - condition: state
+        entity_id: [input_boolean.car_charger_alarm, input_boolean.waking_up]
+        state: "off"
+      - condition: state
+        entity_id: assist_satellite.hub_500_voice_assist_satellite
+        state: idle
+      - "{{ not is_state('media_player.hub_500_voice_media_player', 'playing') }}"
+      - >-
+        {% set d = states('sensor.car_unplug_by') | as_datetime(none) %}
+        {% set g = timedelta(minutes=states('input_number.car_home_charger_grace') | float(0)) %}
+        {% set w = state_attr('sensor.bedtime_plan', 'wake') | as_datetime(none) %}
+        {% set alarm = d + g - timedelta(minutes=5) if d is not none else none %}
+        {{ not (alarm is not none and is_state('binary_sensor.car_plugged_in', 'on') and alarm - timedelta(minutes=20) <= now())
+           and not (w is not none and now() < w <= now() + timedelta(hours=1)) }}
+    actions:
+      - action: button.press
+        target:
+          entity_id: button.hub_500_restart
