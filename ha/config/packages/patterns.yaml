@@ -147,7 +147,12 @@ automation:
 
 template:
   # each morning: when the alarm started, when you were first seen up after it, when you first left
-  # (minutes after midnight). The last 60; earlier ones from the recorder through morning_log_seed
+  # and when you got to work (minutes after midnight). Work is whatever zone.work is called, so the
+  # person's state matching its name, and only the first time before noon: popping out for lunch and
+  # coming back isn't arriving. Nor is the GPS stepping outside the zone for a few minutes, which on
+  # 5 December put an arrival at 5:45 in the middle of a night at work, so it only counts half an
+  # hour or more after last leaving work (left_work). How long the state before it lasted doesn't
+  # work for that: on 27 October a restart on the drive in reset it six minutes before a real 6:55. The last 60; earlier ones from the recorder through morning_log_seed
   - triggers:
       - trigger: state
         entity_id: input_boolean.waking_up
@@ -164,6 +169,11 @@ template:
         from: home
         not_to: [unknown, unavailable]
         id: left
+      - trigger: state
+        entity_id: person.resident
+        not_from: [unknown, unavailable]
+        not_to: [unknown, unavailable]
+        id: work
       - trigger: event
         event_type: morning_log_seed
         id: seed
@@ -187,10 +197,17 @@ template:
                 {% set cur = dict(cur, up=m) %}
               {% elif trigger.id == 'left' and cur.left is not defined and 4 <= now().hour < 12 %}
                 {% set cur = dict(cur, left=m) %}
+              {% elif trigger.id == 'work' and cur.work is not defined and 4 <= now().hour < 12
+                       and trigger.to_state.state == state_attr('zone.work', 'friendly_name')
+                       and (now() - (this.attributes.left_work | default(none) | as_datetime(now() - timedelta(days=1)))).total_seconds() >= 1800 %}
+                {% set cur = dict(cur, work=m) %}
               {% endif %}
               {% set out = (had | rejectattr('date', 'eq', today) | list + [cur]) | sort(attribute='date') %}
               {{ out[-60:] }}
             {% endif %}
+          left_work: >-
+            {{ now().isoformat() if trigger.id == 'work' and trigger.from_state.state == state_attr('zone.work', 'friendly_name')
+               else this.attributes.left_work | default(none) }}
 
   - sensor:
       # 15 minutes earlier than the last week's usual bedtime (the median, so one night at work until

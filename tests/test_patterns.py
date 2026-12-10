@@ -156,6 +156,49 @@ async def test_a_morning_from_the_alarm_to_the_door(house_at):
     assert house.state("binary_sensor.morning_runway") == "off"
 
 
+async def test_the_morning_log_keeps_when_i_got_to_work(house_at):
+    """The first arrival at the work zone before noon, and not the one back from lunch"""
+    house = await house_at(f"{TUESDAY} 06:10", {"person.resident": "home", "zone.work": ("0", {"friendly_name": "Work"})})
+    house.set("person.resident", "not_home")
+    await house.advance(minutes=30)
+    house.set("person.resident", "Work")
+    await house.advance(minutes=4 * 60 + 10)
+    house.set("person.resident", "not_home")
+    await house.advance(minutes=40)
+    house.set("person.resident", "Work")
+    await house.settle()
+    m = house.attr("sensor.morning_log", "mornings")[-1]
+    assert (m["left"], m["work"]) == (370, 400), m
+
+
+async def test_the_gps_stepping_out_of_work_overnight_isnt_arriving(house_at):
+    """5 December: at work all night, the phone outside the zone for four minutes at 5:41"""
+    house = await house_at(f"{TUESDAY} 05:41", {"person.resident": "Work", "zone.work": ("0", {"friendly_name": "Work"})})
+    house.set("person.resident", "not_home")
+    await house.advance(minutes=4)
+    house.set("person.resident", "Work")
+    await house.settle()
+    assert all("work" not in m for m in house.attr("sensor.morning_log", "mornings") or [])
+
+
+async def test_a_restart_on_the_drive_in_doesnt_lose_the_arrival(house_at):
+    """27 October: a restart on the way reset the away state six minutes before a real 6:55"""
+    house = await house_at(f"{TUESDAY} 06:37", {"person.resident": "home", "zone.work": ("0", {"friendly_name": "Work"})})
+    house.set("person.resident", "not_home")
+    await house.advance(minutes=10)
+    house.set("person.resident", "unknown")
+    await house.advance(minutes=2)
+    house.set("person.resident", "not_home")
+    await house.advance(minutes=6)
+    house.set("person.resident", "Work")
+    await house.settle()
+    house.set("person.resident", "not_home")
+    await house.advance(minutes=3)
+    house.set("person.resident", "Work")
+    await house.settle()
+    assert house.attr("sensor.morning_log", "mornings")[-1]["work"] == 415
+
+
 def week(bed, n=7):
     end = date.fromisoformat(TUESDAY) - timedelta(days=1)
     return [{"night": (end - timedelta(days=n - 1 - i)).isoformat(), "wd": (end - timedelta(days=n - 1 - i)).weekday(),
