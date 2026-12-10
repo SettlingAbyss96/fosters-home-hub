@@ -58,8 +58,12 @@
 {%- macro stats(nights, k) -%}
 {%- set xs = nights | map(attribute=k) | map('float', 0) | list -%}
 {%- set n = xs | count -%}
-{%- if n == 0 -%}{{ {'mean': 0, 'sd': 0, 'week': 0} | to_json }}{%- else -%}
+{%- if n == 0 -%}{{ {'mean': 0, 'median': 0, 'sd': 0, 'week': 0} | to_json }}{%- else -%}
 {%- set m = xs | sum / n -%}
+{#- the median as well, for anything one odd night shouldn't move: a night at work until 5:41 AM took the
+    week's mean bedtime 43 minutes later on its own, and the median 14 -#}
+{%- set s = xs | sort -%}
+{%- set med = (s[(n - 1) // 2] + s[n // 2]) / 2 -%}
 {%- set v = namespace(ss=0, sxy=0, sxx=0, sx=0) -%}
 {%- for x in xs -%}{%- set v.ss = v.ss + (x - m) ** 2 -%}{%- endfor -%}
 {%- set t0 = (nights[0].night | as_datetime).date() -%}
@@ -70,6 +74,6 @@
   {%- set dx = (days[i].date() - t0).days - mx -%}
   {%- set v.sxy = v.sxy + dx * (xs[i] - m) -%}{%- set v.sxx = v.sxx + dx * dx -%}
 {%- endfor -%}
-{{- {'mean': m, 'sd': (v.ss / n) ** 0.5, 'week': (v.sxy / v.sxx * 7) if v.sxx > 0 else 0} | to_json -}}
+{{- {'mean': m, 'median': med, 'sd': (v.ss / n) ** 0.5, 'week': (v.sxy / v.sxx * 7) if v.sxx > 0 else 0} | to_json -}}
 {%- endif -%}
 {%- endmacro -%}

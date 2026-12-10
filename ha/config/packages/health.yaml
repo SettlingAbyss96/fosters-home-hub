@@ -7,6 +7,18 @@
 # count, it isn't over. The sleep numbers come from the sleep log further down when it has the nights,
 # so a night without sleep counts as one. Refreshed at startup, every three hours, and when a new
 # night's sleep score or line lands
+# How long the house had you asleep since 6 PM yesterday (binary_sensor.asleep, packages/asleep.yaml):
+# at noon that's last night, which tells a night the ring wasn't worn from a night without sleep
+sensor:
+  - platform: history_stats
+    name: "Asleep last night"
+    unique_id: asleep_last_night
+    entity_id: binary_sensor.asleep
+    state: "on"
+    type: time
+    start: "{{ today_at('18:00') - timedelta(days=1) }}"
+    end: "{{ now() }}"
+
 template:
   - trigger:
       - trigger: homeassistant
@@ -62,7 +74,7 @@ template:
             {# sleep from the sleep log below instead, where it has the nights: the statistics are a number
                a day, and a night the ring found no sleep just repeats the night before's numbers there,
                while the log has it as 0 h and no score #}
-            {% set log = (state_attr('sensor.sleep_log', 'nights') or []) | rejectattr('ring', 'eq', 'waiting') | list %}
+            {% set log = (state_attr('sensor.sleep_log', 'nights') or []) | rejectattr('ring', 'in', ['waiting', 'unworn']) | list %}
             {% for days in [7, 30] %}
               {% set since = (now().date() - timedelta(days=days)) | string %}
               {% set ns = log | selectattr('night', 'ge', since) | list %}
@@ -98,10 +110,16 @@ template:
   # evening it started (asleep at 2 AM on Tuesday is Monday night), and the ring syncs a night in
   # pieces, so each sync rewrites that night's line rather than adding one. Earlier nights come from
   # the recorder once, by hand, through sleep_log_seed
-  #   bed   minutes after 6 PM you fell asleep (2:30 AM is 510), so a late night is a bigger number
+  #   bed   minutes after 6 PM the ring's sleep period started (2:30 AM is 510), so a late night is a
+  #         bigger number. That's lying down, more or less, and sleep comes about a quarter of an hour
+  #         later, so:
+  #   onset bed plus the ring's sleep latency, minutes after 6 PM you were asleep
   #   up    minutes after midnight you woke
-  #   ring  only on a line the house wrote itself: "waiting" for the ring, or "none" when the ring has
-  #         synced since and has no sleep for that night, so there never will be (hours 0, no bed)
+  #   ring  only on a line the house wrote itself: "waiting" for the ring, "none" when the ring has
+  #         synced since and has no sleep for that night, so there never will be (hours 0, no bed), or
+  #         "unworn" when the ring had nothing but the house had you asleep two hours or more
+  #         (house_h, its hours), which is the ring left on the charger and not a night without
+  #         sleep. Both unworn and waiting stay out of every average
   # The ring's numbers don't all land at once. Each morning the new day's score and readiness turn up
   # hours before its bedtime does, and they used to go into the night before's line, so
   # every number is taken only when its own data_date is the bedtime's. And at noon the house closes
@@ -157,13 +175,14 @@ template:
                   {% else %}{% set v = 0 %}{% endif %}
                   {% set entry.d = dict(entry.d, **{key: v}) %}
                 {% endfor %}
+                {% set entry.d = dict(entry.d, onset=entry.d.bed + entry.d.latency | round(0) | int) %}
                 {# the evening against its plan (packages/patterns.yaml): kept once it's there, or taken from
                    tonight's counts when tonight's plan is this night's #}
                 {% set pts = state_attr('input_datetime.tonight_plan', 'timestamp') %}
                 {% set pl = as_local(pts | as_datetime) if pts else none %}
                 {% if old.plan is defined %}
                   {% set entry.d = dict(entry.d, plan=old.plan, tv=old.tv, pc=old.pc) %}
-                {% elif pl is not none and (pl - timedelta(hours=12)).date() == night %}
+                {% elif pl is not none and (pl - timedelta(hours=12)).date() == night and (pl.hour * 60 + pl.minute - 1080) % 1440 < 720 %}
                   {% set entry.d = dict(entry.d, plan=(pl.hour * 60 + pl.minute - 1080) % 1440,
                                         tv=states('input_number.tonight_tv_minutes') | int(0), pc=states('input_number.tonight_screen_minutes') | int(0)) %}
                 {% endif %}
@@ -176,6 +195,9 @@ template:
                 {% set n = (ev.night | as_datetime).date() %}
                 {% set olds = log.l | selectattr('night', 'eq', n | string) | list %}
                 {% set line = olds[0] if olds else {'night': n | string, 'wd': n.weekday(), 'hours': 0, 'ring': 'waiting'} %}
+                {% if not olds and ev.house_h is defined and ev.house_h | float(0) >= 2 %}
+                  {% set line = dict(line, ring='unworn', house_h=ev.house_h | float | round(2)) %}
+                {% endif %}
                 {% if ev.plan is not none %}{% set line = dict(line, plan=ev.plan, tv=ev.tv, pc=ev.pc) %}{% endif %}
                 {% set log.l = log.l | rejectattr('night', 'eq', n | string) | list + [line] %}
               {% endif %}

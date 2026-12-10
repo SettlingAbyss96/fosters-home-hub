@@ -80,6 +80,37 @@ timer:
     duration: "00:15:00"
 
 template:
+  # When the phone last told the house anything (a position, a trigger, anything from the app), kept
+  # through restarts, which rewrite the tracker without the phone saying a word. person.resident and
+  # the home Wi-Fi both come from the app, so when the app stops reporting they both freeze on
+  # whatever they last said: from 18 to 29 November 2026 the phone only reported from home, the house
+  # believed "home" for eleven days, and nudges, the dozed-off dimming and the journal all went by it
+  - trigger:
+      - trigger: state
+        entity_id: [device_tracker.phone, sensor.phone_last_update_trigger]
+        not_from: [unavailable, unknown]
+        not_to: [unavailable, unknown]
+    sensor:
+      - name: "Phone last reported"
+        unique_id: phone_last_reported
+        icon: mdi:cellphone-marker
+        device_class: timestamp
+        state: "{{ now().isoformat() }}"
+        attributes:
+          how: "{{ states('sensor.phone_last_update_trigger') }}"
+  - binary_sensor:
+      # the phone's "home" can't be trusted: nothing from it for two hours while the door has said the
+      # house is empty for half an hour. Overnight the phone can be quiet for hours, but then nobody's
+      # gone out of the door
+      - name: "Phone stale"
+        unique_id: phone_stale
+        icon: mdi:cellphone-off
+        device_class: problem
+        delay_on: "00:30:00"
+        state: >-
+          {% set last = states('sensor.phone_last_reported') | as_datetime(none) %}
+          {{ is_state('binary_sensor.someone_home', 'off') and last is not none
+             and (now() - last).total_seconds() > 2 * 3600 }}
   # How the lights did against the door, one number per arrival: seconds from the front door
   # opening to the first ambient light coming on, negative when the room was lit before it opened.
   # Under a second feels like the house did it because you walked in; much more and you're reaching
@@ -610,18 +641,24 @@ automation:
       - trigger: event
         event_type: home_wifi_left
         id: signal
+      # the door said empty, and the phone has been silent too long to say otherwise
+      - trigger: state
+        entity_id: binary_sensor.phone_stale
+        to: "on"
+        id: stale
     conditions:
       - condition: state
         entity_id: input_boolean.guest_mode
         state: "off"
       - "{{ not is_state('input_select.house_mode', 'Away') }}"
       # Gone is the phone outside the zone and off the home Wi-Fi (still on it means still here,
-      # whatever the GPS says). With a door sensor, the house has to be empty too: someone who
+      # whatever the GPS says), or a phone that's stopped reporting while the door says empty. With a door sensor, the house has to be empty too: someone who
       # moved inside after the door closed is still in (a guest), and a door that closed a minute
       # ago is still being checked
       - >-
         {% set door = states('binary_sensor.front_door') in ['on', 'off'] %}
-        {% set gone = not is_state('person.resident', 'home') and not is_state('binary_sensor.phone_on_home_wifi', 'on') %}
+        {% set gone = (not is_state('person.resident', 'home') and not is_state('binary_sensor.phone_on_home_wifi', 'on'))
+                      or is_state('binary_sensor.phone_stale', 'on') %}
         {% if trigger.id == 'signal' %}
           {{ door and is_state('binary_sensor.front_door', 'off')
              and state_attr('binary_sensor.someone_home', 'phase') in ['checking', 'out'] }}

@@ -226,7 +226,76 @@ async def test_the_nudge_goes_by_the_stepped_target(house_at):
     house.set("sensor.bedtime_plan", plan)
     await house.advance(minutes=60)
     assert not house.phoned("Bed"), "nothing at 9:00 any more"
-    await house.advance(minutes=180)          # 0:45
-    house.set("binary_sensor.asleep", "off")
-    await house.advance(minutes=2)
+    for _ in range(14):                       # up all evening, a sign of life every 20 minutes, to 1:25
+        await house.advance(minutes=20)
+        house.set("sensor.last_sign_of_life", house.now().isoformat())
+        if house.phoned("Asleep by"):
+            break
     assert house.phoned("Asleep by 1:15 gives you 4 hours before 5:25")
+
+
+async def nudge_night(house_at, **extra):
+    """A 9:30 plan, the evening at home, the Hub in the cafe seeing nobody"""
+    plan = ("2026-10-14T01:30:00+00:00", {"wake": "2026-10-14T09:25:00+00:00", "nudge_at": "2026-10-14T01:00:00+00:00",
+                                          "falling_asleep_minutes": 15})
+    house = await house_at(f"{TUESDAY} 20:30", {"sensor.bedtime_plan": plan, "input_select.house_mode": "Evening",
+                                                "input_boolean.auto_asleep": "off", "binary_sensor.asleep": "off", **extra})
+    await plan_tonight(house, "21:30")
+    house.set("sensor.bedtime_plan", plan)
+    await house.settle()
+    return house
+
+
+def logged(house, words):
+    return any(words in (c.data.get("message") or "") for c in house.called("logbook.log"))
+
+
+async def test_at_bedtime_awake_away_from_the_hub_still_gets_the_nudge(house_at):
+    """The second nudge used to be skipped whenever the Hub hadn't seen anyone for 20 minutes, on the
+    idea you'd be in bed. The Hub is in the cafe: 17 of the first 57 nudges went nowhere"""
+    house = await nudge_night(house_at)
+    await house.advance(minutes=55)           # 9:25
+    house.set("sensor.last_sign_of_life", house.now().isoformat())     # a lamp touched in the bedroom
+    await house.advance(minutes=10)           # past 9:30
+    assert house.phoned("It's bedtime"), "up and about, so the phone gets it"
+
+
+async def test_quiet_for_half_an_hour_the_nudge_is_skipped_and_says_why(house_at):
+    """8 December 2026: the stepped target landed 30 minutes after the ring had me asleep, and the
+    phone buzzed anyway. Half an hour without a sign of life is someone who's dozed off"""
+    house = await nudge_night(house_at, **{"sensor.last_sign_of_life": "2026-10-13T20:20:00-04:00"})
+    await house.advance(minutes=35)           # 9:05, the first nudge
+    assert not house.phoned("Bed"), "quiet since 8:20"
+    assert logged(house, "skipped"), "a nudge that goes nowhere says so in the logbook"
+
+
+async def test_a_two_am_calendar_event_isnt_the_first_meeting(house_at):
+    """17 November 2026: an event at 2:00 AM on the work calendar was taken for the first meeting, the
+    wake-up for 0:25 and the plan for 4:47 PM. A meeting is from 4 AM on, with a time"""
+    house = await house_at(f"{TUESDAY} 16:59", {"calendar.work": "off"})
+    house.replies["calendar.get_events"] = {"calendar.work": {"events": [
+        {"start": "2026-10-14T02:00:00-04:00", "end": "2026-10-14T03:00:00-04:00", "summary": "Busy"},
+        {"start": "2026-10-14", "end": "2026-10-15", "summary": "Busy"}]}}
+    await house.advance(minutes=2)                          # the 5 PM plan, the real trigger
+    assert "meeting" not in (house.attr("sensor.bedtime_plan", "reason") or "")
+    assert house.attr("sensor.bedtime_plan", "wake").startswith("2026-10-14T05:25"), "the bench's workday wake"
+    house.replies["calendar.get_events"] = {"calendar.work": {"events": [
+        {"start": "2026-10-14T06:30:00-04:00", "end": "2026-10-14T07:00:00-04:00", "summary": "Busy"}]}}
+    house.hass.bus.async_fire("bedtime_plan_refresh")
+    await house.advance(minutes=2)
+    assert house.attr("sensor.bedtime_plan", "reason") == "first meeting at 6:30", "a real early meeting still counts"
+
+
+async def test_a_night_with_the_ring_on_the_charger_isnt_a_night_without_sleep(house_at):
+    """2 December 2026: the ring had nothing, but the house had me asleep from 11:45 to 5:38. It went
+    in the log as 0 h and made a 5.2 h week look like 4.4"""
+    house = await house_at(f"{WEDNESDAY} 11:50", {"sensor.asleep_last_night": "5.88"})
+    house.hass.bus.async_fire("sleep_log_seed", {"nights": monday_from_the_ring()})
+    await house.advance(minutes=10)                         # noon closes Tuesday
+    (tue,) = [n for n in house.attr("sensor.sleep_log", "nights") if n["night"] == TUESDAY]
+    assert tue["ring"] == "unworn" and tue["house_h"] == 5.88
+    house.set("sensor.oura_ring_ring_last_sync", "2026-10-14T18:40:00+00:00")   # 2:40 PM, nothing for Tuesday
+    await house.settle()
+    (tue,) = [n for n in house.attr("sensor.sleep_log", "nights") if n["night"] == TUESDAY]
+    assert tue["ring"] == "unworn", "not turned into a night with no sleep"
+

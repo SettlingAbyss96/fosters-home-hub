@@ -109,9 +109,15 @@ automation:
           plan: >-
             {% set ts = state_attr('input_datetime.tonight_plan', 'timestamp') %}
             {% set p = as_local(ts | as_datetime) if ts else none %}
-            {{ (p.hour * 60 + p.minute - 1080) % 1440 if p is not none and (p - timedelta(hours=12)).date() == now().date() - timedelta(days=1) else none }}
+            {# minutes after 6 PM, and only an evening plan: a plan before 6 PM (a 2 AM calendar event taken
+               for the first meeting once made it 4:47 PM) would wrap round to 1367 #}
+            {% set m = (p.hour * 60 + p.minute - 1080) % 1440 if p is not none else none %}
+            {{ m if m is not none and m < 720 and (p - timedelta(hours=12)).date() == now().date() - timedelta(days=1) else none }}
           tv: "{{ states('input_number.tonight_tv_minutes') | int(0) }}"
           pc: "{{ states('input_number.tonight_screen_minutes') | int(0) }}"
+          # how long the house itself had you asleep last night, so a night the ring wasn't worn isn't
+          # filed as a night without sleep (packages/health.yaml)
+          house_h: "{{ states('sensor.asleep_last_night') | float(0) | round(2) }}"
 
   # a minute past the plan, awake: which screen was on
   - id: patterns_night_minute
@@ -187,8 +193,8 @@ template:
             {% endif %}
 
   - sensor:
-      # 15 minutes earlier than the last week's average time asleep, rounded to 5 minutes, never
-      # earlier than tonight's plan
+      # 15 minutes earlier than the last week's usual bedtime (the median, so one night at work until
+      # dawn doesn't drag it hours later), rounded to 5 minutes, never earlier than tonight's plan
       - name: "Bedtime target"
         unique_id: bedtime_target
         icon: mdi:bed-clock
@@ -199,14 +205,15 @@ template:
           {% if p is none %}{{ none }}{% else %}
             {% set pm = (p.hour * 60 + p.minute - 1080) % 1440 %}
             {% set ns = (state_attr('sensor.sleep_log', 'nights') or []) | selectattr('hours', 'gt', 2) | list %}
-            {% set ns = ns[-7:] %}
-            {% set step = (((ns | map(attribute='bed') | sum / ns | count) - 15) / 5) | round(0) * 5 if ns | count >= 3 else pm %}
+            {% set bs = ns[-7:] | map(attribute='bed') | sort | list %}
+            {% set med = (bs[(bs | count - 1) // 2] + bs[bs | count // 2]) / 2 if bs else 0 %}
+            {% set step = ((med - 15) / 5) | round(0) * 5 if bs | count >= 3 else pm %}
             {{ (p + timedelta(minutes=[step, pm] | max - pm)).isoformat() }}
           {% endif %}
         attributes:
           recent: >-
-            {% set ns = ((state_attr('sensor.sleep_log', 'nights') or []) | selectattr('hours', 'gt', 2) | list)[-7:] %}
-            {{ (ns | map(attribute='bed') | sum / ns | count) | round(0) if ns else none }}
+            {% set bs = ((state_attr('sensor.sleep_log', 'nights') or []) | selectattr('hours', 'gt', 2) | list)[-7:] | map(attribute='bed') | sort | list %}
+            {{ ((bs[(bs | count - 1) // 2] + bs[bs | count // 2]) / 2) | round(0) if bs else none }}
           wake: "{{ state_attr('sensor.bedtime_plan', 'wake') }}"
           falling_asleep_minutes: "{{ state_attr('sensor.bedtime_plan', 'falling_asleep_minutes') or 15 }}"
 

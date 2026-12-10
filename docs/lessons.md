@@ -270,6 +270,38 @@ something else first.
   a Matter light does, and one can be told to ignore a fade like the Govee floor lamp
   ([testing.md](testing.md#the-bench))
 
+## The numbers about me
+
+Eight weeks in I had all the house's logs analysed properly, and the first thing the analysis found
+was the house telling me things that weren't true.
+
+- A night with no ring line went in the sleep log as 0 h. The ring was on the charger, and the
+  house's own asleep estimate had me asleep for nearly six hours, so a week that was really 5.2 h a
+  night read as 4.4. Missing isn't zero. The noon close now asks how long the house had me asleep
+  (`sensor.asleep_last_night`), and two hours or more makes the night "unworn", which stays out of
+  every average
+- One night at work until dawn took the Lately card's bedtime 43 minutes later on its own, because it
+  averaged, and the week was really a minute off. Bedtimes have a long tail, so Lately and the stepped
+  target use the median now
+- "Asleep around" was the ring's `bedtime_start`, which is when its sleep period starts, about a
+  quarter of an hour before sleep. `onset` is bed plus the ring's latency
+- The bedtime nudge skipped its second reminder whenever the Hub hadn't seen anyone for 20 minutes,
+  figuring I'd be in bed. The Hub is in the cafe, so 17 of the first 57 nudges were logged and sent
+  nowhere. Not being in front of one sensor says nothing about where you are. It goes to the phone now
+  whenever there's a sign I'm up, and after half an hour with nothing it skips and says why in the
+  logbook, which also stops the stepped target buzzing the phone after I've already dozed off
+- From 18 to 29 November the phone only reported from home, so `person.resident` and the home Wi-Fi
+  both said home for eleven days while I came and went. I'd counted the Wi-Fi as a second witness,
+  but it comes from the same app, and when the app goes quiet they freeze together.
+  `binary_sensor.phone_stale` is nothing from the phone for two hours while the door says the house
+  is empty, and that counts as gone
+- An event at 2 AM on the work calendar became the first meeting, which made the wake-up 0:25 and the
+  plan 4:47 in the afternoon. A meeting has a time and starts after 4 AM now
+- The October rows of the morning log came from a backfill script that hard-coded UTC-5 because
+  there was "no DST change in these weeks". There was, on 1 November. Every one-off backfill had its
+  own idea of time zones, which is the real bug, so the repair checked every row against the recorder
+  before touching it and marks the rows it changed
+
 ## Moving a house onto it
 
 My own house ran on its own copy of all this until October 2026, with its own entity names, and

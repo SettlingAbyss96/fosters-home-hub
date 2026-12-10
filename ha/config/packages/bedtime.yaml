@@ -18,8 +18,13 @@
 # The nudge: half an hour before bedtime, and again at it (the plan, or the stepped target in
 # packages/patterns.yaml when that's later), if you're home and the house
 # isn't already in Night. Jarvis says it on the Hub when the Hub has seen someone in the last 20
-# minutes or you're at the computer (up and about), otherwise the first one goes to the phone and
-# the second is skipped (probably already in bed). At the computer it pops up on the screen as well.
+# minutes or you're at the computer (up and about). Otherwise it goes to the phone if you're awake
+# (the TV on, or a sign of life in the last half hour, and the house doesn't think you're asleep),
+# and when you've been quiet for half an hour it's skipped, with the reason in the logbook. It used to
+# skip the second one whenever the Hub hadn't seen anyone, on the idea that you'd be in bed, but the
+# Hub is in the cafe and sleep came a median three hours after the nudge, so 17 of the first 57 went
+# nowhere. And the stepped target, 15 minutes before last week's bedtimes, can land after you've
+# dozed off, which is what the quiet half hour is for. At the computer it pops up on the screen as well.
 # The first one also takes Evening down to Calm, if the clock somehow didn't an hour before bed (a
 # restart right then, say)
 # "Keep me awake" stops it for the night, "remind me in an hour" pushes it back an hour. Both reset
@@ -164,6 +169,15 @@ automation:
               {% set why = 'usual weekend wake' %}
             {% endif %}
             {% set evs = (cal['calendar.work'].events if cal is defined and cal and 'calendar.work' in cal else []) %}
+            {# a meeting is one with a time, from 4 AM on: an all-day event or one at 2 AM (a placeholder, or
+               something on the other side of the world) once made the first meeting 2:00, the wake-up
+               00:25 and the plan 4:47 in the afternoon #}
+            {% set mt = namespace(l=[]) %}
+            {% for e in evs if 'T' in (e.start ~ '') %}
+              {% set t = as_local(as_datetime(e.start)) %}
+              {% if t.hour >= 4 %}{% set mt.l = mt.l + [e] %}{% endif %}
+            {% endfor %}
+            {% set evs = mt.l %}
             {% if evs | count > 0 %}
               {% set first = as_local(as_datetime(evs[0].start)) %}
               {% set need = first.hour * 60 + first.minute - drive - prep %}
@@ -257,6 +271,14 @@ automation:
             {% set last = states('sensor.hub_last_saw_someone') | as_datetime(none) %}
             {{ is_state('binary_sensor.hub_500_motion', 'on') or is_state('binary_sensor.at_the_desk', 'on')
                or (last is not none and (now() - last).total_seconds() < 20 * 60) }}
+          # up: the TV on, or a sign of life in the last half hour, and not asleep as far as the house knows
+          awake: >-
+            {% set life = states('sensor.last_sign_of_life') | as_datetime(none) %}
+            {{ is_state('binary_sensor.asleep', 'off') and (states('sensor.tv_status') not in ['Off', 'Ambient mode', 'Unreachable', 'Unknown', 'unknown', 'unavailable']
+               or (life is not none and (now() - life).total_seconds() < 30 * 60)) }}
+          quiet: >-
+            {% set life = states('sensor.last_sign_of_life') | as_datetime(none) %}
+            {{ ((now() - life).total_seconds() / 60) | round(0) | int if life is not none else 'unknown' }}
           goal: "{{ states('input_number.sleep_goal') | float(8) }}"
           hours: "{{ (goal | string).replace('.0', '').replace('.5', ' and a half').replace('.25', ' and a quarter').replace('.75', ' and three quarters') }}"
           message: >-
@@ -283,13 +305,23 @@ automation:
                 data:
                   message: "{{ message }}"
                   preannounce: false
-          - conditions: "{{ not at_bedtime }}"
+          - conditions: "{{ awake }}"
             sequence:
               - action: notify.mobile_app_phone
                 continue_on_error: true
                 data:
                   title: "Bedtime"
                   message: "{{ message }}"
+        # every nudge that's logged gets an outcome, a skipped one included
+        default:
+          - action: logbook.log
+            continue_on_error: true
+            data:
+              name: "Bedtime nudge"
+              entity_id: input_datetime.last_bedtime_nudge
+              message: >-
+                skipped: {{ 'asleep as far as the house knows' if is_state('binary_sensor.asleep', 'on')
+                else 'nothing from you for ' ~ quiet ~ ' minutes, probably dozed off' }}
       # at the computer: on the screen too, where it's harder to miss than a voice from another room
       - if: "{{ is_state('binary_sensor.at_the_desk', 'on') }}"
         then:

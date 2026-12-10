@@ -190,6 +190,9 @@ came out looking fine. Now the house closes last night itself at noon, with its 
 screens, and once the ring has synced that afternoon with nothing for it, the line says `ring:
 none`. It counts as 0 hours for how much sleep, the debt and the health trends, stays out of
 anything about when, gets its own Lately line and shows on the thirty nights as a faint red column.
+That fix had a hole of its own, which was a night with the ring on the charger looking exactly like a
+night without sleep, so the noon close now asks the house's own asleep estimate first, and two hours
+or more of it makes the line `ring: unworn`, which stays out of everything.
 The ring's numbers had a quieter problem too. Each morning the new day's score turns up hours before
 its bedtime does, and it was landing in the night before's line, so a long night could end up with
 the next day's terrible score next to it. Every number now has to carry the same `data_date` as the

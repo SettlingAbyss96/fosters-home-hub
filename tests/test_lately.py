@@ -32,7 +32,7 @@ async def lately(house, log=None):
 async def test_a_later_week_of_sleep_says_so(house_at):
     house = await house_at(f"{TUESDAY} 12:00", {"input_number.sleep_goal": "7.5"})
     f = await lately(house, nights())
-    assert f["bedtime"]["text"] == "Asleep around 2:30 AM"
+    assert f["bedtime"]["text"] == "Asleep around 2:45 AM", "in bed at 2:30, asleep a quarter of an hour later"
     assert f["bedtime"]["vs"] == "1 h later than the four weeks before" and f["bedtime"]["tone"] == "bad"
     assert f["sleep_hours"]["vs"].startswith("1.1 h less")
     assert f["sleep_debt"]["text"].startswith("15 h short of your 7.5 h goal over 7 nights")
@@ -69,7 +69,7 @@ async def test_nights_with_no_sleep_count_as_none_not_as_missing(house_at):
     assert f["no_sleep"]["vs"] == "none in the four weeks before" and f["no_sleep"]["tone"] == "bad"
     assert f["sleep_hours"]["text"] == "4.6 h asleep a night"
     assert f["sleep_debt"]["text"].startswith("20 h short")
-    assert f["bedtime"]["text"] == "Asleep around 1:30 AM", "the sleepless nights have no bedtime to count"
+    assert f["bedtime"]["text"] == "Asleep around 1:45 AM", "the sleepless nights have no bedtime to count"
 
 
 async def test_time_out_of_the_house_and_the_laundry(house_at):
@@ -98,3 +98,14 @@ async def test_no_ring_and_nothing_recorded_is_just_no_lines(house_at):
     house = await house_at(f"{TUESDAY} 12:00", {})
     f = await lately(house)
     assert "bedtime" not in f and "away" not in f
+
+
+async def test_one_night_at_work_till_dawn_doesnt_make_the_week_late(house_at):
+    """4 December 2026: at work until 5:41 AM, asleep at 6:38. On a mean that one night took the
+    week's bedtime 43 minutes later; the week was really a minute off"""
+    house = await house_at(f"{TUESDAY} 12:00", {})
+    log = nights(late_from=99)
+    log[-3]["bed"] = 760                     # asleep at 6:40 AM, once
+    f = await lately(house, log)
+    assert f["bedtime"]["text"] == "Asleep around 1:45 AM"
+    assert f["bedtime"]["dir"] == "same", f["bedtime"]

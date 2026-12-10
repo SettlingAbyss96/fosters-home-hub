@@ -44,6 +44,23 @@ async def test_leaving_without_the_phone_goes_away(house_at):
     assert house.state("input_select.house_mode") == "Away"
 
 
+async def test_a_phone_that_stopped_reporting_doesnt_keep_the_house_home(house_at):
+    """18 to 29 November 2026: the phone only ever reported from home, so person.resident and the home
+    Wi-Fi both sat on "home" while I was out, and the house never went Away. Out of the door, the
+    house empty, and nothing from the phone for two hours is gone"""
+    house = await house_at(f"{TUESDAY} 08:00", {"input_select.house_mode": "Day", "binary_sensor.front_door": "off",
+                                                "person.resident": "home", "sensor.phone_ssid": HOME_WIFI})
+    house.set("sensor.phone_last_update_trigger", "Background Fetch")      # its last word, from home
+    await house.advance(minutes=1)
+    await door(house)                                                      # out, without the phone noticing
+    await house.advance(minutes=60, step=60)
+    assert house.state("binary_sensor.someone_home") == "off"
+    assert house.state("input_select.house_mode") == "Day", "an hour of quiet phone is just a quiet phone"
+    await house.advance(minutes=95, step=60)                               # 2 h since it reported, 30 min of empty since
+    assert house.state("binary_sensor.phone_stale") == "on"
+    assert house.state("input_select.house_mode") == "Away"
+
+
 async def test_coming_in_without_the_phone(house_at):
     house = await house_at(f"{TUESDAY} 17:30", {"input_select.house_mode": "Away", "sun.sun": DUSK,
                                                 "binary_sensor.front_door": "off", **OUT})

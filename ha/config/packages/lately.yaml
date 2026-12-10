@@ -126,11 +126,16 @@ template:
             {% set hw_, hp_ = hl[-7:], hl[-35:-7] %}
             {% set fresh = hl and ((now().date() - (hl[-1].night | as_datetime).date()).days <= 3) %}
             {% if fresh and w | count >= 4 and p | count >= 5 %}
-              {% set bw, bp = stats(w, 'bed') | from_json, stats(p, 'bed') | from_json %}
-              {% set f.l = f.l + [fact('bedtime', P, 'mdi:bed-clock', 'Asleep around ' ~ clock(bw.mean + 1080), bw.mean, bp.mean,
+              {# when asleep, not when the ring's sleep period starts (bed), which is a quarter of an hour
+                 earlier; and the median, so one all-nighter doesn't make a week look late #}
+              {% set on = namespace(w=[], p=[]) %}
+              {% for n in w %}{% set on.w = on.w + [dict(n, onset=n.bed + (n.latency or 0) | round(0) | int)] %}{% endfor %}
+              {% for n in p %}{% set on.p = on.p + [dict(n, onset=n.bed + (n.latency or 0) | round(0) | int)] %}{% endfor %}
+              {% set bw, bp = stats(on.w, 'onset') | from_json, stats(on.p, 'onset') | from_json %}
+              {% set f.l = f.l + [fact('bedtime', P, 'mdi:bed-clock', 'Asleep around ' ~ clock(bw.median + 1080), bw.median, bp.median,
                                        '', 0, 20, 'down', 'the four weeks before', 'later', 'earlier', true, 60) | from_json] %}
               {% set uw, up = stats(w, 'up') | from_json, stats(p, 'up') | from_json %}
-              {% set f.l = f.l + [fact('waketime', ['trends'], 'mdi:weather-sunset-up', 'Up around ' ~ clock(uw.mean), uw.mean, up.mean,
+              {% set f.l = f.l + [fact('waketime', ['trends'], 'mdi:weather-sunset-up', 'Up around ' ~ clock(uw.median), uw.median, up.median,
                                        '', 0, 20, '', 'the four weeks before', 'later', 'earlier', true, 60) | from_json] %}
               {% set hw, hp = stats(hw_, 'hours') | from_json, stats(hp_, 'hours') | from_json %}
               {% set f.l = f.l + [fact('sleep_hours', P, 'mdi:sleep', hours(hw.mean) ~ ' h asleep a night', hw.mean, hp.mean,
