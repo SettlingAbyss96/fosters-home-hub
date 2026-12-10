@@ -170,8 +170,9 @@ in it.
   tomorrow, and carries the sentence that says which
 - At the bedtime nudge or Night mode a car left unlocked or open gets mentioned, at most once in 8
   hours
-- On a charger at home with a time limit, a deadline counted from the plug-in and reminders before
-  it that only stop when the car says the plug is out ([routines.md](routines.md#the-car) has how)
+- On a charger at home with a time limit, a deadline counted from the charge starting, or the end of
+  the charge if that comes first, and reminders before it that only stop when the car says the plug
+  is out ([routines.md](routines.md#the-car) has how)
 - "How's the car", "where's the car", "warm up the car" and "turn off the car's climate" work by
   voice. Warming it up starts the car's climate at `input_number.car_climate_temp` with the window
   heating on, and off the plug that comes out of the battery, so the button on the page asks first
@@ -190,7 +191,7 @@ the alarm's half hour, it's red and pulses faster. The colour is a wash from beh
 tint on the border, never a filled card, so it reads from across the room and still sits with the
 glass tiles around it, and with reduced motion on it stays still. Tapping it opens the car's page, with the drives and where they went, the charges and how long each
 one sat afterwards, a day's driving over 30 days, and while it's plugged in a card for the charge
-going on now: a time bar from the plug going in to the fees starting, with the charge so far, the
+going on now: a time bar from the charge starting to the fees starting, with the charge so far, the
 car's done time, the charger's deadline and the grace after it, and under it how long it's been
 charging, when it'll be done, when it has to be out, when it'll reach 80% at the rate it's charged
 at so far (after 45 minutes, since the start of a charge ramps), what it'll be at by the deadline

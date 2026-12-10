@@ -287,12 +287,18 @@ be done starts the same reminders, because Audi's data comes every 15 minutes at
 could already be 14 minutes old by the time it shows. The bedtime nudge mentions a charge that won't
 finish until after bed, and Morning mentions one that finished overnight and is still plugged in.
 
-The charger at home works differently. It gives the car 4 hours from plugging in and 20 minutes of
-grace, and then bills $20 an hour whether it's finished charging or not, which is predatory, but it's
-their charger and their rules. The goal is that it never happens by accident, not even once. So `input_number.car_home_charger_hours` holds the limit, and a plug-in while I'm home turns
-into a deadline, `sensor.car_unplug_by`, counted from the car's own report of the plug-in because
-Home Assistant hears about it a few minutes late. At the plug the house says when it went on and when
-it has to come off, and whether that's after bedtime. The bedtime nudge says it again and so does
+The charger at home works differently. It gives the car 4 hours from the moment it starts charging
+and 20 minutes of grace, and then bills $20 an hour whether it's finished charging or not, which is
+predatory, but it's their charger and their rules. Sitting there plugged in before a charge starts
+is free, and sitting there after it's finished isn't. The goal is that it never happens by accident,
+not even once. So `input_number.car_home_charger_hours` holds the limit, and a charge starting while
+I'm home turns into a deadline, `sensor.car_unplug_by`, the hours from the start or the end of the
+charge, whichever comes first (the car's own estimate of the end while it's charging). The start is
+the awkward part. Audi's data only shows a charge going since the last report, so the house counts
+from the earliest it could have started, the report before, and when that's more than 10 minutes
+before the report that showed it charging, the phone asks "Just now?", and a tap moves the count. At
+the plug the house only says the hours start with the charge. At the start it says when it has to
+come off, and whether that's after bedtime. The bedtime nudge says it again and so does
 going to Night, straight to the Hub that time since Night is when the house goes quiet, and it's
 also the moment I'm most likely to walk past it, and both say what time I'll be woken if it's still
 in. 45 minutes out it's the ordinary unplug reminders. 30 minutes out it's an alarm, built the way
@@ -331,14 +337,13 @@ morning. The backstop saw a deadline in the past with the car on the charger
 and did exactly what it's built for, critical alert and the Hub at full volume, the second I got
 home. Unplugging clears the plug-in time now, so a new plug-in starts from nothing.
 
-That left the plug-ins the house never sees happen, because Audi's side dropped out or Home
-Assistant was restarting. A charge that drops out and comes back keeps its plug-in time, since only
-the car saying unplugged clears it. One that went on while nobody was looking has no real time at
-all, only the earliest it could have been, which is when the car was last seen unplugged and never
-before it parked at home. The deadline counts from that, because guessing late is the guess that
-costs $20 an hour, and the phone asks "Just now?", since that's nearly always the answer and one
-tap moves the count and stops an alarm the early guess started. I'd rather be asked once than rung
-at for nothing. Everything else the car feeds, the drives,
+And the night after that showed I'd had the charger's rule wrong from the start. I'd built it as 4
+hours from the plug, and it's 4 hours from the charge starting. Plugged in at 9:20, charging from
+about 11:30, and the alarm going off at 12:51 for a 1:20 deadline that didn't exist, lights and all,
+while I switched the bedroom lights off twice and it kept putting them back. The house was doing
+exactly what I'd told it to, which is the annoying kind of bug. A charge that drops out and comes
+back keeps its start, and so does one that pauses and goes on, since only the car saying unplugged
+clears it. Everything else the car feeds, the drives,
 the charges, a car left unlocked at bedtime and whether tomorrow's covered, is in
 [car.md](car.md).
 

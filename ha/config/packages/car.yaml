@@ -112,9 +112,26 @@ rest_command:
     timeout: 10
 
 template:
+  # the car's report before the latest one: when a fetch shows a charge that wasn't there last time,
+  # it started somewhere between the two
+  - trigger:
+      - trigger: state
+        entity_id: sensor.car_last_update
+        not_from: [unavailable, unknown]
+        not_to: [unavailable, unknown]
+    sensor:
+      - name: "Car report before"
+        unique_id: car_report_before
+        icon: mdi:history
+        device_class: timestamp
+        state: "{{ trigger.from_state.state if trigger.from_state else none }}"
   - sensor:
-      # when the car has to come off the charger at home: plugged in at home, a limit set, and the
-      # plug-in less than a day ago. Unknown otherwise
+      # when the car has to come off the charger at home. Its hours count from the charge starting,
+      # not the plug going in: sitting plugged in before a charge starts is free, sitting there after
+      # it ends isn't. So with a limit set, plugged in at home and charging started on this plug-in
+      # (both less than a day ago), it's the hours from the start or the end of the charge, whichever
+      # comes first: the car's own estimate while it charges, the moment it stopped once it has.
+      # Unknown before the charge starts, and when it isn't at home
       - name: "Car unplug by"
         unique_id: car_unplug_by
         icon: mdi:timer-alert-outline
@@ -122,13 +139,25 @@ template:
         state: >-
           {% set h = states('input_number.car_home_charger_hours') | float(0) %}
           {% set p = state_attr('input_datetime.car_plugged_in_at', 'timestamp') | float(0) %}
-          {% if h > 0 and is_state('binary_sensor.car_plugged_in', 'on') and 0 <= now().timestamp() - p < 86400 %}
-            {{ as_datetime(p + h * 3600).isoformat() }}
+          {% set s = state_attr('input_datetime.car_charge_started_at', 'timestamp') | float(0) %}
+          {% set t = now().timestamp() %}
+          {% if h > 0 and is_state('binary_sensor.car_plugged_in', 'on') and 0 <= t - p < 86400 and 0 <= t - s < 86400 %}
+            {% if is_state('sensor.car_charging_state', 'charging') %}
+              {% set e = states('sensor.car_charging_done_at') | as_datetime(none) %}
+              {% set e = e.timestamp() if e else 0 %}
+            {% else %}
+              {% set e = state_attr('input_datetime.car_charge_done_at', 'timestamp') | float(0) %}
+              {% set e = e if e >= s else 0 %}
+            {% endif %}
+            {{ as_datetime([s + h * 3600, e] | min if e > 0 else s + h * 3600).isoformat() }}
           {% else %}{{ none }}{% endif %}
         attributes:
           plugged_at: >-
             {% set p = state_attr('input_datetime.car_plugged_in_at', 'timestamp') | float(0) %}
             {{ as_datetime(p).isoformat() if p > 946684800 else none }}
+          started_at: >-
+            {% set s = state_attr('input_datetime.car_charge_started_at', 'timestamp') | float(0) %}
+            {{ as_datetime(s).isoformat() if s > 946684800 else none }}
           hours: "{{ states('input_number.car_home_charger_hours') | float(0) }}"
 
       # Charging, Plugged in, Parked or No data, with a line for the page and a sentence for Jarvis
@@ -203,10 +232,17 @@ input_datetime:
     icon: mdi:ev-station
     has_date: true
     has_time: true
-  # when it went on the charger at home, for the time limit. Long ago when it wasn't at home
+  # when it went on the charger at home. Long ago when it wasn't at home, and after it's unplugged
   car_plugged_in_at:
     name: "Car plugged in at home"
     icon: mdi:ev-plug-type1
+    has_date: true
+    has_time: true
+  # when it started charging on that plug-in, the earliest it could have, which is what the
+  # charger's time counts from. Long ago until it does, and after it's unplugged
+  car_charge_started_at:
+    name: "Car started charging at home"
+    icon: mdi:ev-station
     has_date: true
     has_time: true
   # the charger alarm keeping quiet until then, because you're on your way. A helper rather than a
@@ -739,8 +775,16 @@ automation:
       - condition: state
         entity_id: binary_sensor.car_plugged_in
         state: "on"
-      - "{{ not is_state('input_boolean.car_charger_alarm', 'on') }}"
     actions:
+      # when it stopped, which at home is the deadline if it comes before the charger's hours. Kept
+      # even with the alarm going, or the deadline would jump back to the hours
+      - action: input_datetime.set_datetime
+        target:
+          entity_id: input_datetime.car_charge_done_at
+        data:
+          datetime: "{{ now().strftime('%Y-%m-%d %H:%M:%S') }}"
+      - condition: template
+        value_template: "{{ not is_state('input_boolean.car_charger_alarm', 'on') }}"
       - action: script.turn_on
         target:
           entity_id: script.car_unplug_reminder
@@ -833,10 +877,10 @@ automation:
             The car finished charging at {{ as_local(states('input_datetime.car_charge_done_at') | as_datetime).strftime('%-I:%M') }}
             and it's still plugged in.
 
-  # off the charger, the plug-in time goes back to long ago. Kept, it handed its old deadline to the
-  # next plug-in for the minute before the car's new report time arrived, and a deadline already gone
-  # by set the backstop off the moment the car went back on the charger. To "off" from anything, so a
-  # car that went unavailable and came back unplugged counts, and at start in case it was missed
+  # off the charger, the plug-in and charge-start times go back to long ago. Kept, they handed the
+  # old deadline to the next plug-in, and a deadline already gone by set the backstop off the moment
+  # the car went back on the charger. To "off" from anything, so a car that went unavailable and came
+  # back unplugged counts, and at start in case it was missed
   - id: car_off_the_charger
     alias: "Car: off the charger"
     mode: single
@@ -850,22 +894,24 @@ automation:
       - condition: state
         entity_id: binary_sensor.car_plugged_in
         state: "off"
-      - "{{ state_attr('input_datetime.car_plugged_in_at', 'timestamp') | float(0) > 946684800 }}"
+      - >-
+        {{ state_attr('input_datetime.car_plugged_in_at', 'timestamp') | float(0) > 946684800
+           or state_attr('input_datetime.car_charge_started_at', 'timestamp') | float(0) > 946684800 }}
     actions:
       - action: input_datetime.set_datetime
         target:
-          entity_id: input_datetime.car_plugged_in_at
+          entity_id: [input_datetime.car_plugged_in_at, input_datetime.car_charge_started_at]
         data:
           timestamp: 946684800
 
   # on the charger at home: when it went on, from the car's own report of it when that's recent
-  # (Home Assistant hears it up to a few minutes late), and when it has to come off. A minute's wait
-  # lets the phone get home first and the car's report time arrive.
+  # (Home Assistant hears it up to a few minutes late). A minute's wait lets the phone get home first
+  # and the car's report time arrive. The charger's time doesn't start here, it starts with the
+  # charge (car_charging_started), so this only says when it went on.
   # Plugged in while Home Assistant couldn't see the car (Audi's side down, or Home Assistant itself
-  # restarting) it can't know when it went on, only the earliest it could have: when it lost sight of
-  # the car unplugged, and never before the car parked at home. It counts from that, since a late
-  # guess is the one that costs money, and asks if it was just now, since that's usually the answer.
-  # Back from a dropout in the middle of a charge, the plug-in time it already has stays
+  # restarting) it takes the earliest it could have gone on: when it lost sight of the car unplugged,
+  # and never before the car parked at home. Back from a dropout in the middle of a charge, the
+  # plug-in time it already has stays
   - id: car_plugged_in_at_home
     alias: "Car: plugged in at home"
     mode: single
@@ -912,7 +958,6 @@ automation:
           earliest: >-
             {% set e = [lost | float(0), parked | float(0)] | max if was != 'off' else 0 %}
             {{ [e, heard - 86000] | max if e > 0 else 0 }}
-          unsure: "{{ earliest | float(0) > 0 and heard - earliest | float(0) > 600 }}"
           at: >-
             {% if earliest | float(0) > 0 %}{{ earliest }}
             {% else %}{{ seen if heard - 1800 <= seen <= heard + 60 else heard }}{% endif %}
@@ -921,44 +966,139 @@ automation:
           entity_id: input_datetime.car_plugged_in_at
         data:
           timestamp: "{{ at if home else 946684800 }}"
-      # not sure when: ask, and until there's an answer the deadline counts from the earliest
-      - if: "{{ home and unsure and states('input_number.car_home_charger_hours') | float(0) > 0 }}"
+      # charging from the plug, the charge's own message says it all
+      - if: "{{ home and states('input_number.car_home_charger_hours') | float(0) > 0 and not is_state('sensor.car_charging_state', 'charging') }}"
         then:
+          - action: script.tell_resident
+            continue_on_error: true
+            data:
+              title: "Car"
+              phone: true
+              message: >-
+                {% set h = states('input_number.car_home_charger_hours') | float(0) %}
+                Plugged in at {{ as_local(as_datetime(at)).strftime('%-I:%M') }}. The charger's
+                {{ h | int if h == h | int else h }} hours start when it starts charging.
+
+  # the charge starting on the charger at home, which is what the charger's hours count from. A fetch
+  # showing it charging only says it started since the last one, so it takes the earliest it could
+  # have (the report before, never before the plug-in) and, with more than 10 minutes between that
+  # and the report that showed it, asks if it was just now. After a restart with the charge already
+  # going, the earliest is the plug-in. Back from a dropout, or a charge that paused and went on, the
+  # start it already has stays. Waits past the plug-in's minute, so the plug-in time is there first
+  - id: car_charging_started
+    alias: "Car: charging started"
+    mode: single
+    triggers:
+      - trigger: state
+        entity_id: sensor.car_charging_state
+        to: charging
+        id: charge
+      - trigger: homeassistant
+        event: start
+        id: start
+    conditions:
+      - condition: state
+        entity_id: sensor.car_charging_state
+        state: charging
+    actions:
+      - variables:
+          heard: "{{ trigger.to_state.last_changed.timestamp() if trigger.id == 'charge' else now().timestamp() }}"
+          fetch: "{{ trigger.id == 'charge' }}"
+      - delay: 65
+      - condition: template
+        value_template: >-
+          {% set p = state_attr('input_datetime.car_plugged_in_at', 'timestamp') | float(0) %}
+          {% set s = state_attr('input_datetime.car_charge_started_at', 'timestamp') | float(0) %}
+          {% set t = now().timestamp() %}
+          {{ is_state('binary_sensor.car_plugged_in', 'on') and is_state('sensor.car_charging_state', 'charging')
+             and p > 946684800 and 0 <= t - p < 86400 and not (s > 946684800 and 0 <= t - s < 86400) }}
+      - variables:
+          plug: "{{ state_attr('input_datetime.car_plugged_in_at', 'timestamp') | float(0) }}"
+          cur: "{{ (states('sensor.car_last_update') | as_datetime(none)).timestamp() if states('sensor.car_last_update') | as_datetime(none) else heard }}"
+          prev: "{{ (states('sensor.car_report_before') | as_datetime(none)).timestamp() if states('sensor.car_report_before') | as_datetime(none) else 0 }}"
+          # the report that showed it charging came with this change
+          fresh: >-
+            {% set u = states.sensor.car_last_update %}
+            {{ fetch and u is not none and (u.last_changed.timestamp() - heard) | abs < 120 }}
+          start: "{{ [prev if fresh and prev > 0 else plug, plug] | max }}"
+          latest: "{{ [cur, heard] | min if fetch else heard }}"
+          unsure: "{{ latest - start > 600 }}"
+      - action: input_datetime.set_datetime
+        target:
+          entity_id: input_datetime.car_charge_started_at
+        data:
+          timestamp: "{{ start }}"
+      - condition: template
+        value_template: "{{ states('input_number.car_home_charger_hours') | float(0) > 0 }}"
+      - delay: 2
+      - variables:
+          message: >-
+            {% set by = states('sensor.car_unplug_by') | as_datetime(none) %}
+            {% set done = states('sensor.car_charging_done_at') | as_datetime(none) %}
+            {% set bed = states('sensor.bedtime_plan') | as_datetime(none) %}
+            {% set h = states('input_number.car_home_charger_hours') | float(0) %}
+            {% set hours = h | int if h == h | int else h %}
+            {% set s = as_local(as_datetime(start)).strftime('%-I:%M') %}
+            {%- if unsure %}It started charging sometime between {{ s }} and {{ as_local(as_datetime(latest)).strftime('%-I:%M') }}, so I'm counting from {{ s }}.
+            {%- else %}Charging started about {{ s }}.{% endif %}
+            {%- if by %} It has to come off the charger by {{ as_local(by).strftime('%-I:%M') }}{{
+              ', when it should be done charging' if done and done <= by + timedelta(minutes=1)
+              else (", the charger's " ~ hours ~ ' hours' ~ ((', and it should be done charging about ' ~ as_local(done).strftime('%-I:%M')) if done else '')) }}.
+            {%- if bed and by > bed %} That's after bedtime, so unplug it before you go to sleep, or I'll wake you at {{ as_local(by - timedelta(minutes=30)).strftime('%-I:%M') }}.{% endif %}
+            {%- endif %}
+      - if: "{{ not unsure }}"
+        then:
+          - action: script.tell_resident
+            continue_on_error: true
+            data:
+              title: "Car"
+              phone: true
+              message: "{{ message }}"
+        # not sure when: ask, and until there's an answer it counts from the earliest
+        else:
           - action: notify.mobile_app_phone
             continue_on_error: true
             data:
               title: "Car"
-              message: >-
-                I lost track of the car at {{ as_local(as_datetime(at)).strftime('%-I:%M') }} and it came back
-                plugged in, so I'm counting the charger's time from then. Did it just go on?
+              message: "{{ message }} Did it start just now?"
               data:
-                tag: car_plug_when
+                tag: car_charge_when
                 push:
                   interruption-level: time-sensitive
                 actions:
-                  - action: CAR_PLUGGED_JUST_NOW
+                  - action: CAR_CHARGE_JUST_NOW
                     title: "Just now"
           - wait_for_trigger:
               - trigger: event
                 event_type: mobile_app_notification_action
                 event_data:
-                  action: CAR_PLUGGED_JUST_NOW
+                  action: CAR_CHARGE_JUST_NOW
               - trigger: state
                 entity_id: binary_sensor.car_plugged_in
                 to: "off"
             timeout: "00:30:00"
           - if: "{{ wait.trigger is not none and wait.trigger.platform == 'event' and is_state('binary_sensor.car_plugged_in', 'on') }}"
             then:
-              - variables:
-                  at: "{{ heard }}"
               - action: input_datetime.set_datetime
                 target:
-                  entity_id: input_datetime.car_plugged_in_at
+                  entity_id: input_datetime.car_charge_started_at
                 data:
-                  timestamp: "{{ at }}"
-              # an alarm the old time started has nothing left to ring about. Switched off it finishes
-              # its round and tidies up after itself
+                  timestamp: "{{ latest }}"
               - delay: 2
+              - action: notify.mobile_app_phone
+                continue_on_error: true
+                data:
+                  title: "Car"
+                  message: >-
+                    {% set by = states('sensor.car_unplug_by') | as_datetime(none) %}
+                    Counting from {{ as_local(as_datetime(latest)).strftime('%-I:%M') }} then{{
+                    (', so it has to come off the charger by ' ~ as_local(by).strftime('%-I:%M')) if by else '' }}.
+                  data:
+                    tag: car_charge_when
+                    push:
+                      interruption-level: passive
+              # an alarm the early count started has nothing left to ring about. Switched off it
+              # finishes its round and tidies up after itself
               - if: >-
                   {% set by = states('sensor.car_unplug_by') | as_datetime(none) %}
                   {{ is_state('input_boolean.car_charger_alarm', 'on') and by is not none and now() < by - timedelta(minutes=30) }}
@@ -972,26 +1112,6 @@ automation:
                       message: clear_notification
                       data:
                         tag: car_alarm
-      - if: "{{ home and states('input_number.car_home_charger_hours') | float(0) > 0 }}"
-        then:
-          - delay: 2
-          - if: "{{ states('sensor.car_unplug_by') | as_datetime(none) is not none }}"
-            then:
-              - action: script.tell_resident
-                continue_on_error: true
-                data:
-                  title: "Car"
-                  phone: true
-                  message: >-
-                    {% set by = states('sensor.car_unplug_by') | as_datetime %}
-                    {% set done = states('sensor.car_charging_done_at') | as_datetime(none) %}
-                    {% set bed = states('sensor.bedtime_plan') | as_datetime(none) %}
-                    {% set h = states('input_number.car_home_charger_hours') | float(0) %}
-                    {% if unsure and at | float(0) < heard - 600 %}Counting from {{ as_local(as_datetime(at)).strftime('%-I:%M') }}, when I lost track of it.
-                    {%- else %}Plugged in at {{ as_local(as_datetime(at)).strftime('%-I:%M') }}.{% endif %} The charger's
-                    {{ h | int if h == h | int else h }} hours are up at {{ as_local(by).strftime('%-I:%M') }}{{
-                    (', and it should be done charging about ' ~ as_local(done).strftime('%-I:%M')) if done and done > now() else '' }}.
-                    {% if bed and by > bed %}That's after bedtime, so unplug it before you go to sleep, or I'll wake you at {{ as_local(by - timedelta(minutes=30)).strftime('%-I:%M') }}.{% endif %}
 
   # the charger at home's time running out: 45 minutes before, the unplug reminders, and 30 before,
   # the alarm. After a restart inside that, whichever it's time for, and the alarm if it was going
@@ -1134,9 +1254,9 @@ automation:
           message: >-
             {% set by = as_local(states('sensor.car_unplug_by') | as_datetime) %}
             {% set done = states('sensor.car_charging_done_at') | as_datetime(none) %}
-            The car's still on the charger, and its time is up at {{ by.strftime('%-I:%M') }}{{
-            (', about ' ~ ((by - done).total_seconds() / 60) | round | int ~ ' minutes after it finishes charging')
-              if is_state('sensor.car_charging_state', 'charging') and done and done < by else '' }}.
+            {% set at_end = is_state('sensor.car_charging_state', 'charging') and done and done <= by + timedelta(minutes=1) %}
+            The car's still on the charger, and {{ ('it has to come off when it finishes charging, about ' if at_end
+            else 'its time is up at ') ~ by.strftime('%-I:%M') }}.
             Unplug it before you sleep, or I'll wake you at {{ (by - timedelta(minutes=30)).strftime('%-I:%M') }}.
       - if: "{{ trigger.id == 'night' }}"
         then:
