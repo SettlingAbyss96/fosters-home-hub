@@ -25,8 +25,9 @@
 #     if it is
 #   - at the bedtime nudge and again going to Night, still plugged in with the deadline ahead, with
 #     the time the alarm will go off if it's still in
-#   - 45 minutes before: the same reminders as a finished charge
-#   - 30 minutes before: an alarm, script.car_charger_alarm, built like the wake-up's. Jarvis at full
+#   - 15 minutes before: the same reminders as a finished charge, unless it's Night
+#   - 5 minutes before the grace runs out and the fees start: an alarm, script.car_charger_alarm,
+#     built like the wake-up's. Jarvis at full
 #     volume on the Hub and out of the computer and critical alerts on the phone, every 5 minutes and
 #     every 3 in the last 10, until the car says it's unplugged. Asleep by the house's guess, not
 #     only in Night, it's the wake-up from the first round: the bedroom lights full and every 3
@@ -35,7 +36,7 @@
 #     Wi-Fi, in the car (CarPlay) or "On my way" for 10 to 15. In the car it asks the car for fresh
 #     data, and at the end of the quiet it asks again and only carries on if the car still says
 #     plugged in. input_boolean.car_charger_alarm brings it back after a restart
-#   - and a backstop with none of the alarm's code, at the deadline and 10 minutes after, unless the
+#   - and a backstop with none of the alarm's code, 3 minutes before the fees and as they start, unless the
 #     alarm's been told you're on your way (input_datetime.car_alarm_quiet_until)
 # input_number.car_home_charger_grace is how long the charger gives after its time before the fees
 # start, for what gets said. Tapping "Unplugged" isn't taken for it, here or for a finished charge.
@@ -1047,7 +1048,7 @@ automation:
             {%- elif by %} The charger stops it at {{ as_local(by).strftime('%-I:%M') }}, its {{ hours }} hours{{
               (", before it's done (it would need until about " ~ as_local(done).strftime('%-I:%M') ~ ")") if done else '' }}, and it has to come off the charger then.
             {%- endif %}
-            {%- if by and bed and by > bed %} That's after bedtime, so unplug it before you go to sleep, or I'll wake you at {{ as_local(by - timedelta(minutes=30)).strftime('%-I:%M') }}.{% endif %}
+            {%- if by and bed and by > bed %} That's after bedtime, so unplug it before you go to sleep, or I'll wake you at {{ as_local(by + timedelta(minutes=states('input_number.car_home_charger_grace') | float(0)) - timedelta(minutes=5)).strftime('%-I:%M') }}.{% endif %}
       - if: "{{ not unsure }}"
         then:
           - action: script.tell_resident
@@ -1103,7 +1104,7 @@ automation:
               # finishes its round and tidies up after itself
               - if: >-
                   {% set by = states('sensor.car_unplug_by') | as_datetime(none) %}
-                  {{ is_state('input_boolean.car_charger_alarm', 'on') and by is not none and now() < by - timedelta(minutes=30) }}
+                  {{ is_state('input_boolean.car_charger_alarm', 'on') and by is not none and now() < by + timedelta(minutes=states('input_number.car_home_charger_grace') | float(0)) - timedelta(minutes=5) }}
                 then:
                   - action: input_boolean.turn_off
                     target:
@@ -1115,8 +1116,10 @@ automation:
                       data:
                         tag: car_alarm
 
-  # the charger at home's time running out: 45 minutes before, the unplug reminders, and 30 before,
-  # the alarm. After a restart inside that, whichever it's time for, and the alarm if it was going
+  # the charger at home's time running out: 15 minutes before the session ends, the unplug reminders
+  # (unless it's Night, they'd only wake you early), and 5 minutes before the grace runs out and the
+  # fees start, the alarm. After a restart inside that, whichever it's time for, and the alarm if it
+  # was going
   - id: car_charger_time_running_out
     alias: "Car: the home charger's time is nearly up"
     mode: queued
@@ -1124,12 +1127,12 @@ automation:
       - trigger: template
         value_template: >-
           {% set d = states('sensor.car_unplug_by') | as_datetime(none) %}
-          {{ d is not none and now() >= d - timedelta(minutes=45) }}
+          {{ d is not none and now() >= d - timedelta(minutes=15) }}
         id: remind
       - trigger: template
         value_template: >-
           {% set d = states('sensor.car_unplug_by') | as_datetime(none) %}
-          {{ d is not none and now() >= d - timedelta(minutes=30) }}
+          {{ d is not none and now() >= d + timedelta(minutes=states('input_number.car_home_charger_grace') | float(0)) - timedelta(minutes=5) }}
         id: alarm
       - trigger: homeassistant
         event: start
@@ -1141,13 +1144,14 @@ automation:
       - >-
         {% set d = states('sensor.car_unplug_by') | as_datetime(none) %}
         {{ is_state('input_boolean.car_charger_alarm', 'on')
-           or (d is not none and d - timedelta(minutes=46) <= now() < d + timedelta(hours=6)) }}
+           or (d is not none and d - timedelta(minutes=16) <= now() < d + timedelta(hours=6)) }}
+      - "{{ trigger.id != 'remind' or not is_state('input_select.house_mode', 'Night') }}"
     actions:
       - variables:
           ring: >-
             {% set d = states('sensor.car_unplug_by') | as_datetime(none) %}
             {{ trigger.id == 'alarm' or is_state('input_boolean.car_charger_alarm', 'on')
-               or (d is not none and now() >= d - timedelta(minutes=30)) }}
+               or (d is not none and now() >= d + timedelta(minutes=states('input_number.car_home_charger_grace') | float(0)) - timedelta(minutes=5)) }}
       - if: "{{ ring }}"
         then:
           - action: script.turn_on
@@ -1161,7 +1165,8 @@ automation:
               variables:
                 why: limit
 
-  # The backstop, sharing nothing with the alarm but the deadline: at it and 10 minutes after, still
+  # The backstop, sharing nothing with the alarm but the deadline: 3 minutes before the fees and as they
+  # start (the end of the grace after the deadline), still
   # plugged in, straight to the phone, the Hub at full volume and the bedroom lights, and the alarm
   # started again if it isn't going. Its own few lines, so whatever broke the alarm can't break this.
   # The one thing it takes from the alarm is the quiet: walking to the car with the deadline going by
@@ -1173,11 +1178,11 @@ automation:
       - trigger: template
         value_template: >-
           {% set d = states('sensor.car_unplug_by') | as_datetime(none) %}
-          {{ d is not none and now() >= d }}
+          {{ d is not none and now() >= d + timedelta(minutes=states('input_number.car_home_charger_grace') | float(0)) - timedelta(minutes=3) }}
       - trigger: template
         value_template: >-
           {% set d = states('sensor.car_unplug_by') | as_datetime(none) %}
-          {{ d is not none and now() >= d + timedelta(minutes=10) }}
+          {{ d is not none and now() >= d + timedelta(minutes=states('input_number.car_home_charger_grace') | float(0)) }}
     conditions:
       - condition: state
         entity_id: binary_sensor.car_plugged_in
@@ -1259,7 +1264,7 @@ automation:
             {% set at_end = is_state('sensor.car_charging_state', 'charging') and done and done <= by + timedelta(minutes=1) %}
             The car's still on the charger, and {{ ('it has to come off when it finishes charging, about ' if at_end
             else 'its time is up at ') ~ by.strftime('%-I:%M') }}.
-            Unplug it before you sleep, or I'll wake you at {{ (by - timedelta(minutes=30)).strftime('%-I:%M') }}.
+            Unplug it before you sleep, or I'll wake you at {{ (by + timedelta(minutes=states('input_number.car_home_charger_grace') | float(0)) - timedelta(minutes=5)).strftime('%-I:%M') }}.
       - if: "{{ trigger.id == 'night' }}"
         then:
           - action: assist_satellite.announce

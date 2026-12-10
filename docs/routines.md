@@ -301,10 +301,11 @@ the plug the house only says the hours start with the charge. At the start it sa
 come off, and whether that's after bedtime. The bedtime nudge says it again and so does
 going to Night, straight to the Hub that time since Night is when the house goes quiet, and it's
 also the moment I'm most likely to walk past it, and both say what time I'll be woken if it's still
-in. 45 minutes out it's the ordinary unplug reminders. 30 minutes out it's an alarm, built the way
+in. 15 minutes before the session ends it's the ordinary unplug reminders, unless it's Night. 5
+minutes before the grace runs out and the fees start, it's an alarm, built the way
 the wake-up is, because the wake-up is the one thing in the house I know gets me out of bed. Jarvis
 at full volume on the Hub and out of the computer whatever the mode, and critical alerts on the
-phone, every 5 minutes and every 3 in the last 10, until the car says the plug is out. If the house
+phone, every 3 minutes, until the car says the plug is out. If the house
 thinks I'm asleep, Night or not, it's the whole wake-up from the first round, the bedroom lights
 full and every 3 minutes. And as soon as there's a sign I'm on it, it shuts up. The phone coming off
 its charger buys 6 minutes, out the door or off the Wi-Fi or into the car buys 15, and "On my way"
@@ -313,9 +314,11 @@ only comes back if the car still says plugged in after that. From then on only "
 it, so walking out and back in with the cable only unlocked doesn't count. The lights go up at the alarm's
 priority with no hold, so I can still switch them off and the next round puts them back, which is
 annoying on purpose. A restart picks the alarm back up, and a backstop with none of the alarm's code
-goes off at the deadline and again 10 minutes after if the car's still in, the same idea as the
-wake-up's. 30 minutes before is 50 before the fees, which I think is enough for a half-asleep walk
-to the garage, and it's a number in the automation if it isn't. The "Unplugged" button doesn't end them anymore, here or at a
+goes off 3 minutes before the fees and again as they start if the car's still in, the same idea as
+the wake-up's. It used to go 30 minutes before the deadline, 50 before the fees, and after a night
+of being woken at 1 and again at 3 for a charge that had plenty of grace left, I moved it right up
+against the fees. 5 minutes is enough to get to the garage if I go straight there, and being woken
+early every time costs more sleep than the odd sprint does. The "Unplugged" button doesn't end them anymore, here or at a
 public charger, because unlocking the cable at the charger leaves it in the car with the meter still
 running. A tap asks the car for fresh data, and only the car saying the plug is out stops it.
 

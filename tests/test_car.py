@@ -304,21 +304,22 @@ def alarms(house):
 
 
 async def test_the_charger_time_running_out_reminds_then_rings_until_the_car_says_its_unplugged(house_at):
-    # on at 5 PM with 4 hours and 20 minutes' grace, so out by 9 and fees from 9:20. A movie on: the
-    # 45-minute reminder is the phone's, the alarm at 30 is out loud anyway
+    # charging from 5 PM with 4 hours and 20 minutes' grace, so the session ends at 9 and the fees
+    # start at 9:20. A movie on: the reminder at 8:45 is the phone's, the alarm at 9:15 is out loud
     house = await house_at(f"{TUESDAY} 20:00", {"input_select.house_mode": "Movie", **charging("2026-10-14T03:00:00+00:00"),
                                                 **on_the_home_charger("2026-10-13T17:00:00"),
                                                 "input_number.car_home_charger_grace": "20"})
-    await house.advance(minutes=14)
+    await house.advance(minutes=44)                       # 8:44
     assert not reminders(house)
-    await house.advance(minutes=2)                        # 8:16
-    assert "45 minutes left on the charger, the car has to be unplugged by 9:00" in reminders(house)[0].data["message"]
-    assert not house.said("left on the charger"), "a movie, and still 45 minutes"
-    await house.advance(minutes=15)                       # 8:31
-    assert house.said("The car has to come off the charger by 9:00, 30 minutes from now, and the idle fees start at 9:20")
-    assert alarms(house)[0].data["data"]["push"]["interruption-level"] == "time-sensitive"
-    await house.advance(minutes=5)                        # the next round, and the phone's critical now
-    assert len(alarms(house)) == 2 and alarms(house)[1].data["data"]["push"]["sound"]["critical"] == 1
+    await house.advance(minutes=2)                        # 8:46
+    assert "minutes left on the charger, the car has to be unplugged by 9:00" in reminders(house)[0].data["message"]
+    await house.advance(minutes=28)                       # 9:14
+    assert not alarms(house), "no alarm while there's still grace to spare"
+    await house.advance(minutes=2)                        # 9:16
+    assert house.said("The charger's time ran out at 9:00. The idle fees start at 9:20")
+    assert alarms(house)[0].data["data"]["push"]["sound"]["critical"] == 1, "5 minutes from the fees: critical from the first"
+    await house.advance(minutes=3)                        # the next round, 3 minutes on
+    assert len(alarms(house)) == 2
     assert house.called("media_player.volume_set", volume_level=1.0)
     # "On my way": ten quiet minutes, then the car's asked, and it still says plugged in
     house.hass.bus.async_fire("mobile_app_notification_action", {"action": "CAR_ON_MY_WAY"})
@@ -335,12 +336,21 @@ async def test_the_charger_time_running_out_reminds_then_rings_until_the_car_say
 
 
 async def test_at_night_the_charger_alarm_rings_through(house_at):
-    house = await house_at(f"{TUESDAY} 20:25", {"input_select.house_mode": "Night", **charging("2026-10-14T03:00:00+00:00"),
-                                                **on_the_home_charger("2026-10-13T17:00:00")})
-    await house.advance(minutes=6)                        # 8:31
-    assert house.said("The car has to come off the charger by 9:00")
+    house = await house_at(f"{TUESDAY} 21:10", {"input_select.house_mode": "Night", **charging("2026-10-14T03:00:00+00:00"),
+                                                **on_the_home_charger("2026-10-13T17:00:00"),
+                                                "input_number.car_home_charger_grace": "20"})
+    await house.advance(minutes=6)                        # 9:16, 5 minutes before the fees
+    assert house.said("The charger's time ran out at 9:00. The idle fees start at 9:20")
     assert house.called("media_player.volume_set", volume_level=1.0)
     assert alarms(house)[0].data["data"]["push"]["sound"]["critical"] == 1, "asleep: critical from the first"
+
+
+async def test_at_night_nothing_wakes_you_before_the_alarm(house_at):
+    house = await house_at(f"{TUESDAY} 20:30", {"input_select.house_mode": "Night", **charging("2026-10-14T03:00:00+00:00"),
+                                                **on_the_home_charger("2026-10-13T17:00:00"),
+                                                "input_number.car_home_charger_grace": "20"})
+    await house.advance(minutes=44)                       # 9:14
+    assert not house.said("charger") and not reminders(house), "not at 8:30, 8:45 or 9:00"
 
 
 async def test_the_backstop_rings_when_the_alarm_never_started(house_at):
@@ -353,7 +363,7 @@ async def test_the_backstop_rings_when_the_alarm_never_started(house_at):
 
 
 # the night it was built from: plugged in at 8:52, so out by 12:52 and fees from 1:12, and asleep
-# with the lamp on by 11:40 without the house ever going to Night
+# with the lamp on by 11:40 without the house ever going to Night. The alarm's at 1:07
 ASLEEP_IN_CALM = {"input_select.house_mode": "Calm", "input_boolean.phone_on_charger": "on",
                   "binary_sensor.phone_on_home_wifi": "on", "binary_sensor.front_door": "off",
                   "sensor.phone_audio_output": "Built-in Speaker", "input_number.car_home_charger_grace": "20",
@@ -364,15 +374,15 @@ async def asleep_until_the_alarm(house_at):
     house = await house_at(f"{TUESDAY} 23:40", ASLEEP_IN_CALM)
     house.set("sensor.last_sign_of_life", house.now().isoformat())
     await house.settle()
-    await house.advance(minutes=41, step=60)              # 12:21
+    await house.advance(minutes=86, step=60)              # 1:06
     house.forget()
-    await house.advance(minutes=1)
+    await house.advance(minutes=1)                        # 1:07
     return house
 
 
 async def test_asleep_without_night_the_charger_alarm_still_wakes_you(house_at):
     house = await asleep_until_the_alarm(house_at)
-    assert house.said("The car has to come off the charger by 12:52")
+    assert house.said("The charger's time ran out at 12:52. The idle fees start at 1:12")
     assert alarms(house)[0].data["data"]["push"]["sound"]["critical"] == 1, "asleep: critical from the first"
     assert house.level("light.bedroom_light") == 100, "and the bedroom lights, Night or not"
     await house.advance(minutes=3)
@@ -381,22 +391,22 @@ async def test_asleep_without_night_the_charger_alarm_still_wakes_you(house_at):
 
 async def test_on_your_way_it_keeps_quiet_and_asks_the_car(house_at):
     house = await asleep_until_the_alarm(house_at)
-    await house.advance(minutes=18)                       # 12:40, awake at last
+    await house.advance(minutes=1)                        # 1:08, awake
     n = len(alarms(house))
     house.set("input_boolean.phone_on_charger", "off")
     await house.advance(seconds=30)
-    assert house.phoned("Quiet till 12:46")
-    await house.advance(minutes=4)                        # 12:44:30, out of the door
+    assert house.phoned("Quiet till 1:14")
+    await house.advance(minutes=1)                        # out of the door
     house.set("binary_sensor.front_door", "on")
     await house.advance(seconds=5)
     house.set("binary_sensor.front_door", "off")
     await house.advance(minutes=1)
     house.set("binary_sensor.phone_on_home_wifi", "off")
-    await house.advance(minutes=5)                        # 12:50, in the car
+    await house.advance(minutes=3)                        # in the car
     house.set("sensor.phone_audio_output", "CarPlay")
     await house.advance(seconds=30)
     assert house.called("button.press", entity_id="button.car_refresh"), "in the car, so ask it"
-    await house.advance(minutes=3)                        # past 12:52 and the backstop's moment
+    await house.advance(minutes=3)                        # past 1:12 and both of the backstop's moments
     assert len(alarms(house)) == n, "nothing at you on the way or at the car"
     assert not house.said("its time is up"), "the backstop keeps the quiet too"
     house.set("binary_sensor.car_plugged_in", "off")
