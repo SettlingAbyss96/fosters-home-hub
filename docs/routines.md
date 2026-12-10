@@ -287,10 +287,10 @@ be done starts the same reminders, because Audi's data comes every 15 minutes at
 could already be 14 minutes old by the time it shows. The bedtime nudge mentions a charge that won't
 finish until after bed, and Morning mentions one that finished overnight and is still plugged in.
 
-The charger at home works differently. It gives the car 4 hours from the moment it starts charging
-and 20 minutes of grace, and then bills $20 an hour whether it's finished charging or not, which is
-predatory, but it's their charger and their rules. Sitting there plugged in before a charge starts
-is free, and sitting there after it's finished isn't. The goal is that it never happens by accident,
+The charger at home works differently. A session gets 4 hours from the moment it starts charging,
+and the charger ends it there itself, done or not. Sitting there plugged in before a charge starts
+is free, and sitting there after it's ended isn't: 20 minutes of grace and then $20 an hour, which is
+predatory, but it's their charger and their rules. The goal is that it never happens by accident,
 not even once. So `input_number.car_home_charger_hours` holds the limit, and a charge starting while
 I'm home turns into a deadline, `sensor.car_unplug_by`, the hours from the start or the end of the
 charge, whichever comes first (the car's own estimate of the end while it's charging). The start is

@@ -128,7 +128,7 @@ async def test_plugged_in_at_home_says_when_it_has_to_come_off(house_at):
     assert house.state("input_datetime.car_charge_started_at") == "2026-10-13 21:12:00", "charging from the plug"
     told = [c for c in house.phoned() if c.data.get("title") == "Car"]
     assert len(told) == 1, "one message, the charge's"
-    assert ("Charging started about 9:12. It has to come off the charger by 12:03, when it should be done charging."
+    assert ("Charging started about 9:12. It should be done about 12:03, and it has to come off the charger then."
             in " ".join(told[0].data["message"].split())), "sitting there after the charge costs too"
     assert "after bedtime" in told[0].data["message"]
     assert "unplug by 12:03 AM" in house.attr("sensor.car_status", "line")
@@ -215,8 +215,8 @@ async def test_plugged_in_and_not_charging_yet_has_no_deadline_until_it_starts(h
     house.set("sensor.car_charging_state", "charging")
     await house.advance(seconds=75, step=5)
     assert house.state("input_datetime.car_charge_started_at") == "2026-10-13 23:30:00", "the report before, the earliest"
-    assert told(house, "Charging started about 11:30. It has to come off the charger by 3:30, the charger's 4 hours, "
-                       "and it should be done charging about 4:58")
+    assert told(house, "Charging started about 11:30. The charger stops it at 3:30, its 4 hours, before it's done "
+                       "(it would need until about 4:58), and it has to come off the charger then.")
     assert not house.phoned("Did it start just now"), "nine minutes between reports is close enough"
 
 
@@ -248,7 +248,8 @@ async def test_a_charge_that_starts_long_after_the_last_report_asks_and_just_now
     house.set("sensor.car_charging_state", "charging")
     await house.advance(seconds=75, step=5)
     assert house.state("input_datetime.car_charge_started_at") == "2026-10-13 09:00:00"
-    assert told(house, "It started charging sometime between 9:00 and 3:10, so I'm counting from 9:00.")
+    assert told(house, "It started charging sometime between 9:00 and 3:10, so I'm counting from 9:00. "
+                       "The charger stops it at 1:00, its 4 hours, and it has to come off the charger then.")
     assert told(house, "Did it start just now?")
     assert house.said("its time is up"), "counting from 9:00 until it's told otherwise"
     house.forget()

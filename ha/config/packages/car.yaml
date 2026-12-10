@@ -126,9 +126,10 @@ template:
         device_class: timestamp
         state: "{{ trigger.from_state.state if trigger.from_state else none }}"
   - sensor:
-      # when the car has to come off the charger at home. Its hours count from the charge starting,
-      # not the plug going in: sitting plugged in before a charge starts is free, sitting there after
-      # it ends isn't. So with a limit set, plugged in at home and charging started on this plug-in
+      # when the car has to come off the charger at home. The charger ends a session itself after its
+      # hours, counted from the charge starting, not the plug going in, and sitting plugged in before a
+      # charge starts is free while sitting there after it ends isn't. So with a limit set, plugged in
+      # at home and charging started on this plug-in
       # (both less than a day ago), it's the hours from the start or the end of the charge, whichever
       # comes first: the car's own estimate while it charges, the moment it stopped once it has.
       # Unknown before the charge starts, and when it isn't at home
@@ -1041,11 +1042,12 @@ automation:
             {% set s = as_local(as_datetime(start)).strftime('%-I:%M') %}
             {%- if unsure %}It started charging sometime between {{ s }} and {{ as_local(as_datetime(latest)).strftime('%-I:%M') }}, so I'm counting from {{ s }}.
             {%- else %}Charging started about {{ s }}.{% endif %}
-            {%- if by %} It has to come off the charger by {{ as_local(by).strftime('%-I:%M') }}{{
-              ', when it should be done charging' if done and done <= by + timedelta(minutes=1)
-              else (", the charger's " ~ hours ~ ' hours' ~ ((', and it should be done charging about ' ~ as_local(done).strftime('%-I:%M')) if done else '')) }}.
-            {%- if bed and by > bed %} That's after bedtime, so unplug it before you go to sleep, or I'll wake you at {{ as_local(by - timedelta(minutes=30)).strftime('%-I:%M') }}.{% endif %}
+            {#- the charger ends the session itself after its hours, so a charge that needs longer stops short #}
+            {%- if by and done and done <= by + timedelta(minutes=1) %} It should be done about {{ as_local(by).strftime('%-I:%M') }}, and it has to come off the charger then.
+            {%- elif by %} The charger stops it at {{ as_local(by).strftime('%-I:%M') }}, its {{ hours }} hours{{
+              (", before it's done (it would need until about " ~ as_local(done).strftime('%-I:%M') ~ ")") if done else '' }}, and it has to come off the charger then.
             {%- endif %}
+            {%- if by and bed and by > bed %} That's after bedtime, so unplug it before you go to sleep, or I'll wake you at {{ as_local(by - timedelta(minutes=30)).strftime('%-I:%M') }}.{% endif %}
       - if: "{{ not unsure }}"
         then:
           - action: script.tell_resident
