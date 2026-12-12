@@ -128,7 +128,7 @@ Levels as in my handbook: 1 is no math, 4 is in the weeds.
 ```text
 house.example.toml  your house, as an example: copy it into a folder of your own as house.toml
 host/               scripts that build the Debian host, run in order (tools/push.sh runs them)
-  00-base.sh          updates and base tools
+  00-base.sh          updates, base tools and automatic security fixes
   10-virt.sh          KVM, libvirt, UEFI firmware for the VM
   20-bridge.sh        br0 on the Ethernet port
   21-wifi-off.sh      Wi-Fi off once br0 works
