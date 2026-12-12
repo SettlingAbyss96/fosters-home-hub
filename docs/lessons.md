@@ -34,7 +34,8 @@ something else first.
   sluggish. The CPU took up to 95 ms to put one 1920 x 1080 frame together, so a tap took 220 to
   320 ms to show and a new page came in at about 15 frames a second. With the GPU back on (and
   direct scanout still off) a frame takes 10 ms at worst and the old freeze recipe ran ten minutes
-  clean. If it ever does freeze again, the watchdog puts the kiosk back in software by itself
+  clean. If it ever does freeze again, the watchdog puts the kiosk back in software by itself,
+  until the box restarts
 - It did, at 1:50 one morning in December, and the watchdog did its job. What nobody checked was
   the sound. The next thing the speaker played was the charger alarm at 3:01, at full volume, and
   it came out as loud static in the rhythm of the words, the kind of noise that has you sprinting
@@ -45,6 +46,12 @@ something else first.
   (`packages/hub.yaml`) presses the Hub's Restart button at a quiet moment: no alarm going or due
   soon, nothing playing, nobody at the screen. Restarting is the only fix I know works, and doing
   it at 2 AM on purpose beats finding out at 3 when the alarm goes
+- The software fallback had its own bug, which is that it was forever. The watchdog wrote it into the
+  kiosk's settings, nothing ever wrote it back, and nothing said so either, so that one freeze left
+  the screen at about 9 frames a second for two and a half days until I got fed up with it. It's a
+  file in `/run` now, so the restart that fixes the sound brings the GPU back with it. I still don't
+  know what sets the freeze off. `Atomic commit failed` isn't much of a clue, because it turned up
+  1180 times in one evening of software drawing and nothing froze
 - A light takes 0.1 to 0.8 s to answer a command (the Govee lamp is the slow one, the bedroom
   dimmer has taken 3 s), and a tile that waits for the answer feels broken even when nothing is.
   The house's tiles flip the moment they're tapped and the real state confirms it, the way the Home

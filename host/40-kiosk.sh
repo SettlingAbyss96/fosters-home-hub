@@ -36,9 +36,8 @@ fi
 # older installs predate KIOSK_PATH and opened on Home Assistant's own overview
 grep -q '^KIOSK_PATH=' /etc/default/ha-kiosk ||
   printf '# The dashboard the screen opens on, from ha/dashboards/ (the rooms page of home-hub)\nKIOSK_PATH=/home-hub/home\n' >>/etc/default/ha-kiosk
-# Only added when it's missing, so a 0 the watchdog wrote after a freeze stays 0
 grep -q '^KIOSK_GPU=' /etc/default/ha-kiosk ||
-  printf '# 1 draws with the GPU, 0 in software. The watchdog sets 0 if the screen freezes with it on\nKIOSK_GPU=1\n' >>/etc/default/ha-kiosk
+  printf '# 1 draws with the GPU, 0 in software. After a freeze the watchdog uses software until the next restart of the box\nKIOSK_GPU=1\n' >>/etc/default/ha-kiosk
 
 # Every window maximized with no decorations at all. Maximized and not fullscreen on purpose:
 # labwc draws a fullscreen window over the layer the keyboard lives on, so in Chromium's --kiosk
@@ -114,8 +113,11 @@ sed -i 's/"exited_cleanly":false/"exited_cleanly":true/; s/"exit_type":"[^"]*"/"
 # to the panel (direct scanout), which WLR_SCENE_DISABLE_DIRECT_SCANOUT in the service has stopped
 # since the same day, and with that set the GPU went ten minutes of the old freeze recipe without
 # a missed frame. I can't prove that's the whole story, hence the fallback. A frame takes
-# 10 ms at worst now. KIOSK_GPU=0 goes back to software, and the watchdog does that by itself if
-# the screen ever freezes with the GPU on
+# 10 ms at worst now. KIOSK_GPU=0 goes back to software for good. The watchdog does it by itself if
+# the screen freezes with the GPU on, with a file in /run, so it only lasts until the box restarts.
+# It used to write the 0 into the settings, and one freeze in ten days bought two and a half days at
+# 9 frames a second, because nothing ever set it back
+[ -e /run/ha-kiosk-software ] && KIOSK_GPU=0
 if [ "${KIOSK_GPU:-1}" = 1 ]; then gpu=--enable-gpu-rasterization; else gpu=--disable-gpu; fi
 exec chromium \
   --app="$HA_URL${KIOSK_PATH:-}" --start-maximized --ozone-platform=wayland \
@@ -245,15 +247,15 @@ elif [ -f "$state" ]; then
   echo "compositor not answering twice in a row, restarting the kiosk"
   rm -f "$state"
   # a freeze with the GPU on is the old kind, so come back drawing in software (slower, but it
-  # stays up). Setting KIOSK_GPU=1 again in /etc/default/ha-kiosk tries the GPU next restart
+  # stays up) until the box restarts, which clears /run and tries the GPU again.
   # And the whole box wants a restart. The night it froze with the GPU on at 1:50, the next thing
   # the speaker played, the charger alarm at 3:01 at full volume, came out as loud static in the
   # rhythm of the words, and a power cycle cleared it. So the GPU going wrong leaves the sound
   # broken too, I think, and a restart is the only thing known to fix it. hub_screen.py tells Home
   # Assistant, and Home Assistant picks a quiet moment and presses the Hub's Restart button
-  if grep -q '^KIOSK_GPU=1' /etc/default/ha-kiosk; then
-    sed -i 's/^KIOSK_GPU=1/KIOSK_GPU=0/' /etc/default/ha-kiosk
-    echo "it froze with the GPU on, so it's drawing in software from now on (KIOSK_GPU=0)"
+  if grep -q '^KIOSK_GPU=1' /etc/default/ha-kiosk && [ ! -e /run/ha-kiosk-software ]; then
+    touch /run/ha-kiosk-software
+    echo "it froze with the GPU on, so it's drawing in software until the box restarts"
     echo "the kiosk froze with the GPU on at $(date '+%-I:%M %p')" >/run/ha-hub-restart-wanted
     echo "asking Home Assistant to restart the box at a quiet moment, the sound may be broken too"
   fi
