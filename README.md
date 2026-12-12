@@ -8,7 +8,7 @@ control system behind them. Set up the way I set up mine, for anyone with the sa
 ![License](https://img.shields.io/badge/license-MIT-2ea44f?style=flat-square)
 ![Hardware](https://img.shields.io/badge/Lenovo-ThinkSmart%20Hub%20500-e2231a?style=flat-square)
 ![Debian](https://img.shields.io/badge/Debian-13%20trixie-a81d33?style=flat-square)
-![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.11%20in%20a%20VM-41bdf5?style=flat-square)
+![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.12%20in%20a%20VM-41bdf5?style=flat-square)
 ![Tests](https://img.shields.io/badge/tests-270-2ea44f?style=flat-square)
 
 </div>
@@ -148,7 +148,7 @@ host/               scripts that build the Debian host, run in order (tools/push
   78-esphome.sh       ESPHome, for building the ESP32 nodes on the Hub
   79-android.sh       the JDK, Android's packaging tools and R8, for building the TV keeper
   80-ollama.sh, 81-ollama-fence.sh   an optional local model
-  90-test-env.sh      the test bench: Home Assistant 2026.10.0 on its own Python 3.14 (mine runs 2026.11)
+  90-test-env.sh      the test bench: Home Assistant 2026.10.0 on its own Python 3.14 (mine runs 2026.12)
 hub/                code that runs on the Hub: the screen, stats and ring services, the speech
                     engines' Wyoming servers, Smart Turn for the satellite, the house words for
                     speech to text, the digest with its example sources (digest.example.toml), and
