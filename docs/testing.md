@@ -43,8 +43,10 @@ colour when it's only given a brightness, the way real colour lamps do. That dif
 by-hand detector keys on, so the fakes have to get it right. A fake that dims also says it can fade,
 because Home Assistant drops the transition for a light that doesn't, and for a while that meant the
 tests checking a fade only ever saw 0. `house.cant_fade` makes one ignore a fade and
-`house.lands_short` makes one land a point under a new level, the way the Govee floor lamp does both. Everything else (notifications,
-announcements, the vacuum, the TV) is recorded instead of called, so a test can ask "did it send
+`house.lands_short` makes one land a point under a new level, the way the Govee floor lamp does both.
+`house.answers_late` has one take its time answering. The TV is a small fake on the far end of the
+ADB connection (`BenchTV`), which wakes up and opens apps a few questions after it was asked to, like
+the real one. Everything else (notifications, announcements, the vacuum) is recorded instead of called, so a test can ask "did it send
 that to the phone?" or "did it say good morning?". And time only moves when a test says so, in 30-second ticks,
 each one firing Home Assistant's time listeners the way a minute on the wall would.
 
@@ -100,7 +102,7 @@ light, says so with `@pytest.mark.expect_errors(...)`.
 | File | Tests | What it pins down |
 |---|---|---|
 | `test_wake.py` | 29 | the wake-up from its real trigger, the backstop, a dead light, a broken plan, every way of saying you're up, the morning briefing written ahead and with no chores in it, the night in it (the doorbell, a reminder three times as one line), stale words written again, asking again getting the whole briefing, asking before the Hub sees you, a reminder already dealt with left out, a bad night said plainly against the month, an ordinary night just its numbers, a restart only when something didn't come back from it, the backup only when it failed, a few minutes up at 4 AM not being the morning, a dawn lamp starting the sunrise in colour and carrying on after a restart, and never going back to red when the whole alarm gets slept through or the dawn gets called off, the alarm's own voice on the computer not counting as you up, nor the Hub's motion going off right after it speaks, up then back to bed getting the whole house, a dead cloud key going straight to the house's own briefing |
-| `test_lights.py` | 29 | the gate, holds, by hand against by the house (a hand on a dimmer mid-fade too), the colour and brightness split, a no-dim kitchen left alone, a look never switching a task light on, the light curve through a day, nothing below 2700 K, Calm the hour before bed, blend steps too small to see, a lamp that can't fade getting its steps straight there and never a fade, a step a lamp didn't take not sent again, a lamp that restarted going straight back, a few more tries at a light that stayed on while you're out, an overhead standing in for a dead lamp, dark for a film, a lamp that restarts in the middle of a fade going back too, a colour never going without its brightness, a colour picked in the app staying and one the house asked for not counting as a hand |
+| `test_lights.py` | 32 | nobody waiting for a bulb to answer, two commands to one light staying in order, one that never answers still getting the next try, the gate, holds, by hand against by the house (a hand on a dimmer mid-fade too), the colour and brightness split, a no-dim kitchen left alone, a look never switching a task light on, the light curve through a day, nothing below 2700 K, Calm the hour before bed, blend steps too small to see, a lamp that can't fade getting its steps straight there and never a fade, a step a lamp didn't take not sent again, a lamp that restarted going straight back, a few more tries at a light that stayed on while you're out, an overhead standing in for a dead lamp, dark for a film, a lamp that restarts in the middle of a fade going back too, a colour never going without its brightness, a colour picked in the app staying and one the house asked for not counting as a hand |
 | `test_asleep.py` | 11 | the filter: it takes a while, has memory, wakes for a real sign of life, not for a phone finishing its charge or a computer charging on the desk, the bedroom radar over the desk plug, the desk counting when it's in use without chattering, and the desk's power with the agent down not being anyone |
 | `test_blocks.py` | 10 | the control core's pieces alone, as plain Python: the Bayes step, hysteresis, the low-pass step response, PID with and without windup, the gate, a light reporting back against a hand, the light curve through a day and without a plan, one step of the asleep filter |
 | `test_core.py` | 1 | a house on the old templates moving over to the control core: the same entity ids and history, no `_2` copies, the holds it had, and the old by-hand automation gone |
@@ -118,16 +120,20 @@ light, says so with `@pytest.mark.expect_errors(...)`.
 | `test_journal.py` | 31 | the journal: one position and then the next place is a stay that ended about a drive earlier, a stop and home itself aren't stays, the place the stay most likely was, a crowded block with a poor fix being nowhere in particular (or the market the phone says it's in), the map's tags, work and a new cafe in one question with work first, never the pharmacy, the petrol station or somewhere off the map, somewhere familiar only after a while, the weekly shop only the first time, work once a day, silence asked and an unheard question back next time, an answer kept and the rest of the trip gone with it, never the same question three times running, a location log as history, today read back, no question saying how long you were anywhere, the Hub's own listening (a pause to think not ending it, a key press not starting it, nothing said ending at the wait, three minutes at the most, a long answer to Parakeet in pieces and back whole), and the house asking: after the welcome and through a ramble with the TV quiet, "no, that's it", "not now", silence against a Hub that didn't listen, never with guests, at night, muted or switched off, "ask me about my day", a note and today's journal by voice, every position reaching the Hub, no REST call naming a variable after a Jinja built-in, and nothing sent without the Hub's address |
 | `test_car.py` | 32 | a finished charge with the plug still in, every 10 minutes until it's out, plugged in without a session left alone, Unplugged and 15 more minutes from the notification, the home charger's deadline from the car's own plug-in time and nothing away from home, its reminder at 45 minutes and the alarm at 30 through a movie and at night, asleep without Night getting the lights and critical from the first round, quiet from waking through the walk down and into the car (asking the car once in it, the backstop keeping the quiet too), out and back without unplugging ringing again, On my way and the car having the last word, the backstop when the alarm never started, going to Night with the deadline ahead, the car's own estimate starting it early, bedtime and the morning after, a snapshot reaching the Hub and nothing sent when the car has no data, the status line and what Jarvis says, a dead login reloaded after half an hour, a car left unlocked at bedtime said once, and tomorrow short and covered |
 | `test_car_hub.py` | 13 | the car's history on its own, over three made-up weeks: snapshots kept only on a change or an hour, miles and °F going in as km and °C and coming back out, a trip that grows, drives named from the phone even when the car reports one hours late, an hour at a cafe splitting one trip into two drives, somebody else's car left out, a charge from plug in to plug out, a usual day and tomorrow, the cold fit, what the battery holds from stretches between charges, and being left plugged in longer lately |
-| `test_tv.py` | 3 | a TV dozing after its own sleep timer reading as off, "off" when it already is being done, and a TV asleep only asked if it's awake, keeping its volume and mute |
+| `test_tv.py` | 12 | power and apps against a TV that takes its time, one key press and never a second, waking it first when it's off, an app that needs the other way in, giving up and saying so, the slow way round when the integration's connection isn't where it was, a TV dozing after its own sleep timer reading as off, "off" when it already is being done, and a TV asleep only asked if it's awake, keeping its volume and mute |
 | `test_hub.py` | 4 | the Hub restarting itself after a screen freeze, and only at a quiet moment |
 | `test_parakeet.py` | 10 | a "Spotify." heard in an empty room coming out as nothing, mumbling as what it was, and really saying a house word still working |
 | `test_sound.py` | 10 | the sound check on a made-up room: every speaker back at its own level and time, the TV's clock running fast, a speaker that's off, a microphone whose gain moved, which way the advice turns things, and the bass prediction against a box with an answer on paper, the sub and the seat swapping places, and the best spot being somewhere a sub can stand |
+| `test_quiet.py` | 4 | the big wake word model resting in a silent room: nothing it would have heard going missing, and the order kept |
 | `test_smoke.py` | 1 | everything loads |
 
-315 in all, about four minutes on the Hub. It runs three at a time (`TEST_WORKERS`) at the lowest
-priority, which leaves the house on the same box first in line, and a template compiled for one test
-is kept for the next: every test builds a new Home Assistant, and every one of them used to compile
-the same few hundred templates again, about a second of each test's two. The PID test is the closest thing here to hardware in the
+331 in all, 78 seconds on the Hub, four at a time (`TEST_WORKERS`) and at the lowest priority, which
+leaves the house on the same box first in line. Run it again with nothing changed and it's done in
+0.2 s, because `tools/test.sh` keeps a fingerprint of every file that went into the last full pass
+(`TEST_FRESH=1` runs it anyway). It used to take six and a half minutes, and nearly all of that was the
+bench being rebuilt: every test makes a new Home Assistant, and each one read every package again,
+compiled the same few hundred templates again and held on to the last one's memory after it was done.
+The PID test is the closest thing here to hardware in the
 loop: it closes the loop around a simulated room (first order, two-minute time constant) and checks
 it settles with no offset and doesn't wind up, so the block is known to work before anything real
 depends on it.
@@ -136,7 +142,8 @@ depends on it.
 
 `tools/ha-apps.sh` runs the whole bench before anything gets copied to Home Assistant, and stops
 if anything fails (`SKIP_TESTS=1` gets past it, for when the bench itself is the problem).
-`tools/test.sh` runs it on its own and passes arguments through:
+`tools/test.sh` runs it on its own and passes arguments through, under a memory cap, because
+[one run without it took the house down](lessons.md#the-box):
 
 ```bash
 tools/test.sh -k wake -x

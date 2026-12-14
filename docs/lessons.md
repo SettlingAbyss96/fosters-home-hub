@@ -61,6 +61,21 @@ something else first.
   first sentence after a quiet spell took 1.9 s to start instead of 0.8, all of it the voice coming
   back from disk. The balloon holds the VM at 3 GB now, which still leaves it over a gigabyte of
   cache, and the fourth comes back without a reboot if it needs it. 16 GB fixes it properly
+- Silence was the expensive part. From the first sound after a restart the echo canceller used 35% of a
+  core, for as long as the box stayed up, where 10% does the job. Its filters fade toward zero and never
+  get there, and a processor is far slower on numbers that small (denormals). One line in PipeWire's
+  config rounds them to zero (`cpu.zero.denormals`, `host/60-audio.sh`). With the wake word's half of
+  it ([voice.md](voice.md#nothing-to-listen-to)) the idle Hub went from about 75% of one core to 27%,
+  and its clock drops to 1.2 GHz now where it used to sit at 2.7
+- The test bench took the house down for 23 minutes on 14 December. It lives on the same box, and a
+  scratch script sat in a folder Python looks in first, under the name of a library every test
+  imports. Each test run started by running another one, until the memory was gone and Home Assistant
+  with it. Everything came back without help, but a bench that can do that has no business next to an
+  alarm clock without a fence round it. `tools/test.sh` runs under a hard memory limit now (2.6 GB, no
+  swap), and a run that goes over gets killed on its own
+- Home Assistant asked the Hub for the car's and the journal's numbers before it had loaded the Hub's
+  address, and spent 5 seconds of every start looking up a host called "unknown". It asks itself
+  instead until the address is in, which fails at once, and the next try gets the real thing
 
 ## The network
 
@@ -129,6 +144,10 @@ something else first.
   audio ends cleanly, so a stream that broke off left it "responding" with the ring white until a
   restart. `lva-player.patch` counts an error as the end too, and a watchdog stops any answer still
   playing well past its length (0.6 s a word plus 15 s, at least 30 s)
+- Jarvis could go deaf and look fine. When the mic stream fails, stock Linux Voice Assistant ends the
+  thread that listens and nothing else, so the service stays up, the ring works and nobody's home.
+  Restarting PipeWire is all it takes. `lva-deaf.patch` takes the whole satellite down with it, and
+  systemd has it listening again five seconds later
 - The TV talks over you. Echo cancelling only removes the Hub's own speaker. TV dialogue held one turn
   open for 14 s, and YouTube's "Thanks for watching!" got answered. The TV mutes outright while the
   satellite listens, and a stray "thanks for watching" in a follow-up window closes it silently
@@ -164,6 +183,12 @@ something else first.
   says "playing" whenever it's open, menus included. A TV that's asleep only gets asked whether it's
   awake, since the whole reading, `dumpsys audio` and all, every 15 s around the clock is about 5,800
   a day, mostly to a TV that's off
+- Every question to the TV cost a second. Home Assistant's `androidtv.adb_command` reads the whole TV
+  again before it hands back the answer, 850 ms on top of a command that takes 29, and turning the TV
+  on or opening an app is a string of questions. Spotify by voice took anywhere from 7 to 22 s. The
+  house asks over the same connection directly now (`house_control.tv`), and the waiting happens on
+  the TV, ten times a second, instead of from across the network. Whether it's awake still takes the TV
+  itself 200 ms to say, and waking the panel takes what it takes
 - Off is ambient mode. The remote's short power press flips between awake and the ambient pictures,
   `KEYCODE_SLEEP` is the real off, and the TV turns ambient mode off by itself after a few hours. "All
   the way off" is its own sentence

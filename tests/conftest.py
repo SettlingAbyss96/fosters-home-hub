@@ -1,10 +1,13 @@
 """Scenario tests for the house's logic, on the real Home Assistant (see house.py)."""
 
+import logging
 import sys
 import types
 
 import pytest
 from homeassistant.helpers import template as ha_template
+from homeassistant.helpers import translation
+from homeassistant.helpers.template import states as ha_states
 
 from house import CONFIG, House
 
@@ -27,12 +30,14 @@ _compile = ha_template.TemplateEnvironment.compile
 
 
 def _compile_once(self, source, name=None, filename=None, raw=False, defer_init=False):
-    if not isinstance(source, str) or name is not None or filename is not None or raw or defer_init:
+    if not isinstance(source, str) or raw or defer_init:
         return _compile(self, source, name, filename, raw, defer_init)
-    key = (self.limited, source)
+    key = (self.limited, name, filename, source)
     if key not in _COMPILED:
-        _COMPILED[key] = _compile(self, source)
-    code = self.template_cache[source] = self.compiled_code_pin[source] = _COMPILED[key]
+        _COMPILED[key] = _compile(self, source, name, filename)
+    code = _COMPILED[key]
+    if name is None and filename is None:     # the ones in custom_templates/ have a name, and their own cache
+        self.template_cache[source] = self.compiled_code_pin[source] = code
     return code
 
 
@@ -40,9 +45,28 @@ ha_template.TemplateEnvironment.compile = _compile_once
 
 
 @pytest.fixture(autouse=True)
+def enable_event_loop_debug():
+    """Off (the harness turns it on): it walks the stack for every callback, most of a test's time"""
+
+
+@pytest.fixture(autouse=True)
 def custom_integrations(enable_custom_integrations):
     """Custom integrations load (the harness keeps them off by default)"""
     yield
+
+
+@pytest.fixture(autouse=True)
+def forget_the_last_house():
+    """Home Assistant remembers states.light and friends per instance, up to 128 of them, and the
+    instance along with it. In a real house there's one. Here every finished test stayed in memory, 10 MB
+    of it each, and the garbage collector went through all of them again and again. The harness's
+    stand-in for the translations writes down every call it gets, house included"""
+    yield
+    for f in (*vars(ha_states).values(), *vars(translation).values()):
+        if hasattr(f, "cache_clear"):
+            f.cache_clear()
+        elif hasattr(f, "reset_mock"):
+            f.reset_mock()
 
 
 @pytest.fixture
@@ -72,6 +96,7 @@ def no_silent_errors(caplog, request):
     expects nothing passes. Any error, failed condition or undefined-variable warning from the
     house's own logic fails the test instead (found the hard way: the by-hand detector errored on
     every light without a brightness, and its tests passed)"""
+    caplog.set_level(logging.WARNING)      # nothing below that is read, and writing it all out is slow
     yield
     allowed = [m.args[0] for m in request.node.iter_markers("expect_errors")]
     bad = []

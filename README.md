@@ -194,7 +194,7 @@ docs/               the write-ups, and figures/ with the script that draws every
 
 ## Status
 
-Everything here runs on my Hub, and the 315 tests pass on it. The parts I can't vouch for
+Everything here runs on my Hub, and the 331 tests pass on it. The parts I can't vouch for
 yet are the ones that depend on your devices being like mine: the optional modules are tested with
 the hardware [devices.md](docs/devices.md) lists, and anything else is a reasonable guess with the
 names it expects written down. One person living alone is the design point; two residents would need
