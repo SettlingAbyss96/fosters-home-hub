@@ -10,6 +10,10 @@ hub/journal.toml
 tv/debloat.txt
 tv/before.txt
 tv/keeper/build/
+tv/soundcheck/build/
+
+# the room and its measurements (tools/sound_check.py), for a house kept in the clone
+/sound/
 
 # made from house.toml on every deploy (tools/build.py, tools/dashboard.py), into the house folder
 # when it's this clone. ha/config/house/ and the dashboard are where older versions put them

@@ -121,9 +121,10 @@ light, says so with `@pytest.mark.expect_errors(...)`.
 | `test_tv.py` | 3 | a TV dozing after its own sleep timer reading as off, "off" when it already is being done, and a TV asleep only asked if it's awake, keeping its volume and mute |
 | `test_hub.py` | 4 | the Hub restarting itself after a screen freeze, and only at a quiet moment |
 | `test_parakeet.py` | 10 | a "Spotify." heard in an empty room coming out as nothing, mumbling as what it was, and really saying a house word still working |
+| `test_sound.py` | 10 | the sound check on a made-up room: every speaker back at its own level and time, the TV's clock running fast, a speaker that's off, a microphone whose gain moved, which way the advice turns things, and the bass prediction against a box with an answer on paper, the sub and the seat swapping places, and the best spot being somewhere a sub can stand |
 | `test_smoke.py` | 1 | everything loads |
 
-302 in all, about four minutes on the Hub. It runs three at a time (`TEST_WORKERS`) at the lowest
+312 in all, about four minutes on the Hub. It runs three at a time (`TEST_WORKERS`) at the lowest
 priority, which leaves the house on the same box first in line, and a template compiled for one test
 is kept for the next: every test builds a new Home Assistant, and every one of them used to compile
 the same few hundred templates again, about a second of each test's two. The PID test is the closest thing here to hardware in the

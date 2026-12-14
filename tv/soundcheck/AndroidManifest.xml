@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The sound check: plays one sweep per speaker for tools/sound_check.py to record. No screen, no
+     network permission, and only ADB can start it (DUMP is a permission the shell has and apps
+     don't), so nothing else on the TV can set it off. See src/home/hub/soundcheck/Play.java -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="home.hub.soundcheck"
+    android:versionCode="1"
+    android:versionName="1.0">
+
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="30" />
+
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+
+    <application android:label="Sound check" android:allowBackup="false">
+        <service
+            android:name=".Play"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
+    </application>
+</manifest>

@@ -118,6 +118,7 @@ Levels as in my handbook: 1 is no math, 4 is in the weeds.
 | The apartment in 3D: scan, measure, rebuild, lighting and IKEA furniture before buying, and the coordinates the house runs on | [docs/model.md](docs/model.md) | 2 |
 | Virtual sensors: lux at every seat, feels-like temperature by the window, condensation on the glass, worked out from the model and checked by real sensors | [docs/virtual.md](docs/virtual.md) | 3 |
 | Where the air goes: a CFD of the apartment, set up from measurements and checked against the sensors | [docs/airflow.md](docs/airflow.md) | 3 to 4 |
+| Tuning a soundbar to the room: every speaker measured from the couch, and where the sub should stand, worked out from the 3D model | [docs/sound.md](docs/sound.md) | 3 |
 | The scenario tests and the bench they run on | [docs/testing.md](docs/testing.md) | 2 to 3 |
 | What broke along the way, and why | [docs/lessons.md](docs/lessons.md) | 1 to 2 |
 | The hardware, measured | [docs/hardware.md](docs/hardware.md) | 1 to 2 |
@@ -146,7 +147,7 @@ host/               scripts that build the Debian host, run in order (tools/push
   74-kokoro.sh        kokoro-wyoming: Jarvis's voice, fenced to the VM
   76-parakeet.sh      parakeet-wyoming: Jarvis's ears, fenced to the VM
   78-esphome.sh       ESPHome, for building the ESP32 nodes on the Hub
-  79-android.sh       the JDK, Android's packaging tools and R8, for building the TV keeper
+  79-android.sh       the JDK, Android's packaging tools and R8, for building the TV apps
   80-ollama.sh, 81-ollama-fence.sh   an optional local model
   90-test-env.sh      the test bench: Home Assistant 2026.10.0 on its own Python 3.14 (mine runs 2026.12)
 hub/                code that runs on the Hub: the screen, stats and ring services, the speech
@@ -179,17 +180,21 @@ tools/              run from your computer
   esphome.sh          the ESP32 nodes: check, build, flash, update, logs
   tv.py               the Fire TV through Home Assistant's ADB: a debloat applied, checked, restored
   tv-keeper.sh        builds the TV keeper app on the Hub
+  tv-soundcheck.sh    builds the sound check app, the same way
+  sound_check.py      measures the soundbar: the TV sweeps every speaker, a microphone here listens
+  room_bass.py        the bass at every seat, and the best place for the sub, from the room's shape
   privacy_check.py    keeps your house out of the repo: by hand, and as git hooks on commit and push
   check_docs.py       the docs' links, anchors and math, the way GitHub will render them
 pc/                 HASS.Agent's sensors and commands for a Windows computer
-tv/                 the Fire TV: an example debloat list, and the keeper app that keeps ADB on
+tv/                 the Fire TV: an example debloat list, the keeper app that keeps ADB on, and the sound
+                    check app that plays the test sweeps
 probe/              the hardware probe and audio test behind docs/hardware.md
 docs/               the write-ups, and figures/ with the script that draws every chart from data.json
 ```
 
 ## Status
 
-Everything here runs on my Hub, and the 302 tests pass on it. The parts I can't vouch for
+Everything here runs on my Hub, and the 312 tests pass on it. The parts I can't vouch for
 yet are the ones that depend on your devices being like mine: the optional modules are tested with
 the hardware [devices.md](docs/devices.md) lists, and anything else is a reasonable guess with the
 names it expects written down. One person living alone is the design point; two residents would need

@@ -14,6 +14,9 @@ fire_tv in house.toml), so nothing new has to be allowed on the TV. Standard lib
                                DNS go back, and the keeper comes off
   python tools/tv.py install-keeper   the keeper app (tv/keeper, built by tools/tv-keeper.sh) onto the
                                TV, with the one permission it needs, and started once
+  python tools/tv.py install-soundcheck   the sound check app (tv/soundcheck, built by
+                               tools/tv-soundcheck.sh), for tools/sound_check.py. remove-soundcheck
+                               takes it off again
 
 Home Assistant reads the TV every few seconds for sensor.tv_status, and each command's answer lands in
 the same attribute, so every command here ends with a marker and gets read back straight away, again
@@ -51,6 +54,8 @@ LIST = house.file("debloat")
 BEFORE = house.file("before")
 KEEPER_APK = ROOT / "tv" / "keeper" / "build" / "keeper.apk"
 KEEPER = "home.hub.tvkeeper"
+SOUNDCHECK_APK = ROOT / "tv" / "soundcheck" / "build" / "soundcheck.apk"
+SOUNDCHECK = "home.hub.soundcheck"
 
 
 def token():
@@ -196,25 +201,32 @@ def restore():
         print(f"  the keeper: {run(f'pm uninstall {KEEPER}')}")
 
 
-def install_keeper():
-    """Over the same ADB connection, in base64 chunks: the androidtv integration only takes shell
-    commands, and a 13 KB app is a handful of them"""
-    if not KEEPER_APK.exists():
-        raise SystemExit("no tv/keeper/build/keeper.apk, run tools/tv-keeper.sh first")
-    apk = KEEPER_APK.read_bytes()
+def install(path, builder):
+    """Over the same ADB connection, in base64 pieces: the androidtv integration only takes shell
+    commands, and a 13 KB app is a handful of them. Each piece is a file of its own, because run()
+    can send a command twice and a piece added twice would spoil the lot"""
+    if not path.exists():
+        raise SystemExit(f"no {path.relative_to(ROOT).as_posix()}, run {builder} first")
+    apk = path.read_bytes()
     text = base64.b64encode(apk).decode()
-    tmp = "/data/local/tmp/keeper"
-    run(f"rm -f {tmp}.b64 {tmp}.apk")
-    for i in range(0, len(text), 3000):
-        run(f"echo -n '{text[i:i + 3000]}' >> {tmp}.b64")
-    run(f"base64 -d {tmp}.b64 > {tmp}.apk")
+    tmp = f"/data/local/tmp/{path.stem}"
+    pieces = [text[i:i + 3000] for i in range(0, len(text), 3000)]
+    names = " ".join(f"{tmp}.{i:03d}" for i in range(len(pieces)))
+    for name, piece in zip(names.split(), pieces):
+        run(f"echo -n '{piece}' > {name}")
+    run(f"cat {names} | base64 -d > {tmp}.apk")
     got = run(f"md5sum {tmp}.apk").split()[0]
+    if got == hashlib.md5(apk).hexdigest():
+        print("  copied:", run(f"pm install -r {tmp}.apk").splitlines()[-1])
+    run(f"rm -f {names} {tmp}.apk")
     if got != hashlib.md5(apk).hexdigest():
         raise SystemExit(f"the copy on the TV doesn't match ({got}), nothing installed")
-    print("  copied:", run(f"pm install -r {tmp}.apk").splitlines()[-1])
+
+
+def install_keeper():
+    install(KEEPER_APK, "tools/tv-keeper.sh")
     run(f"pm grant {KEEPER} android.permission.WRITE_SECURE_SETTINGS")
     run(f"am start -n {KEEPER}/.Main")
-    run(f"rm -f {tmp}.b64 {tmp}.apk")
     granted = "granted=true" in run(f"dumpsys package {KEEPER} | grep WRITE_SECURE_SETTINGS")
     job = KEEPER in run(f"dumpsys jobscheduler | grep {KEEPER} | head -3")
     print(f"  permission granted: {granted}, 15-minute job scheduled: {job}")
@@ -228,6 +240,10 @@ if __name__ == "__main__":
         {"apply": apply, "restore": restore}[what]()
     elif what == "install-keeper":
         install_keeper()
+    elif what == "install-soundcheck":
+        install(SOUNDCHECK_APK, "tools/tv-soundcheck.sh")
+    elif what == "remove-soundcheck":
+        print(f"  {run(f'pm uninstall {SOUNDCHECK}')}")
     elif what == "check":
         sys.exit(check())
     else:

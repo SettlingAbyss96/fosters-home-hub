@@ -25,6 +25,13 @@ list's private DNS line (AdGuard's resolver) takes out the third-party ad in Hom
 price of AdGuard seeing every name the TV looks up. Leave the ambient pictures package on if you
 use the house's "TV off", which is the TV's ambient mode.
 
+## The sound check
+
+`soundcheck/` is a second small app, 12.6 KB, that plays one sweep per speaker so a microphone on the
+computer can measure the soundbar ([docs/sound.md](../docs/sound.md)). It has no screen and no network
+permission, only ADB can start it, and `python tools/tv.py remove-soundcheck` takes it off again. It's
+built the same way as the keeper, and signed with the same key.
+
 ## The keeper
 
 The house's connection depends on ADB debugging staying on, and a Fire OS update or a reset can

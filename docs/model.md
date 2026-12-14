@@ -208,6 +208,9 @@ like this yet, so most of what follows is code of my own.
   picture-elements card, physically lit and nothing for a wall tablet to draw. Plenty of people who
   built 3D floor plans say they hardly look at them, which is why it's last
 
+The room's shape goes to the sound as well, for where the sub should stand so every seat gets even
+bass ([sound.md](sound.md)).
+
 The same file is what makes virtual sensors possible, lux at every seat and the feels-like
 temperature by a cold window, worked out instead of measured ([virtual.md](virtual.md)).
 

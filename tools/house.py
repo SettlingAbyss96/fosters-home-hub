@@ -35,6 +35,7 @@ LOCAL = {
     "journal": "hub/journal.toml",                  # what the journal asks about (hub/journal.example.toml)
     "debloat": "tv/debloat.txt",                    # the TV's own debloat list (tv/debloat.example.txt)
     "before": "tv/before.txt",                      # the TV as it was before the debloat
+    "sound": "sound",                               # room.toml and the measurements (tools/sound_check.py)
     "private_words": "private-words.txt",           # extra things tools/privacy_check.py stops on
     "config": "ha/config",                          # your own packages, laid over this repo's
 }
