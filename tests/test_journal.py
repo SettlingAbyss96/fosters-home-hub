@@ -390,8 +390,8 @@ async def test_after_the_welcome_jarvis_asks_and_lets_me_ramble(house_at):
     assert any(house.said(w) for w in ("Noted.", "Written down.", "In the journal.", "Duly noted."))
     shown = house.attr("sensor.journal", "entries")
     assert shown[-1]["places"] == "Work and Lamplight Coffee" and "too loud to work" in shown[-1]["answer"], "on the Routines page"
-    ducks = [c for c in tv.sent if "media_session volume" in c]
-    assert ducks and "echo" in ducks[0] and "read v d" in ducks[-1], "the TV quiet while it listens, and back after"
+    ducks = [c for c in tv.sent if "hub_duck; music()" in c]
+    assert ducks and "echo" in ducks[0] and "rm -f $f" in ducks[-1], "the TV quiet while it listens, and back after"
 
 
 async def test_no_thats_it_ends_it(house_at):

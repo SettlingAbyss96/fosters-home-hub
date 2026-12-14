@@ -1,5 +1,10 @@
 """The TV's status and power as the house reads them from dumpsys (packages/tv.yaml)."""
 
+import os
+import stat
+import subprocess
+
+import pytest
 from homeassistant.core import SupportsResponse
 
 from house import BenchTV
@@ -145,3 +150,89 @@ async def test_without_its_connection_the_tv_is_asked_the_slow_way(house_at):
     said = await house.hass.services.async_call("house_control", "tv", {"command": "dumpsys power"},
                                                 blocking=True, return_response=True)
     assert said == {"answer": "mWakefulness=Asleep"}
+
+
+class SoundbarTV(BenchTV):
+    """A TV on a soundbar, with the house's commands really run, in a shell, against stand-ins for the
+    three programs they use. A soundbar on HDMI moves one step for a volume command, whatever level
+    the command asks for, and its mute keeps the level (the real one, 14 December 2026). With step
+    100 it's the TV's own speakers"""
+
+    def __init__(self, hass, tmp, level=7, muted=False, step=1, wake="Awake"):
+        super().__init__(hass, wake)
+        self.dir, self.step = tmp, step
+        (tmp / "level").write_text(str(level))
+        (tmp / "muted").write_text("true" if muted else "false")
+        (tmp / "keys").write_text("")
+        self._program("dumpsys", f'''cd {tmp}; m=$(cat muted); v=$(cat level); [ $m = true ] && v=0
+case $1 in power) echo "  mWakefulness={wake}";; window) echo "  mCurrentFocus=Window{{1 u0 com.amazon.tv.launcher/x}}";;
+audio) printf -- "- STREAM_MUSIC:\\n   Muted: $m\\n   Muted Internally: false\\n   Min: 0\\n   Max: 100\\n   streamVolume:$v\\n";; esac''')
+        self._program("cmd", f'''cd {tmp}; v=$(cat level); echo press >> keys; d=$(($6 - v)); [ $d -gt {step} ] && d={step}; [ $d -lt -{step} ] && d=-{step}
+echo $((v + d)) > level''')
+        self._program("input", f'''cd {tmp}; echo $2 >> keys; if [ $(cat muted) = true ]; then echo false > muted; else echo true > muted; fi''')
+
+    def _program(self, name, body):
+        f = self.dir / name
+        f.write_text("#!/bin/sh\n" + body + "\n")
+        f.chmod(f.stat().st_mode | stat.S_IEXEC)
+
+    async def adb_shell(self, command):
+        self.sent.append(command)
+        env = {**os.environ, "PATH": f"{self.dir}:{os.environ['PATH']}"}
+        return subprocess.run(["bash", "-c", command.replace("/data/local/tmp", str(self.dir))],
+                              env=env, capture_output=True, text=True, timeout=20).stdout
+
+    level = property(lambda self: int((self.dir / "level").read_text()))
+    muted = property(lambda self: (self.dir / "muted").read_text().strip() == "true")
+    pressed = property(lambda self: (self.dir / "keys").read_text().split())
+
+
+@pytest.mark.parametrize(("ask", "start", "muted", "step", "ends"), [
+    ({"level": 12}, 7, False, 1, 12),       # a soundbar, walked there
+    ({"level": 0}, 7, False, 1, 0),
+    ({"level": 12}, 7, False, 100, 12),     # the TV's own speakers, there in one
+    ({"step": "up"}, 8, False, 1, 10),
+    ({"step": "down"}, 8, False, 1, 6),
+    ({"step": "down"}, 0, False, 1, 0),
+    ({"step": "up"}, 8, True, 1, 10),       # muted: the sound back first, then a step from where it was
+])
+async def test_the_volume_gets_to_the_level_it_was_asked_for(house_at, tmp_path, ask, start, muted, step, ends):
+    house = await house_at(f"{TUESDAY} 20:00", {"input_select.house_mode": "Evening"})
+    tv = SoundbarTV(house.hass, tmp_path, start, muted, step)
+    await run(house, "tv_volume", **ask)
+    assert tv.level == ends and not tv.muted
+    assert tv.pressed.count("press") == (1 if step == 100 else abs(ends - start)), "never a press too many"
+
+
+async def test_a_volume_that_wont_move_gives_up(house_at, tmp_path):
+    house = await house_at(f"{TUESDAY} 20:00", {"input_select.house_mode": "Evening"})
+    tv = SoundbarTV(house.hass, tmp_path, 7, step=0)
+    await run(house, "tv_volume", level=12)
+    assert tv.pressed == ["press"]
+
+
+async def test_jarvis_listening_really_silences_a_soundbar(house_at, tmp_path):
+    house = await house_at(f"{TUESDAY} 20:00", {"input_select.house_mode": "Evening"})
+    tv = SoundbarTV(house.hass, tmp_path, 7)
+    await run(house, "tv_duck", duck=True)
+    await run(house, "tv_duck", duck=True)
+    assert tv.muted and tv.level == 7 and len(tv.pressed) == 1, "twice doesn't press it back on"
+    await run(house, "tv_duck", duck=False)
+    assert not tv.muted and tv.level == 7, "and back where it was"
+
+
+async def test_a_tv_turned_up_while_jarvis_listens_stays_turned_up(house_at, tmp_path):
+    house = await house_at(f"{TUESDAY} 20:00", {"input_select.house_mode": "Evening"})
+    tv = SoundbarTV(house.hass, tmp_path, 8)
+    await run(house, "tv_duck", duck=True)
+    await run(house, "tv_volume", step="up")
+    await run(house, "tv_duck", duck=False)
+    assert not tv.muted and tv.level == 10
+
+
+async def test_a_tv_muted_by_hand_stays_muted_after_jarvis(house_at, tmp_path):
+    house = await house_at(f"{TUESDAY} 20:00", {"input_select.house_mode": "Evening"})
+    tv = SoundbarTV(house.hass, tmp_path, 8, muted=True)
+    await run(house, "tv_duck", duck=True)
+    await run(house, "tv_duck", duck=False)
+    assert tv.muted and not tv.pressed

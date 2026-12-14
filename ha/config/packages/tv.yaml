@@ -77,10 +77,14 @@ intent_script:
     action:
       - if: "{{ tv_level is defined and tv_level not in [none, ''] }}"
         then:
-          - action: script.tv_volume
+          # not waited for: a soundbar takes half a second a step
+          - action: script.turn_on
             continue_on_error: true
+            target:
+              entity_id: script.tv_volume
             data:
-              level: "{{ tv_level | int }}"
+              variables:
+                level: "{{ tv_level | int }}"
     speech:
       text: "{{ 'Volume ' ~ (tv_level | int) ~ '«, sir».' if tv_level is defined and tv_level not in [none, ''] else 'To what«, sir»?' }}"
 
@@ -268,9 +272,12 @@ script:
         response_variable: result
 
   # The TV silenced while something's listening, and put back after: the satellite
-  # (automation tv_ducks_for_jarvis) and the journal's own listening (packages/journal.yaml). The
-  # level before is kept in a file on the TV, so a second duck doesn't duck twice, and a volume
-  # changed in between ("turn the TV up") is left alone instead of being put back
+  # (automation tv_ducks_for_jarvis) and the journal's own listening (packages/journal.yaml). It's the
+  # remote's mute key and not a volume of 0, because a soundbar on HDMI only knows "one down" and "one
+  # up": asked for 0 it went from 7 to 6, and nobody was any easier to hear. A file on the TV says the
+  # mute is ours (with the level, for sensor.tv_status), so a second duck doesn't press it back on, a
+  # TV that was already muted stays that way, and sound that came back in between ("turn the TV up",
+  # the remote) is left alone
   tv_duck:
     alias: "TV quiet while listening"
     icon: mdi:volume-off
@@ -285,8 +292,13 @@ script:
       - action: house_control.tv
         data:
           command: >-
-            {% if duck | default(true) | bool %}f=/data/local/tmp/hub_duck; if [ ! -f $f ] && dumpsys power | grep -q mWakefulness=Awake; then v=$(dumpsys audio | grep -A5 '^- STREAM_MUSIC' | grep -o 'streamVolume:[0-9]*' | cut -d: -f2); d=0; echo "$v $d" > $f; cmd media_session volume --stream 3 --set $d >/dev/null 2>&1; fi
-            {%- else %}f=/data/local/tmp/hub_duck; if [ -f $f ]; then read v d < $f; rm -f $f; now=$(dumpsys audio | grep -A5 '^- STREAM_MUSIC' | grep -o 'streamVolume:[0-9]*' | cut -d: -f2); [ "$now" = "$d" ] && cmd media_session volume --stream 3 --set $v >/dev/null 2>&1; fi{% endif %}
+            f=/data/local/tmp/hub_duck; music() { dumpsys audio | grep -A5 '^- STREAM_MUSIC'; };
+            {% if duck | default(true) | bool %}if [ ! -f $f ] && dumpsys power | grep -q mWakefulness=Awake; then
+            a=$(music); if echo "$a" | grep -q 'Muted: false'; then
+            echo "$(echo "$a" | grep -o 'streamVolume:[0-9]*' | cut -d: -f2) 0" > $f; input keyevent KEYCODE_VOLUME_MUTE; fi; fi
+            {%- else %}if [ -f $f ]; then rm -f $f; i=0;
+            until music | grep -q 'Muted: true' || [ $i -ge 5 ]; do sleep 0.1; i=$((i+1)); done;
+            [ $i -lt 5 ] && input keyevent KEYCODE_VOLUME_MUTE; fi{% endif %}; true
 
   tv_ambient:
     alias: "Ambient mode on the TV"
@@ -311,9 +323,12 @@ script:
         response_variable: result
 
   # Volume on the TV's own 0 to 100 scale. Steps are a quarter of where it is (at least 1), because
-  # plenty of TVs live at 1 or 2 out of 100, and a fixed step of 5 there would be a shout. While Jarvis has the TV
-  # muted for listening (tv_ducks_for_jarvis), the level it saved is the one to step from, and the
-  # saved file goes, so the automation doesn't put the old level back afterwards
+  # plenty of TVs live at 1 or 2 out of 100, and a fixed step of 5 there would be a shout. A soundbar on
+  # HDMI takes one step per press whatever level the press asks for, and loses the ones that come too
+  # fast, so this presses, waits to see the level move (about 0.45 s), and presses again until it's
+  # there. The TV's own speakers get there in one. Each trip is kept under two seconds, like tv_power's,
+  # and it stops if a press changes nothing. Muted, the sound comes back first, whoever muted it: the
+  # duck's file goes, so tv_ducks_for_jarvis leaves it alone afterwards
   tv_volume:
     alias: "TV volume"
     icon: mdi:volume-high
@@ -329,21 +344,34 @@ script:
           select:
             options: ["up", "down"]
     sequence:
-      - action: house_control.tv
-        data:
-          command: >-
-            f=/data/local/tmp/hub_duck;
-            cur=$(dumpsys audio | grep -A5 '^- STREAM_MUSIC' | grep -o 'streamVolume:[0-9]*' | cut -d: -f2);
-            if [ -f $f ]; then read cur d < $f; rm -f $f; fi;
-            s=$((cur / 4)); [ $s -lt 1 ] && s=1;
-            {% if level is defined and level not in [none, ''] %}new={{ level | int(0) }}
-            {% elif (step | default('up') | lower) in ['down', 'quieter', 'softer', 'lower', 'decrease'] %}new=$((cur - s))
-            {% else %}new=$((cur + s)){% endif %};
-            [ $new -lt 0 ] && new=0; [ $new -gt 100 ] && new=100;
-            cmd media_session volume --stream 3 --set $new >/dev/null 2>&1; echo volume=$new
-        response_variable: tv
       - variables:
-          new: "{{ tv.answer.split('volume=')[-1] | int(-1) }}"
+          tv: {"answer": ""}
+          want: -1
+          new: -1
+      - repeat:
+          sequence:
+            - action: house_control.tv
+              data:
+                command: >-
+                  t=$(date +%s%3N); music() { dumpsys audio | grep -A5 '^- STREAM_MUSIC'; };
+                  level() { music | grep -o 'streamVolume:[0-9]*' | cut -d: -f2; };
+                  {% if not repeat.first %}new={{ want }}; cur=$(level);
+                  {% else %}rm -f /data/local/tmp/hub_duck;
+                  {% if level is not defined or level in [none, ''] or level | int(0) > 0 %}music | grep -q 'Muted: true' && input keyevent KEYCODE_VOLUME_MUTE;{% endif %}
+                  cur=$(level); s=$((cur / 4)); [ $s -lt 1 ] && s=1;
+                  {% if level is defined and level not in [none, ''] %}new={{ level | int(0) }}
+                  {% elif (step | default('up') | lower) in ['down', 'quieter', 'softer', 'lower', 'decrease'] %}new=$((cur - s))
+                  {% else %}new=$((cur + s)){% endif %};
+                  [ $new -lt 0 ] && new=0; [ $new -gt 100 ] && new=100;{% endif %}
+                  while [ $cur != $new ] && [ $(($(date +%s%3N) - t)) -lt 1500 ]; do was=$cur;
+                  cmd media_session volume --stream 3 --set $new >/dev/null 2>&1; i=0;
+                  while cur=$(level); [ $cur = $was ] && [ $i -lt 10 ]; do sleep 0.05; i=$((i+1)); done;
+                  [ $cur = $was ] && echo stuck && break; done; echo "want=$new volume=$cur"
+              response_variable: tv
+            - variables:
+                want: "{{ tv.answer.split('want=')[-1].split()[0] | int(-1) if 'want=' in tv.answer else -1 }}"
+                new: "{{ tv.answer.split('volume=')[-1] | int(-1) }}"
+          until: "{{ new == want or new < 0 or 'stuck' in tv.answer or repeat.index >= 60 }}"
       - event: tv_changed
       # Android reads volume 0 as muted
       - wait_template: "{{ new < 0 or state_attr('sensor.tv_status', 'volume') == new or (new == 0 and state_attr('sensor.tv_status', 'muted')) }}"
@@ -540,7 +568,7 @@ template:
             {% if 'mWakefulness=' not in r %}{{ {} }}
             {% else %}
               {% set wake = r.split('mWakefulness=')[1].split()[0] %}
-              {% set focus = (r.split('mCurrentFocus=Window{')[1].split()[2].split('/')[0]) if 'mCurrentFocus=Window{' in r else '' %}
+              {% set focus = (r.split('mCurrentFocus=Window{')[1].split()[2].split('/')[0] | replace('}', '')) if 'mCurrentFocus=Window{' in r else '' %}
               {% set names = {'com.amazon.firetv.youtube': 'YouTube', 'com.netflix.ninja': 'Netflix',
                               'com.disney.disneyplus': 'Disney Plus', 'com.amazon.firebat': 'Prime Video',
                               'com.spotify.tv.android': 'Spotify', 'com.amazon.tv.launcher': 'Home screen',
