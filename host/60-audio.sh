@@ -27,6 +27,10 @@ usb=${usb:-usb-Generic_USB_Audio_201405280001-00}
 install -d /etc/pipewire/pipewire.conf.d
 cat >/etc/pipewire/pipewire.conf.d/50-hub-echo-cancel.conf <<EOF
 # Written by fosters-home-hub/host/60-audio.sh
+# After any sound the echo canceller's filters fade toward zero without ever getting there, and the
+# processor is many times slower on numbers that small (denormals). It kept a third of a core busy
+# with silence, all day. This rounds them to zero, far below anything audible
+context.properties = { cpu.zero.denormals = true }
 context.modules = [
   { name = libpipewire-module-echo-cancel
     args = {
@@ -72,6 +76,7 @@ as_user() { sudo -u "$user" XDG_RUNTIME_DIR=/run/user/$uid "$@"; }
 as_user systemctl --user enable pipewire.socket pipewire-pulse.socket wireplumber.service >/dev/null 2>&1
 as_user systemctl --user restart pipewire pipewire-pulse wireplumber
 for i in $(seq 1 20); do as_user pactl list short sources | grep -q hub_mic && break; sleep 1; done
-as_user pactl set-default-sink hub_speaker
+# (the mic shows up a moment before WirePlumber takes a default, and says "Not supported" until then)
+for i in $(seq 1 20); do as_user pactl set-default-sink hub_speaker 2>/dev/null && break; sleep 1; done
 as_user pactl set-default-source hub_mic
 echo "default sink: $(as_user pactl get-default-sink), default source: $(as_user pactl get-default-source)"

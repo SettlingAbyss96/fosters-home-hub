@@ -1,0 +1,30 @@
+--- a/linux_voice_assistant/__main__.py
++++ b/linux_voice_assistant/__main__.py
+@@ -19,6 +19,7 @@
+ from pyopen_wakeword import OpenWakeWord, OpenWakeWordFeatures
+ 
+ from .models import Preferences, ServerState, WakeWordType, initial_stop_word_threshold
++from .quiet import Quiet
+ from .mpv_player import MpvMediaPlayer
+ from .peripheral_api import LVAEvent, PeripheralAPIServer
+ from .satellite import VoiceSatelliteProtocol
+@@ -716,6 +717,7 @@
+ 
+     last_active: Optional[float] = None
+     webrtc: Optional[WebRTCProcessor] = None
++    quiet = Quiet()
+ 
+     try:
+         _LOGGER.debug("Opening audio input device: %s", mic.name)
+@@ -847,7 +849,10 @@
+                     if has_oww:
+                         assert oww_features is not None
+                         oww_inputs.clear()
+-                        oww_inputs.extend(oww_features.process_streaming(audio_chunk))
++                        # fosters-home-hub patch: nothing while the room is silent, and everything
++                        # held back the moment it is not (quiet.py)
++                        for held in quiet.take(audio_chunk):
++                            oww_inputs.extend(oww_features.process_streaming(held))
+ 
+                     for wake_word_index, wake_word in enumerate(wake_words):
+                         activated = False

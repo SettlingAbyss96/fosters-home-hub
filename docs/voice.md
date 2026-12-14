@@ -87,6 +87,36 @@ back once there were guests talking in the room, because openWakeWord at 0.30 fi
 no "Jarvis" in it, so it's at its default 0.5 now, which costs 3 of the calibration wakes. Recall against false wakes is
 the usual trade, and a false wake in a room with a guest costs more than a repeat.
 
+### Nothing to listen to
+
+Both models ran flat out around the clock, on a flat that's silent most of it. openWakeWord was nearly
+all of that. It's three networks every 80 ms, and left to itself TensorFlow Lite gives each one four
+threads, which for models this small mostly wait for each other. The satellite sat at 29% of a core,
+all day, hearing nothing. One thread brought it to 22% with the same scores
+(`host/patches/wakeword-one-thread.patch`).
+
+The rest is `hub/lva_quiet.py`. Under -70 dBFS the audio is put aside instead of listened to, and the
+first block over it hands the model everything from the last 2.6 s before carrying on. openWakeWord
+only ever looks back 2.1 s, which means what it gets is what it would have had anyway. My flat is at
+-81 dBFS with nobody in it, and 99% of the blocks are under -72.
+
+I made twelve "Hey Jarvis" clips with six of Kokoro's voices and played them to the model at six
+levels, -25 dBFS down to -65, both ways:
+
+| | Always on | Waiting for sound |
+|---|---|---|
+| Clips that woke it, at every level | 12 of 12 | 12 of 12 |
+| Largest change in a score | | 0.007 |
+| The satellite in a silent room | 22% of a core | 4% |
+
+Waking lands within a block or two of where it did, 0.13 s at the worst. Synthetic voices are easier than me
+mumbling across the room, but the comparison is between two runs of the same clip, so that part
+should carry over. Where it stops helping is a room with a fan in it. Anything steady over -70 dBFS
+keeps the model listening, which is just what it did before. `LVA_QUIET` moves the line.
+
+microWakeWord stays on the whole time. It costs 2.6% and it keeps an estimate of the room's noise,
+which it would lose every time it stopped.
+
 ### The stop word
 
 While Jarvis talks, the satellite also listens for "stop", with microWakeWord's stock stop model.

@@ -1,0 +1,80 @@
+diff -ru a/pymicro_wakeword/microwakeword.py b/pymicro_wakeword/microwakeword.py
+--- a/pymicro_wakeword/microwakeword.py
++++ b/pymicro_wakeword/microwakeword.py
+@@ -93,7 +93,7 @@
+ 
+     def _load_model(self) -> None:
+         self.model = self.lib.TfLiteModelCreateFromFile(self.model_path)
+-        self.interpreter = self.lib.TfLiteInterpreterCreate(self.model, None)
++        self.interpreter = self.lib.TfLiteInterpreterCreate(self.model, self.one_thread)
+         self.lib.TfLiteInterpreterAllocateTensors(self.interpreter)
+ 
+         # Access input and output tensor
+diff -ru a/pymicro_wakeword/wakeword.py b/pymicro_wakeword/wakeword.py
+--- a/pymicro_wakeword/wakeword.py
++++ b/pymicro_wakeword/wakeword.py
+@@ -50,6 +50,15 @@
+         lib.TfLiteInterpreterInvoke.argtypes = [c_void_p]
+         lib.TfLiteInterpreterInvoke.restype = TfLiteStatus
+ 
++        # fosters-home-hub patch: one thread. Left to itself TensorFlow Lite starts four for a
++        # model that takes a few milliseconds, and they mostly wait for each other
++        lib.TfLiteInterpreterOptionsCreate.argtypes = []
++        lib.TfLiteInterpreterOptionsCreate.restype = c_void_p
++        lib.TfLiteInterpreterOptionsSetNumThreads.argtypes = [c_void_p, c_int32]
++        lib.TfLiteInterpreterOptionsSetNumThreads.restype = None
++        self.one_thread = lib.TfLiteInterpreterOptionsCreate()
++        lib.TfLiteInterpreterOptionsSetNumThreads(self.one_thread, c_int32(1))
++
+         # Tensors: get
+         lib.TfLiteInterpreterGetInputTensor.argtypes = [c_void_p, c_int32]
+         lib.TfLiteInterpreterGetInputTensor.restype = c_void_p
+diff -ru a/pyopen_wakeword/openwakeword.py b/pyopen_wakeword/openwakeword.py
+--- a/pyopen_wakeword/openwakeword.py
++++ b/pyopen_wakeword/openwakeword.py
+@@ -71,7 +71,7 @@
+         # Load the model and create interpreter
+         self.model_path = str(self.tflite_model).encode("utf-8")
+         self.model = self.lib.TfLiteModelCreateFromFile(self.model_path)
+-        self.interpreter = self.lib.TfLiteInterpreterCreate(self.model, None)
++        self.interpreter = self.lib.TfLiteInterpreterCreate(self.model, self.one_thread)
+         self.lib.TfLiteInterpreterAllocateTensors(self.interpreter)
+ 
+         self.input_tensor = self.lib.TfLiteInterpreterGetInputTensor(
+@@ -211,7 +211,7 @@
+         self.mel_model = self.lib.TfLiteModelCreateFromFile(
+             str(self.mel_path).encode("utf-8")
+         )
+-        self.mel_interpreter = self.lib.TfLiteInterpreterCreate(self.mel_model, None)
++        self.mel_interpreter = self.lib.TfLiteInterpreterCreate(self.mel_model, self.one_thread)
+ 
+         mels_dims = (c_int32 * len(MEL_SHAPE))(*MEL_SHAPE)
+         self.lib.TfLiteInterpreterResizeInputTensor(
+@@ -232,7 +232,7 @@
+         self.emb_model = self.lib.TfLiteModelCreateFromFile(
+             str(self.emb_path).encode("utf-8")
+         )
+-        self.emb_interpreter = self.lib.TfLiteInterpreterCreate(self.emb_model, None)
++        self.emb_interpreter = self.lib.TfLiteInterpreterCreate(self.emb_model, self.one_thread)
+         emb_dims = (c_int32 * len(EMB_SHAPE))(*EMB_SHAPE)
+         self.lib.TfLiteInterpreterResizeInputTensor(
+             self.emb_interpreter,
+diff -ru a/pyopen_wakeword/wakeword.py b/pyopen_wakeword/wakeword.py
+--- a/pyopen_wakeword/wakeword.py
++++ b/pyopen_wakeword/wakeword.py
+@@ -50,6 +50,15 @@
+         lib.TfLiteInterpreterInvoke.argtypes = [c_void_p]
+         lib.TfLiteInterpreterInvoke.restype = TfLiteStatus
+ 
++        # fosters-home-hub patch: one thread. Left to itself TensorFlow Lite starts four for a
++        # model that takes a few milliseconds, and they mostly wait for each other
++        lib.TfLiteInterpreterOptionsCreate.argtypes = []
++        lib.TfLiteInterpreterOptionsCreate.restype = c_void_p
++        lib.TfLiteInterpreterOptionsSetNumThreads.argtypes = [c_void_p, c_int32]
++        lib.TfLiteInterpreterOptionsSetNumThreads.restype = None
++        self.one_thread = lib.TfLiteInterpreterOptionsCreate()
++        lib.TfLiteInterpreterOptionsSetNumThreads(self.one_thread, c_int32(1))
++
+         # Tensors: get
+         lib.TfLiteInterpreterGetInputTensor.argtypes = [c_void_p, c_int32]
+         lib.TfLiteInterpreterGetInputTensor.restype = c_void_p

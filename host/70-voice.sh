@@ -20,7 +20,7 @@ here=$(cd "$(dirname "$0")/.." && pwd)
 dir=$home/linux-voice-assistant
 
 apt-get install -y -qq --no-install-recommends \
-  git build-essential python3-venv python3-dev libmpv-dev avahi-utils
+  git patch build-essential python3-venv python3-dev libmpv-dev avahi-utils
 
 as_user() { sudo -u "$user" XDG_RUNTIME_DIR=/run/user/$uid "$@"; }
 
@@ -66,6 +66,22 @@ as_user git -C "$dir" apply "$here/host/patches/lva-wakelog.patch"
 as_user git -C "$dir" apply "$here/host/patches/lva-endofturn.patch"
 as_user git -C "$dir" apply "$here/host/patches/lva-preroll.patch"
 as_user git -C "$dir" apply "$here/host/patches/lva-announce.patch"
+#   lva-deaf.patch      the mic stream failing (PipeWire restarting does it) takes the whole satellite
+#                       down, so systemd starts it again. Stock LVA only ended the listening thread,
+#                       and Jarvis looked fine and heard nothing until somebody restarted it
+as_user git -C "$dir" apply "$here/host/patches/lva-deaf.patch"
+#   lva-quiet.patch     the bigger of the two "Hey Jarvis" models rests while the room is silent, and
+#                       gets the last 2.6 seconds the moment it isn't (hub/lva_quiet.py). It was
+#                       most of what the satellite used
+as_user git -C "$dir" apply "$here/host/patches/lva-quiet.patch"
+as_user install -m 644 "$here/hub/lva_quiet.py" "$dir/linux_voice_assistant/quiet.py"
+#   wakeword-one-thread.patch  the wake word models on one thread instead of four. They're tiny, and
+#                       the four spent their time waiting for each other: 19% of a core for nothing,
+#                       all day. The scores come out the same. These are pip packages, not the
+#                       checkout, so it goes on with patch, and only if it isn't there yet
+site=$(echo "$dir"/.venv/lib/python3*/site-packages)
+grep -q one_thread "$site/pyopen_wakeword/openwakeword.py" ||
+  as_user patch -s -d "$site" -p1 <"$here/host/patches/wakeword-one-thread.patch"
 as_user install -m 644 "$here/hub/lva_end_of_turn.py" "$dir/linux_voice_assistant/end_of_turn.py"
 as_user "$dir/.venv/bin/pip" install -q --disable-pip-version-check onnxruntime==1.31.0
 
