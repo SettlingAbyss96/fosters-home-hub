@@ -301,7 +301,9 @@ script:
                       # by the clock, so a restart mid-sunrise carries on at the right colour. Rounded:
                       # unrounded, the very first step came out as 1.07e-05, which Home
                       # Assistant keeps as text, and the first dawn step errored (30 November)
-                      p: "{{ ([[(now().timestamp() - started_ts | float(0)) / span | float, 0] | max, 1] | min) | round(4) }}"
+                      # A sunrise under five minutes is the alarm, not a dawn (the backstop runs one
+                      # of a minute), so it starts at the end of the colours instead of at deep red
+                      p: "{{ 1.0 if span | float < 300 else ([[(now().timestamp() - started_ts | float(0)) / span | float, 0] | max, 1] | min) | round(4) }}"
                   - if: "{{ p | float(0) < 0.75 }}"
                     then:
                       - action: script.light_set
@@ -352,7 +354,9 @@ script:
                       # by the clock, so a restart mid-sunrise carries on at the right colour. Rounded:
                       # unrounded, the very first step came out as 1.07e-05, which Home
                       # Assistant keeps as text, and the first dawn step errored (30 November)
-                      p: "{{ ([[(now().timestamp() - started_ts | float(0)) / span | float, 0] | max, 1] | min) | round(4) }}"
+                      # A sunrise under five minutes is the alarm, not a dawn (the backstop runs one
+                      # of a minute), so it starts at the end of the colours instead of at deep red
+                      p: "{{ 1.0 if span | float < 300 else ([[(now().timestamp() - started_ts | float(0)) / span | float, 0] | max, 1] | min) | round(4) }}"
                   - if: "{{ p | float(0) < 0.75 }}"
                     then:
                       - action: script.light_set
@@ -526,6 +530,11 @@ script:
               data:
                 entity: "{{ repeat.item }}"
                 level: 100
+                # a white every time, where the sunrise ends: the brightness alone turns a lamp still
+                # on a dawn colour into full red, and the hold keeps it there
+                kelvin: >-
+                  {{ 3200 if state_attr(repeat.item, 'supported_color_modes') | default([], true)
+                     | reject('in', ['onoff', 'brightness', 'white']) | list | count > 0 else none }}
                 fade: 1
                 priority: 1
                 hold: "{% from 'control.jinja' import param %}{{ param('alarm_hold_minutes') }}"
@@ -559,6 +568,26 @@ script:
       - action: script.turn_off
         target:
           entity_id: script.wake_up
+      # called off in the middle of the dawn: a lamp still on its red goes to a warm white where it
+      # is, and the house gets it back, or the alarm's hold would keep it red for over an hour. Not on
+      # the way out, where Away is switching it off at the same moment
+      - repeat:
+          for_each: >-
+            {{ expand(label_entities('light_dawn') | select('match', 'light[.]') | list) | selectattr('state', 'eq', 'on')
+               | selectattr('attributes.color_mode', 'in', ['hs', 'xy', 'rgb', 'rgbw', 'rgbww'])
+               | map(attribute='entity_id') | list if not is_state('input_select.house_mode', 'Away') else [] }}
+          sequence:
+            - action: script.light_set
+              continue_on_error: true
+              data:
+                entity: "{{ repeat.item }}"
+                level: "{{ [((state_attr(repeat.item, 'brightness') | float(0)) / 2.55) | round(0) | int, 1] | max }}"
+                kelvin: 2700
+                priority: 1
+                source: wake-up
+            - event: light_release
+              event_data:
+                entity: "{{ repeat.item }}"
 
 automation:
   - id: wake_up_starts

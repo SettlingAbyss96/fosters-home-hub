@@ -61,6 +61,53 @@ async def test_a_restart_mid_dawn_carries_on_at_the_right_colour(house_at):
     await house.advance(minutes=8)                           # 5:10
     assert house.is_on("light.bedroom_light")
 
+async def test_sleeping_through_the_whole_alarm_never_puts_the_lamp_back_to_red(house_at):
+    # 14 December: nobody up by the end of the alarm, so the backstop started it over with a
+    # one-minute sunrise. The lamp went back to the first colour of the dawn, the alarm turned that up
+    # to full, and the hold kept it full red for over an hour
+    house = await house_at(f"{TUESDAY} 04:50", {"input_select.house_mode": "Night"})
+    lamp = "light.living_room_lamp"
+    house.job(lamp, "dawn")
+    house.job(lamp, "bedside")
+    await house.advance(minutes=37)                          # 5:27, the alarm's on
+    assert house.attr(lamp, "color_mode") == "color_temp" and house.level(lamp) == 100
+    for _ in range(80):                                      # to 6:07, half a minute at a time
+        await house.advance(seconds=30)
+        assert house.attr(lamp, "color_mode") == "color_temp", f"red at {house.now():%H:%M:%S}"
+        assert house.level(lamp) >= 60, f"down to {house.level(lamp)} at {house.now():%H:%M:%S}"
+    assert house.phoned("backup alarm"), "the backstop did go off"
+
+
+async def test_the_alarms_full_is_white_whatever_the_lamp_was(house_at):
+    house = await house_at(f"{TUESDAY} 05:40", {"input_select.house_mode": "Morning"})
+    lamp = "light.living_room_lamp"
+    house.job(lamp, "bedside")
+    await house.hass.services.async_call("light", "turn_on", {"entity_id": lamp, "hs_color": [0, 100], "brightness_pct": 5}, blocking=True)
+    await house.hass.services.async_call("script", "wake_up_bedroom_full", {}, blocking=True)
+    await house.settle()
+    assert house.attr(lamp, "color_mode") == "color_temp" and house.level(lamp) == 100
+    assert house.level("light.bedroom_light") == 100, "a light with no colour still goes full"
+
+
+async def test_calling_the_wake_up_off_mid_dawn_doesnt_leave_the_lamp_red(house_at):
+    house = await house_at(f"{TUESDAY} 04:50", {"input_select.house_mode": "Night"})
+    lamp = "light.living_room_lamp"
+    house.job(lamp, "dawn")
+    await house.advance(minutes=10)                          # 5:00, five minutes in
+    assert house.attr(lamp, "color_mode") == "hs"
+    await house.hass.services.async_call("script", "wake_up_stop", {}, blocking=True)
+    await house.advance(minutes=1)
+    assert not house.is_on(lamp) or house.attr(lamp, "color_mode") == "color_temp"
+    assert lamp not in (house.attr("sensor.light_arbiter", "holds") or {}), "and the house can have it back"
+
+    # leaving in the middle of one: Away turns it off, and calling it off doesn't turn it back on
+    await house.run("house_mode_set", mode="Away")
+    house.by_hand(lamp, "on", 10, hs=(5, 100))
+    await house.hass.services.async_call("script", "wake_up_stop", {}, blocking=True)
+    await house.settle()
+    assert house.attr(lamp, "color_mode") == "hs", "nothing touched it"
+
+
 async def test_the_sunrise_sum_is_a_number_a_moment_in(house_at):
     # 30 November: a few milliseconds into the sunrise the sum came out as 1.07e-05, which Home
     # Assistant keeps as text, and the first dawn step errored. The bench's clock is frozen, so the

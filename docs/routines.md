@@ -456,6 +456,13 @@ and full by the wake time. A colour lamp also goes far dimmer than a white bulb 
 2% red really is barely there, which is the point. The lamp's colour goes by the clock, not by step,
 so a restart halfway through picks it up where it should be instead of starting the red over.
 
+Starting the red over is exactly what it did on the mornings I slept through every step of the alarm,
+though. The backstop starts the alarm again with a one minute sunrise, and a minute into nothing is
+the first colour of the dawn, so the lamp dropped from full white to a deep red at 2%. Then the alarm
+turned the brightness up without saying what colour, and its hold kept the lamp at full red for more
+than an hour. Now a sunrise under five minutes skips the colours, the alarm's full always says white,
+and calling the wake-up off in the middle of the dawn takes the lamp off its red too.
+
 At the wake time the house goes to Morning, the sunrise lights and the bedside lamp go full, and
 Jarvis says good morning. Then it wants proof. The Hub seeing someone counts, so does "I'm up" or
 "good morning", typing at the computer, or the bedroom door opening. Not the Hub seeing itself,
