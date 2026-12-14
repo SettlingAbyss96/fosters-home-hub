@@ -146,8 +146,12 @@ class Pir(threading.Thread):
             if rc != 0:
                 self._usb_reset()
                 continue
+            # bash's own read, for the sensor and for the half second (a pipe nothing ever comes out
+            # of). cat and sleep were four new processes a second, more CPU than every other service
+            # in this folder put together
             child = subprocess.Popen(
-                ["sh", "-c", f"while :; do cat {dev}/in_proximity_raw; sleep 0.5; done"],
+                ["bash", "-c", f"exec 9<> <(:); while :; do read -r v < {dev}/in_proximity_raw && echo $v; "
+                               "read -rt 0.5 -u 9; done"],
                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
             log(f"PIR reading {dev}")
             stuck = True

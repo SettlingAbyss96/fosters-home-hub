@@ -42,6 +42,10 @@ User=hub
 ExecStart=/opt/ha-hub/kokoro/venv/bin/python /usr/local/lib/ha-hub/kokoro_wyoming.py --voice bm_daniel
 Restart=always
 RestartSec=5
+# Never out to swap. After a quiet spell the model was on the disk, and the first thing said to Jarvis
+# waited 3.5 s to be understood instead of 0.4. Out of memory, this goes before the house does
+MemorySwapMax=0
+OOMScoreAdjust=300
 
 [Install]
 WantedBy=multi-user.target

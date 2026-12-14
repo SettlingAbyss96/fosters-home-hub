@@ -18,6 +18,7 @@ import argparse
 import asyncio
 import logging
 import re
+from collections import OrderedDict
 from functools import partial
 
 import numpy as np
@@ -42,6 +43,7 @@ class Speaker:
         self.default_voice = default_voice
         self.speed = speed
         self.lock = asyncio.Lock()
+        self.said = OrderedDict()
         self.voices = sorted(v for v in self.kokoro.get_voices() if v[:1] in LANGS)
 
     def info(self):
@@ -56,9 +58,20 @@ class Speaker:
         voice = voice if voice in self.voices else self.default_voice
         lang = LANGS[voice[0]][1]
         async with self.lock:
+            if (text, voice) in self.said:
+                self.said.move_to_end((text, voice))
+                return self.said[text, voice]
             audio, _ = await asyncio.get_running_loop().run_in_executor(
                 None, partial(self.kokoro.create, text, voice=voice, speed=self.speed, lang=lang))
-        return (np.clip(audio, -1, 1) * 32767).astype("<i2").tobytes()
+        pcm = (np.clip(audio, -1, 1) * 32767).astype("<i2").tobytes()
+        # Home Assistant keeps whole messages, but "Good morning, sir." followed by today's news is a
+        # new message every day. The short sentences are kept here, so one like that starts at once
+        # instead of after 0.7 s of being made again. 64 of them is under 20 MB
+        if len(text) <= 80:
+            self.said[text, voice] = pcm
+            if len(self.said) > 64:
+                self.said.popitem(last=False)
+        return pcm
 
 
 class Handler(AsyncEventHandler):

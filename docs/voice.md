@@ -457,6 +457,12 @@ Kokoro (82M parameters, the int8 ONNX model) runs at about twice real time on th
 a Wyoming bridge (`hub/kokoro_wyoming.py`). Home Assistant streams the agent's reply as it's written,
 and the bridge speaks it sentence by sentence, so the first sound depends only on the first piece:
 
+Home Assistant keeps the messages it has already had spoken, but only whole ones, and "Good morning,
+sir." followed by today's weather is a new message every day. The bridge keeps the last 64 short
+sentences itself, so an opening it has said before starts in under 1 ms where making it again took
+720. That's as far as it goes: a sentence with the time or a temperature in it is new, and still
+takes what Kokoro takes.
+
 ```math
 T_{\text{tts}} \approx \frac{D_1}{r}
 ```
