@@ -117,5 +117,5 @@ so everything above the bass stays with the microphone.
 
 ## References
 
-- [Farina, Simultaneous measurement of impulse response and distortion with a swept-sine technique (AES, 2000)](https://www.aes.org/e-lib/browse.cfm?elib=10211)
+- [Farina, Simultaneous measurement of impulse response and distortion with a swept-sine technique (AES, 2000)](https://aes2.org/publications/elibrary-page/?id=10211)
 - [Hisense AX5140Q manual](https://partners.gorenje.com/fts/GetDigitDoc.aspx?sifra=20016768&jezik=en&tipVsebine=1&docName=hisense+ax5140q+um_en.pdf): the level menu (sub, center, front height, rear, rear height, balance) and the surround modes
