@@ -376,6 +376,25 @@ One honest caveat: the boost and the level were tuned on the same 48 clips they'
 11.2% is probably a bit optimistic. Whisper's prompt was picked on those clips too, so at least it's
 the same optimism on both sides.
 
+### The TV that kept opening Spotify
+
+And it does hear house words that aren't there, at 1.5 too, I just hadn't looked at the right clips.
+The TV turned itself on and opened Spotify at 12:53 one night, for the third time in two days, and the
+transcript said "Spotify." with nobody having said it. What happens is that the wake word misfires on
+some noise, the level step turns a nearly silent room up to -6 dBFS, and now there's a loud bit of
+nothing and a list of words the beam gets paid to find in it. I ran 307 old recordings back through
+and 50 of them came out as "Spotify." or "Disney Plus." Without the list, not one did, and nearly all
+of those were blank. My 48 calibration phrases could never have shown me that, because in every one of
+them I'm actually talking.
+
+So if an answer is nothing but words from the list, the same model hears the clip again without it,
+and the answer only stands if the two sound alike ("Spot if I" counts as Spotify). Otherwise it's
+whatever the second hearing was, usually nothing. The 50 went to zero and the other 257 came out
+word for word the same. With the app names really being said, by four synthetic voices with some noise
+on top, it lost 3 of 160 and heard three more as "Disney Plaza", which is at least funny. It costs a
+second decode, but only on those answers.
+I'd still like the wake word itself to misfire less, which is a different problem.
+
 ### Streaming would have been more elegant
 
 The streaming models emit text while I talk, which is what I set out to build. But Parakeet decodes

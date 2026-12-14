@@ -13,6 +13,12 @@ comparison). Two things make that work, and without them it was worse than Whisp
   - the level gets turned up first. The Hub's mics are quiet, my voice peaks around -42 dBFS from
     across the room, and Parakeet cares about that more than Whisper does. Peak at -6 dBFS
 
+The two of them together have a nasty side. Turn a silent room up to full volume, push the model
+towards a handful of words, and it hears one: 50 of 307 old recordings of mine came out as
+"Spotify." or "Disney Plus." with nobody saying either, and the TV kept opening by itself at night.
+So an answer that's nothing but house words gets heard a second time without the push, and only
+stands if that sounds like the same thing (see `settle`).
+
   --uri         where to listen (default tcp://0.0.0.0:10310; fenced to the VM by host/76-parakeet.sh)
   --model       the model folder (encoder, decoder, joiner, tokens.txt)
   --words       the house words file
@@ -21,6 +27,7 @@ comparison). Two things make that work, and without them it was worse than Whisp
 """
 import argparse
 import asyncio
+import difflib
 import logging
 import re
 import tempfile
@@ -37,6 +44,7 @@ from wyoming.server import AsyncEventHandler, AsyncServer
 
 RATE = 16000
 PEAK = 0.5  # -6 dBFS
+SAME = 0.5  # how alike the two hearings have to be (difflib, 0 to 1)
 _LOG = logging.getLogger("parakeet_wyoming")
 ATTRIBUTION = Attribution(name="NVIDIA", url="https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2")
 
@@ -52,13 +60,36 @@ def tidy(text):
     return text[:1].upper() + text[1:]
 
 
+def plain(text):
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", text.lower()).split())
+
+
+def only_house_words(text, words):
+    """Is there anything in it besides words from the list?"""
+    left = plain(text)
+    if not left:
+        return False
+    for word in sorted(map(plain, words), key=len, reverse=True):
+        left = re.sub(rf"\b{re.escape(word)}\b", " ", left) if word else left
+    return not left.strip()
+
+
+def settle(pushed, unpushed):
+    """The pushed answer if the model hears about the same without the push ("Spot if I" is close
+    enough to "Spotify"), or else what it hears without it, which for an empty room is nothing"""
+    a, b = plain(pushed).replace(" ", ""), plain(unpushed).replace(" ", "")
+    return pushed if difflib.SequenceMatcher(None, a, b).ratio() >= SAME else unpushed
+
+
 class Listener:
     """One model, one decode at a time."""
 
     def __init__(self, model, words, boost, threads):
         m = Path(model)
         extra = {}
+        self.words = []
         if words and Path(words).is_file():
+            self.words = [w for w in map(str.strip, open(words, encoding="utf-8")) if w and not w.startswith("#")]
             # sherpa-onnx turns the words into the model's own word pieces with a sentencepiece-style
             # vocabulary. The model ships its pieces in id order, which is the merge order, so the
             # vocabulary is just those with descending scores
@@ -68,8 +99,11 @@ class Listener:
                     parts = line.split()
                     if len(parts) == 2 and not parts[0].startswith("<"):
                         out.write(f"{parts[0]}\t-{parts[1]}\n")
-            extra = dict(hotwords_file=str(words), hotwords_score=boost, bpe_vocab=str(vocab),
+            # the words go in with each clip and not as a file here, which is what lets the same model
+            # listen without them too
+            extra = dict(hotwords_score=boost, bpe_vocab=str(vocab),
                          decoding_method="modified_beam_search", modeling_unit="bpe")
+        self.hotwords = "/".join(self.words)
         self.recognizer = sherpa_onnx.OfflineRecognizer.from_transducer(
             tokens=str(m / "tokens.txt"), encoder=str(m / "encoder.int8.onnx"), decoder=str(m / "decoder.int8.onnx"),
             joiner=str(m / "joiner.int8.onnx"), num_threads=threads, model_type="nemo_transducer", **extra)
@@ -82,7 +116,17 @@ class Listener:
         peak = float(np.abs(audio).max())
         if peak > 1e-4:
             audio = audio * (PEAK / peak)
-        stream = self.recognizer.create_stream()
+        text = self._hear(audio, self.hotwords)
+        if only_house_words(text, self.words):
+            second = self._hear(audio)
+            settled = settle(text, second)
+            if settled != text:
+                _LOG.info("heard %r, but %r without the house words, so going with that", text, second)
+            text = settled
+        return text
+
+    def _hear(self, audio, hotwords=None):
+        stream = self.recognizer.create_stream(hotwords or None)
         stream.accept_waveform(RATE, audio)
         self.recognizer.decode_stream(stream)
         return tidy(stream.result.text)
