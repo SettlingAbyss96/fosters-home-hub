@@ -72,6 +72,23 @@ async def test_coming_in_without_the_phone(house_at):
     assert not house.said("Welcome home"), "could be a guest"
 
 
+async def test_a_restart_while_im_out_isnt_the_front_door(house_at):
+    # Home Assistant restarts and the door comes back as if it had only just shut. Something moving in
+    # the next ten minutes is someone in, not someone who came in by the door
+    house = await house_at(f"{TUESDAY} 17:30", {"input_select.house_mode": "Away", "sun.sun": DUSK,
+                                                "binary_sensor.front_door": "off", **OUT})
+    house.set("binary_sensor.front_door", "unavailable")
+    await house.advance(seconds=30)
+    house.set("sensor.home_assistant_started", (house.now()).isoformat())
+    house.set("binary_sensor.front_door", "off")
+    await house.advance(minutes=4)
+    house.hass.bus.async_fire("light_manual", {"entity": "light.bedroom_lamp", "state": "on", "by": "wall"})
+    await house.advance(seconds=10)
+    assert house.state("input_select.house_mode") == "Away", "nobody arrived"
+    assert house.phoned("you're out"), "and it's worth knowing about"
+    assert not house.phoned("Someone came in")
+
+
 async def test_a_guest_keeps_the_house_when_i_leave(house_at):
     house = await house_at(f"{TUESDAY} 14:00", {"input_select.house_mode": "Day", "binary_sensor.front_door": "off"})
     await door(house, then="binary_sensor.hub_500_motion")   # out the door, someone moves inside after

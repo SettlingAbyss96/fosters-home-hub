@@ -25,6 +25,16 @@
 {{- 'true' if s is not none and (s.state == 'responding' or (s.state == 'idle' and (now() - s.last_changed).total_seconds() < 30)) else 'false' -}}
 {%- endmacro -%}
 
+{#- Whether the front door was opened or closed in the last so many seconds. A restart brings the door
+    back as if it had only just changed, so anything inside the first minute of one doesn't count. The
+    TV coming on ten minutes after a restart, with the house Away, would otherwise have been someone
+    arriving: lights on, no alert. Returns 'true' or 'false' -#}
+{%- macro door_used(seconds) -%}
+{%- set d = states.binary_sensor.front_door -%}
+{%- set started = (states('sensor.home_assistant_started') | as_datetime(now() - timedelta(hours=1))) + timedelta(seconds=60) -%}
+{{- 'true' if d is not none and d.state in ['on', 'off'] and d.last_changed > started and (now() - d.last_changed).total_seconds() < seconds else 'false' -}}
+{%- endmacro -%}
+
 {%- macro occupancy_next(kind, label='') -%}
 {%- from 'control.jinja' import param -%}
 {%- set t = now().timestamp() -%}

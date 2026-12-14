@@ -61,6 +61,20 @@ something else first.
   first sentence after a quiet spell took 1.9 s to start instead of 0.8, all of it the voice coming
   back from disk. The balloon holds the VM at 3 GB now, which still leaves it over a gigabyte of
   cache, and the fourth comes back without a reboot if it needs it. 16 GB fixes it properly
+- It still went out to swap, only slower. On an ordinary afternoon 787 MB of Parakeet was on the disk
+  and the first thing said to it took 3.5 s to come back as text, where the next one took 0.44. Both
+  speech services are barred from swap now (`MemorySwapMax=0`) and the first one takes 0.44 too. It
+  costs about 600 MB that something else has to give up, and if the box does run out they're killed
+  before Home Assistant is
+- A restart brings every sensor back as if it had just changed, and the front door was one nobody had
+  thought of. For ten minutes after a restart, anything moving in an empty flat counted as someone
+  who'd come in by the door, which puts the lights on and skips the "Someone's in?" alert
+  (`door_used` in `estimates.jinja` ignores the first minute now)
+- I looked at rewriting the Hub's Python in Rust and didn't. All of it together uses under half a
+  percent of one core, and of the 1,071 ms before Jarvis says a sentence, 1,070 are the voice model,
+  which is C++ already. What worked was having less to do. One `sh` loop reading the motion sensor
+  with `cat` and `sleep` was using more than all those services combined, four new processes a second,
+  for a number bash can read by itself
 - Silence was the expensive part. From the first sound after a restart the echo canceller used 35% of a
   core, for as long as the box stayed up, where 10% does the job. Its filters fade toward zero and never
   get there, and a processor is far slower on numbers that small (denormals). One line in PipeWire's
@@ -188,7 +202,15 @@ something else first.
   on or opening an app is a string of questions. Spotify by voice took anywhere from 7 to 22 s. The
   house asks over the same connection directly now (`house_control.tv`), and the waiting happens on
   the TV, ten times a second, instead of from across the network. Whether it's awake still takes the TV
-  itself 200 ms to say, and waking the panel takes what it takes
+  itself 200 ms to say, and waking the panel takes what it takes. On the real one that's 2.7 s to turn
+  on, about 2 to turn off, and 1.4 to 3.1 for an app (5.8 from off)
+- A soundbar on HDMI has no idea what "volume 20" means. The TV sends it one "up" or one "down" per
+  command, whatever level the command asks for, and presses that come too fast get lost (4 sent,
+  2 arrived). So with the soundbar on, Jarvis listening turned the TV from 7 down to 6. Nothing complained,
+  because the command succeeds either way, and it took reading the TV's own HDMI log to see it. The
+  volume goes a step at a time now, checking each one, which is slow over a long way (0.45 s a step).
+  Quiet for listening is the mute key, one press and it comes back where it was. A sleeping TV takes
+  neither, and a soundbar that's just waking up puts its own level back on top of whatever was set
 - Off is ambient mode. The remote's short power press flips between awake and the ambient pictures,
   `KEYCODE_SLEEP` is the real off, and the TV turns ambient mode off by itself after a few hours. "All
   the way off" is its own sentence

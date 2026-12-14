@@ -39,7 +39,7 @@ tar -c "${files[@]}" -C .tmp-bench ha/config | ssh "$target" '
 args=$(printf '%q ' "$@")
 code=0
 ssh "$target" "cd ~/ha-test/work/tests && systemd-run --user --scope --quiet --collect --unit=ha-tests \
-  -p MemoryMax=${TEST_MEMORY:-2600M} -p MemorySwapMax=0 nice -n 19 \
+  -p MemoryMax=${TEST_MEMORY:-2600M} -p MemorySwapMax=0 choom -n 1000 -- nice -n 19 \
   ~/ha-test/venv/bin/python -m pytest -q -p no:cacheprovider --timeout 180 -n ${TEST_WORKERS:-4} $args" || code=$?
 # (killed by a signal, ssh says 255)
 [ "$code" != 255 ] || echo "the run was cut off: over its memory cap (TEST_MEMORY), or the connection dropped"

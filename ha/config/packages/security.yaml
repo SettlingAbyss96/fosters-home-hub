@@ -54,8 +54,8 @@ automation:
       - "{{ not is_state('person.resident', 'home') }}"
       # someone coming in through the front door gets the door's own message (packages/occupancy.yaml)
       - >-
-        {% set d = states.binary_sensor.front_door %}
-        {{ d is none or d.state not in ['on', 'off'] or (now() - d.last_changed).total_seconds() > 600 }}
+        {% from 'estimates.jinja' import door_used %}
+        {{ door_used(600) != 'true' }}
       # the vacuum out, or back in the last five minutes, makes the Hub's motion meaningless
       - >-
         {{ trigger.id != 'motion' or (states('vacuum.robot_vacuum') not in ['cleaning', 'returning', 'paused']

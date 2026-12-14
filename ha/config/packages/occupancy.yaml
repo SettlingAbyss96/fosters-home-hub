@@ -114,8 +114,8 @@ automation:
       - "{{ not is_state('person.resident', 'home') and not is_state('binary_sensor.phone_on_home_wifi', 'on') }}"
       - >-
         {% from 'control.jinja' import param %}
-        {% set d = states.binary_sensor.front_door %}
-        {{ d is not none and (now() - d.last_changed).total_seconds() < (param('arrival_after_door_minutes') | float) * 60 }}
+        {% from 'estimates.jinja' import door_used %}
+        {{ door_used((param('arrival_after_door_minutes') | float) * 60) == 'true' }}
     actions:
       - action: script.arriving_home
         continue_on_error: true
