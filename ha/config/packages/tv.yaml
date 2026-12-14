@@ -1,6 +1,7 @@
 # The TV: a Fire TV (a TV with Fire TV built in, or a Fire TV stick on any TV), driven over Android
 # Debug Bridge. Built and tested on a TV with Fire OS 8 inside. tools/ha-apps.sh adds it from the
-# address in house.toml as media_player.fire_tv. Everything here goes through androidtv.adb_command,
+# address in house.toml as media_player.fire_tv. Everything here goes through house_control.tv (the
+# same ADB connection, without the 850 ms re-read that androidtv.adb_command does after each one),
 # because the integration's own picture of a Fire TV is mostly wrong: it says "idle" whether the TV
 # is playing Netflix or showing the ambient pictures, its app detection comes back empty,
 # select_source answers fine and launches nothing, and it has no volume at all on a Fire TV.
@@ -203,66 +204,59 @@ script:
               result: {"done": false, "why": "power has to be on, ambient or off"}
           - stop: "No such power"
             response_variable: result
-      - action: androidtv.adb_command
-        continue_on_error: true
-        target:
-          entity_id: media_player.fire_tv
-        data:
-          command: "dumpsys power | grep mWakefulness="
-      - if: >-
-          {% set r = state_attr('media_player.fire_tv', 'adb_response') or '' %}
-          {{ want == 'Dreaming' and ('Asleep' in r or 'Dozing' in r) }}
+      # Each trip to the TV presses the key (only the first one does) and then watches from the TV
+      # itself, up to two seconds at a time: asking from here once a second saw it two seconds late.
+      # No longer than that, because the one ADB connection is everyone's, and whoever else wants it
+      # gives up after three. One question takes the TV 200 ms, so what it said last (w) is also what
+      # comes back. POWER wakes it, or flips it in and out of ambient mode
+      - variables:
+          goal: "{{ there | join('|') }}"
+          tools: >-
+            is() { w=$(dumpsys power | grep mWakefulness=); echo "$w" | grep -qE "=($1)"; };
+            till() { i=0; until is "$1" || [ $i -ge 5 ]; do sleep 0.1; i=$((i+1)); done; };
+          say: "; echo \"$w\""
+          tv: {"answer": ""}
+          woken: false
+      - if: "{{ want == 'Dreaming' }}"
         then:
-          - action: media_player.turn_on
-            continue_on_error: true
-            target:
-              entity_id: media_player.fire_tv
           - repeat:
               sequence:
-                - delay: "00:00:01"
-                - action: androidtv.adb_command
-                  continue_on_error: true
-                  target:
-                    entity_id: media_player.fire_tv
+                - action: house_control.tv
                   data:
-                    command: "dumpsys power | grep mWakefulness="
-              until: "{{ 'Awake' in (state_attr('media_player.fire_tv', 'adb_response') or '') or repeat.index >= 12 }}"
-          - delay: "00:00:02"
-      - if: "{{ there | select('in', state_attr('media_player.fire_tv', 'adb_response') or '') | list | count == 0 }}"
-        then:
-          - choose:
-              - conditions: "{{ want == 'Awake' }}"
-                sequence:
-                  - action: media_player.turn_on
-                    continue_on_error: true
-                    target:
-                      entity_id: media_player.fire_tv
-              - conditions: "{{ want == 'Dreaming' }}"
-                sequence:
-                  - action: media_player.turn_off
-                    continue_on_error: true
-                    target:
-                      entity_id: media_player.fire_tv
-            default:
-              - action: androidtv.adb_command
-                continue_on_error: true
-                target:
-                  entity_id: media_player.fire_tv
-                data:
-                  command: "input keyevent KEYCODE_SLEEP"
-          - repeat:
-              sequence:
+                    command: >-
+                      {{ tools }} {{ "if is 'Asleep|Dozing'; then input keyevent KEYCODE_POWER; echo woken; till Awake; fi"
+                                     if repeat.first else "till 'Awake|Dreaming'" }}{{ say }}
+                  response_variable: tv
+                - variables:
+                    woken: "{{ woken or 'woken' in tv.answer }}"
+                - if: "{{ 'mWakefulness=' not in tv.answer }}"
+                  then:
+                    - delay: "00:00:01"
+              until: "{{ 'Awake' in tv.answer or 'Dreaming' in tv.answer or repeat.index >= 12 }}"
+          # straight after waking up it doesn't take the second press
+          - if: "{{ woken }}"
+            then:
+              - delay: "00:00:02"
+      - repeat:
+          sequence:
+            - action: house_control.tv
+              data:
+                command: >-
+                  {{ tools }} {% if not repeat.first %}till '{{ goal }}'
+                  {%- elif want == 'Dreaming' %}if is Awake; then input keyevent KEYCODE_POWER; till Dreaming; fi
+                  {%- else %}if ! is '{{ goal }}'; then input keyevent {{ 'KEYCODE_POWER' if want == 'Awake' else 'KEYCODE_SLEEP' }}; echo woken; till '{{ goal }}'; fi
+                  {%- endif %}{{ say }}
+              response_variable: tv
+            - variables:
+                woken: "{{ woken or (want == 'Awake' and 'woken' in tv.answer) }}"
+            - if: "{{ 'mWakefulness=' not in tv.answer }}"
+              then:
                 - delay: "00:00:01"
-                - action: androidtv.adb_command
-                  continue_on_error: true
-                  target:
-                    entity_id: media_player.fire_tv
-                  data:
-                    command: "dumpsys power | grep mWakefulness="
-              until: "{{ there | select('in', state_attr('media_player.fire_tv', 'adb_response') or '') | list | count > 0 or repeat.index >= 12 }}"
+          until: "{{ there | select('in', tv.answer) | list | count > 0 or repeat.index >= 12 }}"
       - variables:
           result:
-            done: "{{ there | select('in', state_attr('media_player.fire_tv', 'adb_response') or '') | list | count > 0 }}"
+            done: "{{ there | select('in', tv.answer) | list | count > 0 }}"
+            woken: "{{ woken }}"
       # Back only once sensor.tv_status (and so media_player.tv) agrees. The cloud agent reads the
       # state straight after, and a stale one had it trying again
       - event: tv_changed
@@ -288,10 +282,7 @@ script:
           boolean:
     sequence:
       - condition: "{{ states('media_player.fire_tv') not in ['unavailable', 'unknown'] }}"
-      - action: androidtv.adb_command
-        continue_on_error: true
-        target:
-          entity_id: media_player.fire_tv
+      - action: house_control.tv
         data:
           command: >-
             {% if duck | default(true) | bool %}f=/data/local/tmp/hub_duck; if [ ! -f $f ] && dumpsys power | grep -q mWakefulness=Awake; then v=$(dumpsys audio | grep -A5 '^- STREAM_MUSIC' | grep -o 'streamVolume:[0-9]*' | cut -d: -f2); d=0; echo "$v $d" > $f; cmd media_session volume --stream 3 --set $d >/dev/null 2>&1; fi
@@ -338,10 +329,7 @@ script:
           select:
             options: ["up", "down"]
     sequence:
-      - action: androidtv.adb_command
-        continue_on_error: true
-        target:
-          entity_id: media_player.fire_tv
+      - action: house_control.tv
         data:
           command: >-
             f=/data/local/tmp/hub_duck;
@@ -353,8 +341,9 @@ script:
             {% else %}new=$((cur + s)){% endif %};
             [ $new -lt 0 ] && new=0; [ $new -gt 100 ] && new=100;
             cmd media_session volume --stream 3 --set $new >/dev/null 2>&1; echo volume=$new
+        response_variable: tv
       - variables:
-          new: "{{ (state_attr('media_player.fire_tv', 'adb_response') or '').split('volume=')[-1] | int(-1) }}"
+          new: "{{ tv.answer.split('volume=')[-1] | int(-1) }}"
       - event: tv_changed
       # Android reads volume 0 as muted
       - wait_template: "{{ new < 0 or state_attr('sensor.tv_status', 'volume') == new or (new == 0 and state_attr('sensor.tv_status', 'muted')) }}"
@@ -371,10 +360,7 @@ script:
         selector:
           boolean:
     sequence:
-      - action: androidtv.adb_command
-        continue_on_error: true
-        target:
-          entity_id: media_player.fire_tv
+      - action: house_control.tv
         data:
           command: >-
             m=$(dumpsys audio | grep -A1 '^- STREAM_MUSIC' | grep -c 'Muted: true');
@@ -412,34 +398,46 @@ script:
               result: {"opened": false, "why": "unknown app"}
           - stop: "No such app"
             response_variable: result
-      # Off or in ambient mode: wake it and wait for the TV itself to say it's awake (the media
-      # player state flips a few seconds before the TV will actually take an app)
-      - action: script.tv_power
-        continue_on_error: true
-        data: {power: "on"}
-      - delay: "00:00:01"
-      # Launch, then check what's actually in front. Up to three goes, the second and third with
-      # the Fire TV launcher category in case the plain one doesn't land
+      # Launch, then watch what's actually in front, from the TV itself. A TV that's already on gets
+      # the app on the first trip. Off or in ambient mode nothing is launched: it gets woken first,
+      # and a second later (awake isn't quite ready) it starts over. Up to three launches, four
+      # seconds apart, the second and third with the Fire TV launcher category in case the plain one
+      # doesn't land
+      - variables:
+          tv: {"answer": ""}
+          launch: >-
+            front() { dumpsys window | grep mCurrentFocus; };
+            go() { case "$(dumpsys power | grep mWakefulness=)" in *Awake*) ;; *) echo not-awake; exit;; esac;
+            monkey -p {{ package }} -c android.intent.category.$1 1 >/dev/null 2>&1; };
+            till() { i=0; until front | grep -q {{ package }}/ || [ $i -ge 10 ]; do sleep 0.1; i=$((i+1)); done; front; };
+      - action: house_control.tv
+        data:
+          command: "{{ launch }} go LAUNCHER; till"
+        response_variable: tv
+      - if: "{{ 'mCurrentFocus' not in tv.answer }}"
+        then:
+          - action: script.tv_power
+            continue_on_error: true
+            data: {power: "on"}
+          - delay: "00:00:01"
+          - action: house_control.tv
+            data:
+              command: "{{ launch }} go LAUNCHER; till"
+            response_variable: tv
       - repeat:
+          while:
+            - "{{ package ~ '/' not in tv.answer and repeat.index <= 5 }}"
           sequence:
-            - action: androidtv.adb_command
-              continue_on_error: true
-              target:
-                entity_id: media_player.fire_tv
+            - action: house_control.tv
               data:
-                command: >-
-                  monkey -p {{ package }} -c android.intent.category.{{ 'LAUNCHER' if repeat.index == 1 else 'LEANBACK_LAUNCHER' }} 1
-            - delay: "00:00:02"
-            - action: androidtv.adb_command
-              continue_on_error: true
-              target:
-                entity_id: media_player.fire_tv
-              data:
-                command: "dumpsys window | grep mCurrentFocus"
-          until: "{{ package in (state_attr('media_player.fire_tv', 'adb_response') or '') or repeat.index >= 3 }}"
+                command: "{{ launch }} {{ 'go LEANBACK_LAUNCHER; ' if repeat.index is even else '' }}till"
+              response_variable: tv
+            - if: "{{ 'mCurrentFocus' not in tv.answer }}"
+              then:
+                - delay: "00:00:01"
       - variables:
           result:
-            opened: "{{ package in (state_attr('media_player.fire_tv', 'adb_response') or '') }}"
+            opened: "{{ package ~ '/' in tv.answer }}"
             app: "{{ app }}"
       - event: tv_changed
       - stop: "Done"
@@ -523,9 +521,7 @@ template:
       # no Fire TV in this house: nothing to ask, and the status says Unreachable
       - if: "{{ states.media_player.fire_tv is not none and not is_state('media_player.fire_tv', 'unavailable') }}"
         then:
-          - action: androidtv.adb_command
-            target:
-              entity_id: media_player.fire_tv
+          - action: house_control.tv
             data:
               command: >-
                 w=$(dumpsys power | grep mWakefulness=); echo "$w";
@@ -537,10 +533,10 @@ template:
                 grep 'AudioPlaybackConfiguration.*usage=USAGE_MEDIA' $a | grep -o 'state:[a-z]*' | sed 's/^/player_/'; rm -f $a;;
                 esac;
                 cat /data/local/tmp/hub_duck 2>/dev/null | sed 's/^/ducked=/'
-            continue_on_error: true
+            response_variable: said
       - variables:
           tv: >-
-            {% set r = state_attr('media_player.fire_tv', 'adb_response') or '' %}
+            {% set r = said.answer if said is defined else '' %}
             {% if 'mWakefulness=' not in r %}{{ {} }}
             {% else %}
               {% set wake = r.split('mWakefulness=')[1].split()[0] %}

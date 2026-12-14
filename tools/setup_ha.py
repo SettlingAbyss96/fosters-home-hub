@@ -43,6 +43,7 @@ NAMES = {**housefile.DEFAULTS["names"], **H["names"]}
 HUB_SSH = os.environ.get("HUB") or H["hub"]["ssh"]
 HA_HOST = os.environ.get("HA_HOST") or H["home_assistant"]["host"]
 _ws = None
+_read = {}      # what a plan has read already
 
 # The helpers' starting values, set once each (the first time the helper exists) and yours after
 # that: /config/.ha-hub-defaults on Home Assistant remembers which are done. Neutral numbers, not
@@ -119,7 +120,14 @@ def ws(cmd, strict=False):
         return planned(cmd)
     if _ws is None:
         _ws = hapi.WS()
-    return _ws.call(cmd, strict=strict)
+    if not PLAN:
+        return _ws.call(cmd, strict=strict)
+    # a plan changes nothing, so the registry read for the first step is good for the other 45 (kept
+    # as text, so a step that edits what it got doesn't edit what the next one gets)
+    key = json.dumps(cmd, sort_keys=True)
+    if key not in _read:
+        _read[key] = json.dumps(_ws.call(cmd, strict=strict))
+    return json.loads(_read[key])
 
 
 def rest(method, path, body=None):
@@ -1194,7 +1202,7 @@ def step_exposure():
     # the control layer's insides and the plumbing: nothing Jarvis needs to read or press
     expose(["sensor.light_arbiter", "sensor.asleep_belief", "binary_sensor.asleep", "sensor.light_curve", "sensor.seen_up",
             "input_text.house_mode_by",
-            "input_number.computer_volume_before", "script.wake_up_bedroom_full", "script.wake_up_computer_back",
+            "input_number.computer_volume_before", "script.wake_up_bedroom_full", "script.wake_up_dawn_lamps", "script.wake_up_computer_back",
             "sensor.home_assistant_started", "input_datetime.doorbell_last_lingering", "input_datetime.house_error_at",
             "input_datetime.house_error_alerted_at", "script.wake_nudge", "script.wake_up_preview",
             "input_datetime.wake_once_at", "binary_sensor.wake_up_set_once"]

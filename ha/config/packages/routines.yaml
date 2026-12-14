@@ -30,10 +30,14 @@ script:
           mode: Movie
       - if: "{{ states('sensor.tv_status') in ['Off', 'Ambient mode', 'Unreachable'] }}"
         then:
-          - action: script.tv_power
-            data:
-              power: "on"
+          # started and not waited for, so a slow TV holds up nothing after it
+          - action: script.turn_on
             continue_on_error: true
+            target:
+              entity_id: script.tv_power
+            data:
+              variables:
+                power: "on"
       - if: "{{ is_state('input_boolean.movie_mutes_jarvis', 'on') and is_state('input_boolean.jarvis_muted', 'off') }}"
         then:
           - action: input_boolean.turn_on
@@ -112,10 +116,13 @@ script:
           mode: Night
       - if: "{{ states('sensor.tv_status') not in ['Off', 'Unreachable'] }}"
         then:
-          - action: script.tv_power
-            data:
-              power: "off"
+          - action: script.turn_on
             continue_on_error: true
+            target:
+              entity_id: script.tv_power
+            data:
+              variables:
+                power: "off"
       - action: script.computer_lock
         continue_on_error: true
 

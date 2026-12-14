@@ -468,3 +468,47 @@ async def test_away_tries_a_stuck_light_a_few_more_times_and_then_leaves_it(hous
     assert len(offs()) == tries, "nothing more once it's off"
     others = [c for c in house.light_calls[after_away:] if c[0] != "light.living_room_lamp"]
     assert not others, "the lights that went off the first time get nothing more"
+
+
+async def test_setting_a_light_doesnt_wait_for_the_bulb(house_at):
+    # a bulb takes 0.1 to 0.8 s to answer, and a routine doing four of them in a row waited for all four
+    house = await house_at(f"{TUESDAY} 20:00", {"input_select.house_mode": "Evening"})
+    answer = house.answers_late("light.bedroom_light")
+    n = len(house.light_calls)
+    said = await house.hass.services.async_call(
+        "house_control", "light_set", {"entity": "light.bedroom_light", "level": 40, "hold": 5, "priority": 3},
+        blocking=True, return_response=True)
+    assert said == {"done": True} and not answer.is_set()
+    assert house.light_calls[n:], "and it's already on its way"
+    await house.settle()
+    assert "light.bedroom_light" in house.attr("sensor.light_arbiter", "holds"), "held before the bulb says a word"
+    answer.set()
+    await house.settle()
+    assert house.state("light.bedroom_light") == "on"
+
+
+async def test_two_commands_to_one_light_land_in_order(house_at):
+    house = await house_at(f"{TUESDAY} 20:00", {"input_select.house_mode": "Evening"})
+    answer = house.answers_late("light.bedroom_light")
+    n = len(house.light_calls)
+    for level in (40, 0):
+        await house.hass.services.async_call("house_control", "light_set", {"entity": "light.bedroom_light", "level": level},
+                                             blocking=True, return_response=True)
+    await house.settle()
+    assert [c[1] for c in house.light_calls[n:]] == ["on"], "the second waits its turn"
+    answer.set()
+    await house.settle()
+    assert [c[1] for c in house.light_calls[n:]] == ["on", "off"]
+    assert house.state("light.bedroom_light") == "off", "the last thing asked is where it ends up"
+
+
+async def test_a_light_that_never_answers_gets_the_next_try_anyway(house_at):
+    house = await house_at(f"{TUESDAY} 20:00", {"input_select.house_mode": "Evening"})
+    answer = house.answers_late("light.bedroom_light")
+    n = len(house.light_calls)
+    for level in (40, 70):
+        await house.hass.services.async_call("house_control", "light_set", {"entity": "light.bedroom_light", "level": level},
+                                             blocking=True, return_response=True)
+    await house.advance(seconds=4, step=1)
+    assert len(house.light_calls[n:]) == 2, "three seconds is long enough to wait on the one before"
+    answer.set()

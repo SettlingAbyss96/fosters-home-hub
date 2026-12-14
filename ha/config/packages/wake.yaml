@@ -294,39 +294,15 @@ script:
                 dawn_lit: >-
                   {{ dawn if repeat.index == 1
                      else expand(dawn) | selectattr('state', 'eq', 'on') | map(attribute='entity_id') | list }}
-            - repeat:
-                for_each: "{{ dawn_lit }}"
-                sequence:
-                  - variables:
-                      # by the clock, so a restart mid-sunrise carries on at the right colour. Rounded:
-                      # unrounded, the very first step came out as 1.07e-05, which Home
-                      # Assistant keeps as text, and the first dawn step errored (30 November)
-                      # A sunrise under five minutes is the alarm, not a dawn (the backstop runs one
-                      # of a minute), so it starts at the end of the colours instead of at deep red
-                      p: "{{ 1.0 if span | float < 300 else ([[(now().timestamp() - started_ts | float(0)) / span | float, 0] | max, 1] | min) | round(4) }}"
-                  - if: "{{ p | float(0) < 0.75 }}"
-                    then:
-                      - action: script.light_set
-                        continue_on_error: true
-                        data:
-                          entity: "{{ repeat.item }}"
-                          level: "{{ (2 + 58 * (p | float(0) / 0.75) ** 1.5) | round(0) | int }}"
-                          hs: "{{ [(28 * (p | float(0)) / 0.75) | round(1), 100 if p | float(0) < 0.35 else (100 - 34 * ([(p | float(0) - 0.35) / 0.4, 1] | min)) | round(1)] }}"
-                          fade: 55
-                          priority: 1
-                          hold: "{% from 'control.jinja' import param %}{{ param('alarm_hold_minutes') }}"
-                          source: wake-up
-                    else:
-                      - action: script.light_set
-                        continue_on_error: true
-                        data:
-                          entity: "{{ repeat.item }}"
-                          level: "{{ (60 + 40 * (p | float(0) - 0.75) / 0.25) | round(0) | int }}"
-                          kelvin: "{{ (2700 + 500 * (p | float(0) - 0.75) / 0.25) | round(0) | int }}"
-                          fade: 55
-                          priority: 1
-                          hold: "{% from 'control.jinja' import param %}{{ param('alarm_hold_minutes') }}"
-                          source: wake-up
+            - action: script.wake_up_dawn_lamps
+              continue_on_error: true
+              data:
+                lamps: "{{ dawn_lit }}"
+                # by the clock, so a restart mid-sunrise carries on at the right colour. A sunrise under
+                # five minutes is the alarm, not a dawn (the backstop runs one of a minute), so it
+                # starts at the end of the colours instead of at deep red. Rounded: the very first step
+                # once came out as 1.07e-05, which Home Assistant keeps as text (30 November)
+                p: "{{ 1.0 if span | float < 300 else ((now().timestamp() - started_ts | float(0)) / span | float) | round(4) }}"
             - delay: "00:01:00"
       # 1. the sunrise: one step a minute from the bulbs' first glow (floor) to full, squared so
       # the start is slow. A sunrise light switched off by hand drops out, and the fade stops when
@@ -347,39 +323,12 @@ script:
                 dawn_lit: >-
                   {{ dawn if repeat.index == 1 and nd | int == 0
                      else expand(dawn) | selectattr('state', 'eq', 'on') | map(attribute='entity_id') | list }}
-            - repeat:
-                for_each: "{{ dawn_lit }}"
-                sequence:
-                  - variables:
-                      # by the clock, so a restart mid-sunrise carries on at the right colour. Rounded:
-                      # unrounded, the very first step came out as 1.07e-05, which Home
-                      # Assistant keeps as text, and the first dawn step errored (30 November)
-                      # A sunrise under five minutes is the alarm, not a dawn (the backstop runs one
-                      # of a minute), so it starts at the end of the colours instead of at deep red
-                      p: "{{ 1.0 if span | float < 300 else ([[(now().timestamp() - started_ts | float(0)) / span | float, 0] | max, 1] | min) | round(4) }}"
-                  - if: "{{ p | float(0) < 0.75 }}"
-                    then:
-                      - action: script.light_set
-                        continue_on_error: true
-                        data:
-                          entity: "{{ repeat.item }}"
-                          level: "{{ (2 + 58 * (p | float(0) / 0.75) ** 1.5) | round(0) | int }}"
-                          hs: "{{ [(28 * (p | float(0)) / 0.75) | round(1), 100 if p | float(0) < 0.35 else (100 - 34 * ([(p | float(0) - 0.35) / 0.4, 1] | min)) | round(1)] }}"
-                          fade: 55
-                          priority: 1
-                          hold: "{% from 'control.jinja' import param %}{{ param('alarm_hold_minutes') }}"
-                          source: wake-up
-                    else:
-                      - action: script.light_set
-                        continue_on_error: true
-                        data:
-                          entity: "{{ repeat.item }}"
-                          level: "{{ (60 + 40 * (p | float(0) - 0.75) / 0.25) | round(0) | int }}"
-                          kelvin: "{{ (2700 + 500 * (p | float(0) - 0.75) / 0.25) | round(0) | int }}"
-                          fade: 55
-                          priority: 1
-                          hold: "{% from 'control.jinja' import param %}{{ param('alarm_hold_minutes') }}"
-                          source: wake-up
+            - action: script.wake_up_dawn_lamps
+              continue_on_error: true
+              data:
+                lamps: "{{ dawn_lit }}"
+                # (the same sum as above)
+                p: "{{ 1.0 if span | float < 300 else ((now().timestamp() - started_ts | float(0)) / span | float) | round(4) }}"
             - repeat:
                 for_each: "{{ lit }}"
                 sequence:
@@ -513,6 +462,44 @@ script:
                       actions:
                         - action: WAKE_UP_CONFIRMED
                           title: "I'm up"
+
+  # the dawn lamps' colours at one point of the sunrise: p is how far along it is, 0 to 1. Deep red
+  # warming to amber for the first three quarters, then white for the rest. The wake-up and its
+  # preview (packages/alarms.yaml) both come here, so they can't drift apart
+  wake_up_dawn_lamps:
+    alias: "Dawn colours"
+    icon: mdi:weather-sunset-up
+    mode: parallel
+    fields:
+      lamps: {description: "The lamps"}
+      p: {description: "How far into the sunrise, 0 to 1"}
+      fade: {description: "Seconds (55 by default, a step a minute)"}
+      hold: {description: "Minutes to hold them for (the alarm's by default)"}
+      source: {description: "Who's asking, for the record"}
+    sequence:
+      - variables:
+          at: "{{ ([[p | float(0), 0] | max, 1] | min) | round(4) }}"
+          red: "{{ at | float(0) < 0.75 }}"
+          level: >-
+            {{ (2 + 58 * (at | float(0) / 0.75) ** 1.5 if red else 60 + 40 * (at | float(0) - 0.75) / 0.25) | round(0) | int }}
+          hs: >-
+            {{ [(28 * (at | float(0)) / 0.75) | round(1),
+                100 if at | float(0) < 0.35 else (100 - 34 * ([(at | float(0) - 0.35) / 0.4, 1] | min)) | round(1)] if red else none }}
+          kelvin: "{{ none if red else (2700 + 500 * (at | float(0) - 0.75) / 0.25) | round(0) | int }}"
+      - repeat:
+          for_each: "{{ lamps }}"
+          sequence:
+            - action: script.light_set
+              continue_on_error: true
+              data:
+                entity: "{{ repeat.item }}"
+                level: "{{ level }}"
+                hs: "{{ hs }}"
+                kelvin: "{{ kelvin }}"
+                fade: "{{ fade | default(55) }}"
+                priority: 1
+                hold: "{% from 'control.jinja' import param %}{{ hold | default(param('alarm_hold_minutes')) }}"
+                source: "{{ source | default('wake-up') }}"
 
   # the sunrise lights full and the bedside lamp on, as the alarm (priority 1, custom_components/house_control):
   # nothing else, a look or a light switched by hand earlier, can take them back down for the morning

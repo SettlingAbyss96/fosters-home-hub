@@ -22,7 +22,9 @@
 # new places, ones you've stopped going to, how far you range, driving, the commute and its route,
 # evenings out. Every ten minutes; packages/lately.yaml puts its lines with the rest
 rest:
-  - resource_template: "http://{{ states('input_text.hub_address') }}:10231/patterns"
+  # (Home Assistant asks once before the address is there, and looking up a host called "unknown"
+  # held its start up for 5 seconds. This box answers no straight away, and the next try has it)
+  - resource_template: "http://{{ states('input_text.hub_address') | replace('unknown', '127.0.0.1') }}:10231/patterns"
     scan_interval: 600
     timeout: 60
     sensor:

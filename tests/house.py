@@ -16,28 +16,35 @@ house.lands_short one that lands a point under each new level it's asked for (th
 from __future__ import annotations
 
 import asyncio
+import functools
 import os
 import pathlib
+import pickle
 import re
+import time
 from datetime import datetime, timedelta
+from types import SimpleNamespace
 
 from homeassistant import config as conf_util
 from homeassistant.components.light import (ATTR_BRIGHTNESS, ATTR_COLOR_TEMP_KELVIN, ATTR_HS_COLOR, ATTR_TRANSITION, ColorMode, LightEntity,
                                             LightEntityFeature)
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import STATE_OFF, STATE_ON
 from homeassistant.core import Context, HomeAssistant, ServiceCall, SupportsResponse, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import event as event_helper
 from homeassistant.helpers import label_registry as lr
 from homeassistant.helpers.template import async_load_custom_templates
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
+from homeassistant.util.async_ import get_scheduled_timer_handles
 from homeassistant.util.yaml import load_yaml_dict
 from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
     MockModule,
     MockPlatform,
-    async_fire_time_changed,
     mock_integration,
     mock_platform,
 )
@@ -134,6 +141,8 @@ class BenchLight(LightEntity):
 
     async def async_turn_on(self, **kwargs) -> None:
         self._house.light_calls.append((self.entity_id, "on", kwargs))
+        if (answer := self._house.late.get(self.entity_id)) is not None:
+            await answer.wait()
         if self.entity_id in self._house.dead:
             raise HomeAssistantError(f"{self.entity_id} didn't answer")
         self._attr_is_on = True
@@ -154,6 +163,8 @@ class BenchLight(LightEntity):
 
     async def async_turn_off(self, **kwargs) -> None:
         self._house.light_calls.append((self.entity_id, "off", kwargs))
+        if (answer := self._house.late.get(self.entity_id)) is not None:
+            await answer.wait()
         if self.entity_id in self._house.dead:
             raise HomeAssistantError(f"{self.entity_id} didn't answer")
         self._attr_is_on = False
@@ -172,6 +183,92 @@ class BenchLight(LightEntity):
         self.async_write_ha_state()
 
 
+async def _unloads(hass, entry):
+    return True
+
+
+class BenchTV:
+    """The far end of the ADB connection: wakes, goes to ambient or off, and opens apps, some trips
+    after it was asked to. It reads the commands the house sends rather than running them. With
+    says it's one fixed answer to everything instead"""
+
+    def __init__(self, hass, wake: str = "", front: str = "com.amazon.tv.launcher", slow: int = 0, says: str | None = None) -> None:
+        self.wake, self.front, self.slow, self.says = wake, front, slow, says
+        self.sent: list[str] = []
+        self.keys: list[str] = []
+        self.launched: list[str] = []
+        self.coming = None      # (trips left, what changes, to what)
+        if not (entries := hass.config_entries.async_entries("androidtv")):
+            mock_integration(hass, MockModule("androidtv", async_unload_entry=_unloads))
+            entries = [MockConfigEntry(domain="androidtv", state=ConfigEntryState.LOADED)]
+            entries[0].add_to_hass(hass)
+        entries[0].runtime_data = SimpleNamespace(aftv=self)      # a new one takes the old one's place
+
+    def soon(self, what: str, to: str) -> None:
+        self.coming = [self.slow, what, to]
+
+    async def adb_shell(self, command: str) -> str:
+        self.sent.append(command)
+        if self.says is not None:
+            return self.says
+        said = []
+        # the house's own condition, word for word: press only if it's (or isn't) like this now
+        test = re.search(r"if (! )?is '?([A-Za-z|]+)'?; then input keyevent (\w+)", command)
+        if test and bool(re.fullmatch(test[2], self.wake)) != bool(test[1]):
+            self.keys.append(test[3])
+            said += ["woken"] if "echo woken" in command else []
+            self.soon("wake", "Asleep" if test[3] == "KEYCODE_SLEEP" else ("Dreaming" if self.wake == "Awake" else "Awake"))
+        if go := re.search(r"; go (\w+)", command):
+            if self.wake != "Awake":
+                return "not-awake"
+            self.launched.append(go[1])
+            self.soon("front", re.search(r"monkey -p (\S+)", command)[1])
+        if self.coming:
+            if self.coming[0] <= 0:
+                setattr(self, self.coming[1], self.coming[2])
+                self.coming = None
+            else:
+                self.coming[0] -= 1
+        if "front()" in command:
+            return f"  mCurrentFocus=Window{{1 u0 {self.front}/x}}"
+        said.append(f"  mWakefulness={self.wake}")
+        if "dumpsys window" in command and self.wake == "Awake":
+            said.append(f"  mCurrentFocus=Window{{1 u0 {self.front}/x}}")
+        return "\n".join(said)
+
+
+# The packages don't change while the tests run, so each worker reads them once. Every house gets its
+# own copy (pickled: Home Assistant writes into the config it's given)
+@functools.cache
+def _packages() -> bytes:
+    return pickle.dumps({p.stem: {k: _plain(v) for k, v in load_yaml_dict(p).items() if k in DOMAINS}
+                         for p in sorted((CONFIG / "packages").glob("*.yaml"))}, pickle.HIGHEST_PROTOCOL)
+
+
+def _plain(v):
+    """Out of the YAML loader's own classes, which carry file and line numbers for error messages"""
+    if isinstance(v, dict):
+        return {_plain(k): _plain(x) for k, x in v.items()}
+    if isinstance(v, list):
+        return [_plain(x) for x in v]
+    return str(v) if isinstance(v, str) else v
+
+
+@functools.cache
+def _named() -> set[str]:
+    """Every domain.name written anywhere in the packages and templates"""
+    return {w for p in CONFIG.rglob("*") if p.suffix in (".yaml", ".jinja")
+            for w in re.findall(r"\b[a-z_]+\.\w+", p.read_text(encoding="utf-8"))}
+
+
+@functools.cache
+def _actions() -> set[tuple[str, str]]:
+    """Every service the packages call"""
+    return {m for p in (CONFIG / "packages").glob("*.yaml")
+            for m in re.findall(r"action: ([a-z_]+)\.([a-z_0-9]+)\s*$", p.read_text(encoding="utf-8"), re.M)}
+
+
+@functools.cache
 def defaults_from_deploy_script() -> list[tuple[str, str, dict]]:
     """The starting values tools/setup_ha.py gives the helpers, read out of it so there's one list
     (not imported: setup_ha.py reads house.toml the moment it loads)"""
@@ -194,10 +291,21 @@ class House:
         self.dead: set[str] = set()
         self.cant_fade: set[str] = set()
         self.lands_short: set[str] = set()
+        self.late: dict[str, asyncio.Event] = {}
         # what a faked service answers, by "domain.service": the cloud agent's words, say. A list is
         # one answer per call, a function works the answer out (or takes its time), an exception
         # is raised
         self.replies: dict = {}
+        # what's running in a thread (a file being read), so settle knows to wait for it
+        self.jobs: list = []
+        pool = hass.loop.run_in_executor
+
+        def run_in_executor(executor, func, *args):
+            self.jobs = [f for f in self.jobs if not f.done()]
+            self.jobs.append(job := pool(executor, func, *args))
+            return job
+
+        hass.loop.run_in_executor = run_in_executor
 
     # -- building ---------------------------------------------------------------------------------
     @classmethod
@@ -231,10 +339,13 @@ class House:
         freezer.move_to(start)
 
         # only the parts the bench sets up (voice_debug's assist_pipeline would need the whole voice stack)
-        packages = {p.stem: {k: v for k, v in load_yaml_dict(p).items() if k in DOMAINS}
-                    for p in sorted((CONFIG / "packages").glob("*.yaml"))}
-        config = await conf_util.merge_packages_config(hass, {"homeassistant": {}}, packages)
+        config = await conf_util.merge_packages_config(hass, {"homeassistant": {}}, pickle.loads(_packages()))
+        BenchTV(hass, "Asleep")
         for domain in DOMAINS:
+            if domain == "automation":
+                # in a real house no automation runs before everything's loaded. Without this one could
+                # beat a template entity it reads, about one run in twenty
+                await hass.async_block_till_done()
             assert await async_setup_component(hass, domain, config), f"{domain} didn't set up"
         await hass.async_block_till_done()
         # A state set here before the packages load takes the name, and the package's own entity
@@ -247,12 +358,12 @@ class House:
         # A template entity's id comes from its name unless default_entity_id pins it, so one whose
         # name doesn't spell its id comes up somewhere nothing reads. "Phone on the home Wi-Fi" was
         # binary_sensor.phone_on_the_home_wi_fi while everything read binary_sensor.phone_on_home_wifi
-        text = "\n".join(p.read_text(encoding="utf-8") for p in CONFIG.rglob("*") if p.suffix in (".yaml", ".jinja"))
+        named = _named()
         astray = [f"{e.entity_id} (the packages read {e.domain}.{e.unique_id})"
                   for e in er.async_get(hass).entities.values()
                   if e.platform == "template" and e.entity_id != f"{e.domain}.{e.unique_id}"
                   and f"{e.domain}.{e.unique_id}" not in house.lights
-                  and re.search(rf"\b{e.domain}\.{e.unique_id}\b", text) and not re.search(rf"\b{re.escape(e.entity_id)}\b", text)]
+                  and f"{e.domain}.{e.unique_id}" in named and e.entity_id not in named]
         assert not astray, f"package entities under ids nothing reads: {astray}"
         hass.bus.async_fire("tv_changed", {})
 
@@ -336,9 +447,7 @@ class House:
                 raise reply
             return reply
 
-        text = "\n".join(p.read_text(encoding="utf-8") for p in (CONFIG / "packages").glob("*.yaml"))
-        wanted = set(re.findall(r"action: ([a-z_]+)\.([a-z_0-9]+)\s*$", text, re.M))
-        for domain, name in wanted:
+        for domain, name in _actions():
             if domain in DOMAINS or domain in ("light", "script", "automation") or hass.services.has_service(domain, name):
                 continue
             hass.services.async_register(domain, name, record, supports_response=SupportsResponse.OPTIONAL)
@@ -384,22 +493,53 @@ class House:
         s = self.hass.states.get(entity)
         return s.attributes.get(name) if s else None
 
+    def answers_late(self, entity: str) -> asyncio.Event:
+        """A bulb that takes the command and says nothing until this is set"""
+        self.late[entity] = asyncio.Event()
+        return self.late[entity]
+
     # -- time -------------------------------------------------------------------------------------
-    async def settle(self, rounds: int = 200) -> None:
+    async def settle(self) -> None:
         """Let everything that can run, run. Not hass.async_block_till_done: that waits for every
         script to finish, and the wake-up sits in a one-minute delay that only the next tick of the
-        frozen clock lets go of, so it would wait forever"""
-        for _ in range(rounds):
+        frozen clock lets go of, so it would wait forever. This stops the moment nothing is queued:
+        the loop is only waiting on timers, and no file is still being read in a thread"""
+        loop = self.hass.loop
+        for _ in range(10000):
             await asyncio.sleep(0)
+            if loop._ready:
+                continue
+            if not (jobs := [f for f in self.jobs if not f.done()]):
+                return
+            await asyncio.wait(jobs)
+        raise AssertionError("the house never settled: something keeps queueing more work")
 
     async def advance(self, minutes: float = 0, seconds: float = 0, step: float = 30) -> None:
         total = minutes * 60 + seconds
         while total > 0:
             d = min(step, total)
             self.freezer.tick(timedelta(seconds=d))
-            async_fire_time_changed(self.hass, dt_util.utcnow())
+            self._fire_timers()
             await self.settle()
             total -= d
+
+    def _fire_timers(self) -> None:
+        """Run every timer that's due by now. The test package's async_fire_time_changed does the
+        same and builds two mocks per timer to do it, which came to more than the timers did"""
+        loop = self.hass.loop
+        # the half second is Home Assistant's own: it spreads its timers over the first 500 ms
+        at = dt_util.utcnow() + timedelta(microseconds=event_helper.RANDOM_MICROSECOND_MAX)
+        stamp = at.timestamp()
+        due = loop.time() + stamp - time.time()
+        real = event_helper.time_tracker_utcnow, event_helper.time_tracker_timestamp
+        event_helper.time_tracker_utcnow, event_helper.time_tracker_timestamp = (lambda: at), (lambda: stamp)
+        try:
+            for timer in list(get_scheduled_timer_handles(loop)):
+                if not timer.cancelled() and timer.when() <= due:
+                    timer._run()
+                    timer.cancel()
+        finally:
+            event_helper.time_tracker_utcnow, event_helper.time_tracker_timestamp = real
 
     def now(self) -> datetime:
         return dt_util.now()

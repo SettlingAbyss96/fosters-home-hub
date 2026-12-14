@@ -18,6 +18,7 @@ fills it in.
 Services:
   house_control.light_set   one light, through the gate (what script.light_set does)
   house_control.look        a look, or with dry_run its plan (what script.lights_look does)
+  house_control.tv          a shell command on the Fire TV, and what it answered
 Events, so anything can take part, the arbiter included:
   light_commanded  {entity, level, from, fade, source, priority, colour}   what was just asked of a light
   light_hold       {entity, priority, minutes, source}             nothing weaker may change it for a while
@@ -27,6 +28,7 @@ Events, so anything can take part, the arbiter included:
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from collections.abc import Callable
@@ -71,6 +73,9 @@ PARAMS = [
     "bedtime_without_plan", "wake_without_plan", "stand_in_band", "accent_on_from",
 ]
 LAYER_LABELS = ("light_ambient", "light_task", "light_accent")
+# how long a command waits for the one before it to the same light. Most answer inside 0.8 s and the
+# slowest dimmer has taken 3, and one that isn't answering at all shouldn't hold up the next try
+IN_ORDER_SECONDS = 3
 
 CONFIG_SCHEMA = vol.Schema(
     {DOMAIN: vol.Schema({vol.Optional("looks", default={}): {cv.string: dict}})},
@@ -85,6 +90,9 @@ LOOK_SCHEMA = vol.Schema({
     vol.Required("look"): ANY,
     **{vol.Optional(k): ANY for k in ("transition", "dry_run", "only_on", "priority", "override", "layers", "blend")},
 })
+
+TV = "media_player.fire_tv"
+TV_SCHEMA = vol.Schema({vol.Required("command"): cv.string})
 
 
 def truthy(v: Any) -> bool:
@@ -214,6 +222,7 @@ class Core:
         self._watchers: list[Callable[[], None]] = []
         self.belief_listeners: list[Callable[[float], None]] = []   # binary_sensor.asleep
         self._flush_pending = False
+        self.sending: dict[str, asyncio.Task] = {}      # the last command on its way to each light
 
     # -- time and the record ------------------------------------------------------------------
     @staticmethod
@@ -340,7 +349,10 @@ class Core:
 
     async def light_set(self, data: dict, context: Context) -> dict:
         """The gate, the record, then the light. A hold from something stronger stops it here; what's
-        asked goes on record before the light hears of it, so its answer is never taken for a hand"""
+        asked goes on record before the light hears of it, so its answer is never taken for a hand.
+        Nobody waits for the bulb: it takes 0.1 to 0.8 s to answer, a routine with four lights to do
+        one after the other stood there for all of them, and no caller ever used the answer (a light
+        that doesn't take a command is logged, in _light). So done means it's on its way"""
         p, view = self.p, self.view
         entity = data["entity"]
         level = number(data.get("level"))
@@ -375,8 +387,21 @@ class Core:
                                                      "source": who, "priority": pr,
                                                      "colour": hs is not None and level > 0}, context=context)
 
+        self.sending[entity] = self.hass.async_create_task(self._guarded(self._send(
+            entity, level, can_dim, hs, kelvin, fade, context, after=self.sending.get(entity))), eager_start=True)
+
+        hold = fraction(data.get("hold"))
+        if hold > 0:
+            self.hold(entity, pr, hold, who, context)
+        return {"done": True}
+
+    async def _send(self, entity: str, level: float, can_dim: bool, hs: Any, kelvin: Any, fade: float,
+                    context: Context, after: asyncio.Task | None) -> None:
+        """What actually goes to the light, after whatever was sent to it just before"""
+        if after is not None and not after.done():
+            await asyncio.wait([after], timeout=IN_ORDER_SECONDS)
+        view = self.view
         target = {"entity_id": entity}
-        brightness_now = view.attr(entity, "brightness") if view.is_on(entity) and view.attr(entity, "brightness") else 3
         if level == 0:
             await self._light("turn_off", {**target, "transition": fade}, context)
         elif can_dim and (hs is not None or kelvin is not None):
@@ -389,19 +414,15 @@ class Core:
             # milliseconds after a colour change can reboot that same lamp. Colour lamps often claim
             # a range far wider than they really do (that Govee says 15 to 6535 K and goes to about
             # 2200), and the floor keeps the light comparable
+            brightness_now = view.attr(entity, "brightness") if view.is_on(entity) and view.attr(entity, "brightness") else 3
             colour = ({"hs_color": hs} if hs is not None
-                      else {"color_temp_kelvin": min(max(number(kelvin), int(p["kelvin_floor"])), 6500)})
+                      else {"color_temp_kelvin": min(max(number(kelvin), int(self.p["kelvin_floor"])), 6500)})
             await self._light("turn_on", {**target, **colour, "brightness": brightness_now, "transition": 0}, context)
             await self._light("turn_on", {**target, "brightness_pct": level, "transition": fade}, context)
         elif can_dim:
             await self._light("turn_on", {**target, "brightness_pct": level, "transition": fade}, context)
         else:
             await self._light("turn_on", target, context)
-
-        hold = fraction(data.get("hold"))
-        if hold > 0:
-            self.hold(entity, pr, hold, who, context)
-        return {"done": True}
 
     # -- a look -------------------------------------------------------------------------------
     def plan_times(self, now: datetime) -> tuple[datetime, datetime]:
@@ -455,16 +476,16 @@ class Core:
                     held[i["entity"]] = self.held_text(h)
             return {"look": data.get("look"), "transition": fade, "plan": lights, "held": held}
 
-        # every light on its own, all at once and not waited on, so one that doesn't answer (a plug
-        # whose Matter session dropped can take 39 seconds to give up) only holds up itself. Each
-        # one's gate and record happen before this goes on to the next
+        # every light on its own, all at once and not waited on (light_set never waits), so one that
+        # doesn't answer (a plug whose Matter session dropped can take 39 seconds to give up) only
+        # holds up itself
         no_dim = set(view.labelled("light_no_dim"))
         for i in lights:
-            self.hass.async_create_task(self._guarded(self.light_set({
+            await self._guarded(self.light_set({
                 "entity": i["entity"], "level": i["level"], "dims": i["dims"],
                 "hs": hs if i["colour"] else None, "kelvin": i["kelvin"] if i["ct"] else None,
                 "fade": 0 if i["entity"] in no_dim else fade, "priority": pr, "override": override,
-                "source": f"look {name}"}, context)), eager_start=True)
+                "source": f"look {name}"}, context))
         if name != "welcome":
             await self.hass.services.async_call("input_text", "set_value",
                                                 {"entity_id": "input_text.lights_look", "value": name},
@@ -484,6 +505,32 @@ def _float(v: Any, default: float) -> float:
         return float(v)
     except (TypeError, ValueError):
         return default
+
+
+async def tv(hass: HomeAssistant, command: str, context: Context) -> str:
+    """A shell command on the Fire TV, over the ADB connection the androidtv integration already has.
+    Its own adb_command service reads the whole TV again before it comes back, which is 850 ms on top
+    of a command that takes 25, and every check after every key press paid it. So this asks the
+    connection itself, and goes through the service if it can't find it (a Home Assistant update that
+    moved it, say), slower and otherwise the same. No answer is an empty one"""
+    link = next((e.runtime_data.aftv for e in hass.config_entries.async_loaded_entries("androidtv")
+                 if hasattr(getattr(e, "runtime_data", None), "aftv")), None)
+    if link is not None:
+        for _ in range(2):
+            try:
+                return (await link.adb_shell(command) or "").strip()
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.info("the TV didn't answer: %s", err or type(err).__name__)
+                # someone else had the connection for three seconds, so this never went out. Anything
+                # else may have, and half of these are key presses, so it doesn't go twice
+                if type(err).__name__ != "LockNotAcquiredException":
+                    break
+        return ""
+    if hass.states.get(TV) is None or not hass.services.has_service("androidtv", "adb_command"):
+        return ""
+    await hass.services.async_call("androidtv", "adb_command", {"entity_id": TV, "command": command},
+                                   blocking=True, context=context)
+    return str((hass.states.get(TV).attributes.get("adb_response")) or "").strip()
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
@@ -510,6 +557,10 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async def look(call: ServiceCall) -> ServiceResponse:
         return await core.look(dict(call.data), call.context)
 
+    async def tv_command(call: ServiceCall) -> ServiceResponse:
+        return {"answer": await tv(hass, call.data["command"], call.context)}
+
+    hass.services.async_register(DOMAIN, "tv", tv_command, TV_SCHEMA, SupportsResponse.OPTIONAL)
     hass.services.async_register(DOMAIN, "light_set", light_set, LIGHT_SET_SCHEMA, SupportsResponse.OPTIONAL)
     hass.services.async_register(DOMAIN, "look", look, LOOK_SCHEMA, SupportsResponse.OPTIONAL)
 

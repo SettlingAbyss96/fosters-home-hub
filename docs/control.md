@@ -490,7 +490,10 @@ light's answer could beat the record there, and look exactly like a hand at the 
 
 So the core is Python now, a small integration kept in the repo (`custom_components/house_control`)
 and loaded like any other, no HACS. The arbiter writes a command down and sends it in the same step,
-so there's nothing to wait for. `script.light_set` and `script.lights_look` kept their names and
+so there's nothing to wait for. It doesn't wait for the bulb either. A Matter bulb takes 0.1 to 0.8 s
+to answer, every routine used to stand there for each of its lights in turn, and nothing ever read the
+answer. Now a command is on its way 3 ms after it's asked for, where it was 400, and a second one to
+the same light waits for the first (3 s at the most), so they still land in order. `script.light_set` and `script.lights_look` kept their names and
 fields, the entities kept their ids and their history (they move over from the template integration
 the first time it starts), and the settings stayed in `param()`, so the rest of the house never
 noticed. Neither did the scenario tests, which is the whole point of having them. Only the blocks'

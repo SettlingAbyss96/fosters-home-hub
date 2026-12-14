@@ -94,7 +94,7 @@ input_boolean:
 
 rest:
   - resource_template: >-
-      http://{{ states('input_text.hub_address') }}:10231/car?units={{ 'mi' if state_attr('sensor.car_range', 'unit_of_measurement') == 'mi' else 'km' }}&tunit={{ 'F' if 'F' in (state_attr('weather.forecast_home', 'temperature_unit') or '') else 'C' }}
+      http://{{ states('input_text.hub_address') | replace('unknown', '127.0.0.1') }}:10231/car?units={{ 'mi' if state_attr('sensor.car_range', 'unit_of_measurement') == 'mi' else 'km' }}&tunit={{ 'F' if 'F' in (state_attr('weather.forecast_home', 'temperature_unit') or '') else 'C' }}
     scan_interval: 300
     timeout: 30
     sensor:

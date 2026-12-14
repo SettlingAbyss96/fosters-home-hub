@@ -254,32 +254,14 @@ script:
           sequence:
             - variables:
                 p: "{{ (repeat.index - 1) / 20 }}"
-            - repeat:
-                for_each: "{{ dawn }}"
-                sequence:
-                  - if: "{{ p | float(0) < 0.75 }}"
-                    then:
-                      - action: script.light_set
-                        continue_on_error: true
-                        data:
-                          entity: "{{ repeat.item }}"
-                          level: "{{ (2 + 58 * (p | float(0) / 0.75) ** 1.5) | round(0) | int }}"
-                          hs: "{{ [(28 * (p | float(0)) / 0.75) | round(1), 100 if p | float(0) < 0.35 else (100 - 34 * ([(p | float(0) - 0.35) / 0.4, 1] | min)) | round(1)] }}"
-                          fade: 0
-                          priority: 1
-                          hold: "{{ gap / 60 + 2 }}"
-                          source: preview
-                    else:
-                      - action: script.light_set
-                        continue_on_error: true
-                        data:
-                          entity: "{{ repeat.item }}"
-                          level: "{{ (60 + 40 * (p | float(0) - 0.75) / 0.25) | round(0) | int }}"
-                          kelvin: "{{ (2700 + 500 * (p | float(0) - 0.75) / 0.25) | round(0) | int }}"
-                          fade: 0
-                          priority: 1
-                          hold: "{{ gap / 60 + 2 }}"
-                          source: preview
+            - action: script.wake_up_dawn_lamps
+              continue_on_error: true
+              data:
+                lamps: "{{ dawn }}"
+                p: "{{ p }}"
+                fade: 0
+                hold: "{{ gap / 60 + 2 }}"
+                source: preview
             # the sunrise lights: off while a dawn lamp has the room, then 28% to full, squared
             - variables:
                 start: "{{ 0.4 if dawn | count > 0 else 0 }}"

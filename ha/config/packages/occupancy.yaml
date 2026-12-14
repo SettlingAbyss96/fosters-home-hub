@@ -71,41 +71,28 @@ template:
       - trigger: time_pattern
         minutes: "/1"
         id: tick
+    action:
+      - variables:
+          labels: {'hub': 'the Hub saw someone', 'light': 'a light switched at the wall', 'tv': 'the TV came on',
+                   'laptop': 'typing at the «computer»', 'voice': 'someone talked to Jarvis', 'said': "I'm up", 'room_door': 'a door inside opened or closed'}
+          # where the wasp in the box is now, and since when
+          box: >-
+            {% from 'estimates.jinja' import occupancy_next %}
+            {{ occupancy_next('inside' if trigger.id in labels else trigger.id, labels.get(trigger.id, '')) | from_json }}
     binary_sensor:
       - name: "Someone home"
         unique_id: someone_home
         icon: mdi:home-account
         device_class: occupancy
         state: >-
-          {% from 'estimates.jinja' import occupancy_next %}
-          {% set labels = {'hub': 'the Hub saw someone', 'light': 'a light switched at the wall', 'tv': 'the TV came on',
-                           'laptop': 'typing at the «computer»', 'voice': 'someone talked to Jarvis', 'said': "I'm up", 'room_door': 'a door inside opened or closed'} %}
-          {% set kind = 'inside' if trigger.id in labels else trigger.id %}
-          {% set p = occupancy_next(kind, labels.get(trigger.id, '')) | from_json %}
           {% set door = states('binary_sensor.front_door') %}
-          {% if door not in ['on', 'off'] or p.phase == 'unknown' %}{{ is_state('person.resident', 'home') }}
-          {% else %}{{ p.phase in ['in', 'checking'] or is_state('binary_sensor.front_door', 'on') }}{% endif %}
+          {% if door not in ['on', 'off'] or box.phase == 'unknown' %}{{ is_state('person.resident', 'home') }}
+          {% else %}{{ box.phase in ['in', 'checking'] or door == 'on' }}{% endif %}
         attributes:
-          phase: >-
-            {% from 'estimates.jinja' import occupancy_next %}
-            {% set labels = {'hub': 'the Hub saw someone', 'light': 'a light switched at the wall', 'tv': 'the TV came on',
-                             'laptop': 'typing at the «computer»', 'voice': 'someone talked to Jarvis', 'said': "I'm up", 'room_door': 'a door inside opened or closed'} %}
-            {{ (occupancy_next('inside' if trigger.id in labels else trigger.id, labels.get(trigger.id, '')) | from_json).phase }}
-          door_closed_at: >-
-            {% from 'estimates.jinja' import occupancy_next %}
-            {% set labels = {'hub': 'the Hub saw someone', 'light': 'a light switched at the wall', 'tv': 'the TV came on',
-                             'laptop': 'typing at the «computer»', 'voice': 'someone talked to Jarvis', 'said': "I'm up", 'room_door': 'a door inside opened or closed'} %}
-            {{ (occupancy_next('inside' if trigger.id in labels else trigger.id, labels.get(trigger.id, '')) | from_json).door_closed_at }}
-          last_inside: >-
-            {% from 'estimates.jinja' import occupancy_next %}
-            {% set labels = {'hub': 'the Hub saw someone', 'light': 'a light switched at the wall', 'tv': 'the TV came on',
-                             'laptop': 'typing at the «computer»', 'voice': 'someone talked to Jarvis', 'said': "I'm up", 'room_door': 'a door inside opened or closed'} %}
-            {{ (occupancy_next('inside' if trigger.id in labels else trigger.id, labels.get(trigger.id, '')) | from_json).last_inside }}
-          why: >-
-            {% from 'estimates.jinja' import occupancy_next %}
-            {% set labels = {'hub': 'the Hub saw someone', 'light': 'a light switched at the wall', 'tv': 'the TV came on',
-                             'laptop': 'typing at the «computer»', 'voice': 'someone talked to Jarvis', 'said': "I'm up", 'room_door': 'a door inside opened or closed'} %}
-            {{ (occupancy_next('inside' if trigger.id in labels else trigger.id, labels.get(trigger.id, '')) | from_json).why }}
+          phase: "{{ box.phase }}"
+          door_closed_at: "{{ box.door_closed_at }}"
+          last_inside: "{{ box.last_inside }}"
+          why: "{{ box.why }}"
 
 automation:
   # In without the phone: the house is Away, the door opened in the last ten minutes, and something

@@ -18,9 +18,9 @@ fire_tv in house.toml), so nothing new has to be allowed on the TV. Standard lib
                                tools/tv-soundcheck.sh), for tools/sound_check.py. remove-soundcheck
                                takes it off again
 
-Home Assistant reads the TV every few seconds for sensor.tv_status, and each command's answer lands in
-the same attribute, so every command here ends with a marker and gets read back straight away, again
-if the house's own poll got there first.
+Every command goes through house_control.tv (ha/config/custom_components/house_control), which hands
+back what the TV said to that command and nothing else, and ends with a marker, so "it said nothing"
+and "it didn't answer" don't look the same.
 """
 import base64
 import hashlib
@@ -45,7 +45,6 @@ def _house(key, default):
 
 URL = os.environ.get("HA_URL") or _house("home_assistant.url", "http://homeassistant.local")
 URL = URL.rstrip("/")
-TV = "media_player.fire_tv"
 sys.path.insert(0, str(ROOT / "tools"))
 import house  # noqa: E402
 
@@ -72,13 +71,11 @@ def post(path, body):
 
 def run(cmd):
     mark = "END" + uuid.uuid4().hex[:8]
-    for _ in range(8):
-        post("api/services/androidtv/adb_command", {"entity_id": TV, "command": f"{cmd}; echo {mark}"})
-        out = post("api/template", {"template": f"{{{{ state_attr('{TV}', 'adb_response') }}}}"})
-        if mark in out:
-            return out.split(mark)[0].strip()
-        time.sleep(0.3)
-    raise SystemExit(f"no answer from the TV to: {cmd}")
+    reply = json.loads(post("api/services/house_control/tv?return_response", {"command": f"{cmd}; echo {mark}"}))
+    out = reply["service_response"]["answer"]
+    if mark not in out:
+        raise SystemExit(f"no answer from the TV to: {cmd}")
+    return out.split(mark)[0].strip()
 
 
 def read_list():

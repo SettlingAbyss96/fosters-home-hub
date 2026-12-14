@@ -19,6 +19,8 @@ REPO = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "hub"))
 import hub_journal as j  # noqa: E402
 
+from house import BenchTV  # noqa: E402
+
 HOME = (40.0, -75.0)
 NOW = datetime(2026, 10, 27, 18, 30).timestamp()      # a Tuesday evening
 DAY = j.DAY
@@ -369,6 +371,7 @@ async def welcome(house):
 async def test_after_the_welcome_jarvis_asks_and_lets_me_ramble(house_at):
     # the voice pipeline ends the turn at the first pause, so the Hub listens itself
     house = await house_at(f"{TUESDAY} 19:30", {"input_select.house_mode": "Evening", "media_player.fire_tv": "on"})
+    tv = BenchTV(house.hass, says="mWakefulness=Awake")
     house.replies["rest_command.journal_ask"] = ASK
     house.replies["rest_command.journal_listen"] = heard(
         "Good, we shipped the release. Then, I don't know, the afternoon just went on meetings.",
@@ -387,7 +390,7 @@ async def test_after_the_welcome_jarvis_asks_and_lets_me_ramble(house_at):
     assert any(house.said(w) for w in ("Noted.", "Written down.", "In the journal.", "Duly noted."))
     shown = house.attr("sensor.journal", "entries")
     assert shown[-1]["places"] == "Work and Lamplight Coffee" and "too loud to work" in shown[-1]["answer"], "on the Routines page"
-    ducks = [c.data["command"] for c in house.called("androidtv.adb_command") if "media_session volume" in c.data.get("command", "")]
+    ducks = [c for c in tv.sent if "media_session volume" in c]
     assert ducks and "echo" in ducks[0] and "read v d" in ducks[-1], "the TV quiet while it listens, and back after"
 
 

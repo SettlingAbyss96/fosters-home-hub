@@ -196,10 +196,14 @@ script:
         continue_on_error: true
       - if: "{{ states('sensor.tv_status') not in ['Off', 'Unreachable'] }}"
         then:
-          - action: script.tv_power
-            data:
-              power: "off"
+          # started and not waited for: the TV takes its seconds, the rest goes on
+          - action: script.turn_on
             continue_on_error: true
+            target:
+              entity_id: script.tv_power
+            data:
+              variables:
+                power: "off"
       - variables:
           vacuum_ready: >-
             {# the house's own record (packages/vacuum.yaml) or the robot's, whichever is later #}
@@ -308,10 +312,13 @@ script:
         data:
           mode: natural
           by: routine
-      # let the mode's own look go first, then the lamps on top
+      # let the mode's own look go first, then the lamps on top. Once the look has gone out that's
+      # settled, since commands to one light land in the order they were sent (house_control). It used
+      # to be a flat two seconds, standing in the doorway
       - wait_template: "{{ not is_state('input_select.house_mode', 'Away') }}"
         timeout: 5
-      - delay: 2
+      - wait_template: "{{ is_state('input_text.lights_look', states('input_select.house_mode') | lower) }}"
+        timeout: 2
       # the welcome look can be switched off (packages/controls.yaml); the mode change above can't,
       # the house has to know you're back
       - if: "{{ is_state('input_boolean.auto_welcome', 'on') }}"
