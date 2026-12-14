@@ -7,8 +7,6 @@ here, so the tests run in a blink.
 
 from __future__ import annotations
 
-import math
-
 
 def bayes_step(b: float, stay: float, enter: float, ratio: float) -> float:
     """One step of a two-state Bayes filter. b is the belief the hidden state is "on" (asleep, say)
@@ -35,39 +33,6 @@ def schmitt(x: float, on: float, off: float, was_on: bool) -> bool:
     if x <= off:
         return False
     return was_on
-
-
-def lowpass(prev: float | None, x: float, dt: float, tau: float) -> float:
-    """First-order low-pass, discretised exactly: the output moves toward the input by
-    1 - exp(-dt / tau), so an uneven update rate doesn't change the filter. Starts at the input"""
-    if prev is None:
-        return float(x)
-    a = 1 - math.exp(-dt / max(tau, 0.001))
-    return round(prev + a * (x - prev), 6)
-
-
-def rate(prev: float, x: float, dt: float) -> float:
-    """Change per second. It amplifies noise, so low-pass the signal first"""
-    return round((x - prev) / max(dt, 0.001), 6)
-
-
-def pid(sp: float, pv: float, state: dict | None, dt: float, kp: float, ki: float, kd: float,
-        lo: float, hi: float) -> dict:
-    """One PID step. state is what this returned last time (None to start). The integral only grows
-    while the output isn't pinned at a limit (conditional integration, the simplest anti-windup),
-    and the derivative is on the measurement, not the error, so a setpoint change doesn't kick the
-    output. Returns {"u": output, "i": integral, "pv": measurement}"""
-    s = state or {}
-    err = sp - pv
-    i = float(s.get("i", 0.0))
-    last_pv = float(s.get("pv", pv))
-    d = -(pv - last_pv) / max(dt, 0.001)
-    i_new = i + err * dt
-    u_try = kp * err + ki * i_new + kd * d
-    pinned = (u_try > hi and err > 0) or (u_try < lo and err < 0)
-    i_used = i if pinned else i_new
-    u = kp * err + ki * i_used + kd * d
-    return {"u": round(min(max(u, lo), hi), 4), "i": round(i_used, 6), "pv": float(pv)}
 
 
 def smoothstep(x: float) -> float:

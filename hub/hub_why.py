@@ -28,7 +28,7 @@ ask yourself looking back at the week, with the week actually in front of it.
 import math
 import statistics
 from collections import defaultdict
-from datetime import datetime, timedelta
+from datetime import datetime
 
 DAY = 86400.0
 P = ["sleep", "home"]

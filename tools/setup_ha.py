@@ -1211,7 +1211,7 @@ def step_exposure():
             "script.tv_open_app", "script.tv_power", "script.tv_volume", "script.tv_mute", "media_player.fire_tv",
             "remote.fire_tv_remote", "binary_sensor.tv_picture", "binary_sensor.tv_muted", "input_boolean.jarvis_muted",
             "script.lights_look", "script.light_set", "script.house_mode_set", "script.arriving_home", "script.approaching_home",
-            "script.welcome_home", "script.welcome_home_prepare", "script.home_wifi_joined", "script.home_wifi_left",
+            "script.welcome_home", "script.welcome_home_prepare", "script.jarvis_writes", "script.home_wifi_joined", "script.home_wifi_left",
             "timer.arrival_window", "timer.arrival_door", "timer.arrival_greeting", "sensor.natural_house_mode",
             "script.morning_briefing_text", "script.morning_briefing", "script.morning_briefing_prepare", "script.tell_resident",
             "input_text.lights_look", "input_text.home_wifi", "input_text.hub_address", "input_text.news",
@@ -1249,9 +1249,12 @@ def step_calendar():
 def step_dashboards():
     """The home dashboard is made from house.toml and what's in Home Assistant (tools/dashboard.py),
     then every dashboard in ha/dashboards/ is saved over whatever's there, so edits belong in the
-    generator or the file"""
+    generator or the file. A house can make its own too, with an ha/dashboards/build.py of its own"""
     out = housefile.build_dir() / "dashboards"
     subprocess.run([sys.executable, str(HERE / "dashboard.py"), "--out", str(out)], check=True, stdout=subprocess.DEVNULL)
+    own = housefile.home() / "ha" / "dashboards" / "build.py"
+    if housefile.outside() and own.exists():
+        subprocess.run([sys.executable, str(own), "--out", str(out)], check=True)
     files = {f.name: f for f in (ROOT / "ha" / "dashboards").glob("*.json")}
     files.update({f.name: f for f in out.glob("*.json")})
     if housefile.outside():

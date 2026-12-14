@@ -542,72 +542,37 @@ script:
             and don't offer anything.
             Notes: {{ notes | trim }}
           who: "{{ state_attr('person.resident', 'friendly_name') or 'The resident' }}"
-          kit: {}
-          words: ""
-      # the kit, from the digest on the Hub, when there's a Hub address and a writer for it
-      - if: "{{ states.ai_task.jarvis_writer is not none and not is_state('ai_task.jarvis_writer', 'unavailable') and states('input_text.hub_address') not in ['', 'unknown', 'unavailable'] }}"
-        then:
-          - action: rest_command.digest_kit
-            continue_on_error: true
-            data:
-              late: "{{ 1 if late else 0 }}"
-              name: "{{ who }}"
-            response_variable: digest
-          - variables:
-              kit: >-
-                {% set c = (digest if digest is defined and digest is mapping else {}).get('content') %}
-                {{ c if c is mapping and c.get('kit') and c.get('brief') else {} }}
-          - if: "{{ kit | length > 0 }}"
-            then:
-              - action: ai_task.generate_data
-                continue_on_error: true
-                data:
-                  task_name: welcome home
-                  entity_id: ai_task.jarvis_writer
-                  instructions: >-
-                    You are Jarvis, the home's assistant, in the spirit of J.A.R.V.I.S. from Iron Man:
-                    composed, precise, loyal, with a dry wit used sparingly. {{ who }} is about to walk in
-                    the front door, at {{ now().strftime('%-I:%M %p on %A') }}. Write exactly what you'll
-                    say out loud as they come in, and nothing else, «calling them "sir"|calling them {{ who }} if anything»:
-                    {{ 'two or three short spoken sentences, it is late' if late else kit.get('length') }}.
-                    Talk about the material below, all of it, the way the brief says, and no other news.
-                    Say it the way a person would out loud: no lists, links or headlines read out word
-                    for word, numbers the way you'd say them, and who's behind each thing ("Doomberg
-                    reckons", "on r/klippers this week"). If one of the house notes is worth a line, say
-                    it, otherwise leave them out. Tell the news straight, bad as well as good: if stocks slid on interest rate
-                    worries, say they slid and why, because that's what they'll want to know, and say
-                    who argues what, leaving the decisions to them. Calm and plain, no hype and no
-                    doom-mongering. What stays out is the house's upkeep: no maintenance reminders or
-                    chores (the printers, the vacuum), which they already know about and have in hand, and nothing
-                    about sleep, health or how long the day was. Don't end on a question and don't offer
-                    anything.
-                    House notes: {{ notes | trim }}
-
-                    {{ kit.get('brief') }}
-                response_variable: wrote
-              - variables:
-                  words: >-
-                    {% set w = (wrote if wrote is defined and wrote is mapping else {}).get('data') %}
-                    {{ w | trim if w is string else '' }}
-      # no kit, or nothing written from it: the cloud agent looks the news up, the old way
-      - if: "{{ words | length <= 20 and states.conversation.jarvis_cloud is not none and not is_state('conversation.jarvis_cloud', 'unavailable') }}"
-        then:
-          - variables:
-              kit: {}
-          - action: conversation.process
-            continue_on_error: true
-            data:
-              agent_id: conversation.jarvis_cloud
-              text: "{{ ask }}"
-            response_variable: said
-          - variables:
-              words: >-
-                {{ ((said if said is defined and said is mapping else {}).get('response') or {}).get('speech', {}).get('plain', {}).get('speech', '') | trim }}
+      - action: script.jarvis_writes
+        continue_on_error: true
+        data:
+          task: welcome home
+          late: "{{ 1 if late else 0 }}"
+          who: "{{ who }}"
+          opening: >-
+            {{ who }} is about to walk in
+            the front door, at {{ now().strftime('%-I:%M %p on %A') }}. Write exactly what you'll
+            say out loud as they come in, and nothing else, «calling them "sir"|calling them {{ who }} if anything»:
+            {{ 'two or three short spoken sentences, it is late' if late else 'LENGTH' }}.
+            Talk about the material below, all of it, the way the brief says, and no other news.
+            Say it the way a person would out loud: no lists, links or headlines read out word
+            for word, numbers the way you'd say them, and who's behind each thing ("Doomberg
+            reckons", "on r/klippers this week"). If one of the house notes is worth a line, say
+            it, otherwise leave them out.
+          leave_out: >-
+            , and nothing
+            about sleep, health or how long the day was. Don't end on a question and don't offer
+            anything.
+            House notes: {{ notes | trim }}
+          ask: "{{ ask }}"
+        response_variable: wrote
+      - variables:
+          words: "{{ (wrote if wrote is defined and wrote is mapping else {}).get('words', '') }}"
+          kit: "{{ (wrote if wrote is defined and wrote is mapping else {}).get('kit', '') }}"
       - condition: "{{ words | length > 20 and '(no reply)' not in words }}"
       - event: welcome_home_words
         event_data:
           text: "{{ words }}"
-          kit: "{{ kit.get('kit', '') }}"
+          kit: "{{ kit }}"
 
 automation:
   - id: presence_leaving

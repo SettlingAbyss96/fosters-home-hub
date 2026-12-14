@@ -1,5 +1,5 @@
 """The control core's pieces on their own (ha/config/custom_components/house_control): the
-arithmetic blocks, a PID loop closed around a simulated room, the arbiter's gate and its idea of a
+arithmetic blocks, the arbiter's gate and its idea of a
 hand at the switch, the light curve and one step of the asleep filter. Plain Python with any clock
 the test likes, so they're known to work before anything real depends on them."""
 
@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from custom_components.house_control.arbiter import Arbiter, real_change
 from custom_components.house_control.asleep import Seen, asleep_next
-from custom_components.house_control.blocks import bayes_step, lowpass, pid, schmitt
+from custom_components.house_control.blocks import bayes_step, schmitt
 from custom_components.house_control.curve import bed_and_wake, calm_from, light_curve
 
 from house import TZ
@@ -40,41 +40,6 @@ def test_schmitt_doesnt_chatter():
         state = schmitt(x, 0.85, 0.35, state)
         out.append(state)
     assert out == [False, True, True, True, False, False]
-
-
-def test_lowpass_step_response():
-    # from 0, a step to 100: one time constant in (10 steps of 6 s, tau 60 s) a first-order filter
-    # is 63.2% of the way there
-    y = 0.0
-    for _ in range(10):
-        y = lowpass(y, 100, 6, 60)
-    assert y == pytest.approx(63.2, abs=0.2)
-
-
-def simulate(setpoints, kp=2.0, ki=0.05, kd=0.0, dt=10.0, tau=120.0):
-    """A first-order room: y moves toward the controller's output with a 2-minute time constant"""
-    y, state, trace = 20.0, None, []
-    for sp in setpoints:
-        state = pid(sp, y, state, dt, kp, ki, kd, 0, 100)
-        y += (state["u"] - y) * (dt / tau)
-        trace.append((y, state["u"]))
-    return trace
-
-
-def test_pid_settles_without_offset():
-    trace = simulate([50.0] * 150)
-    y, _ = trace[-1]
-    assert y == pytest.approx(50.0, abs=0.5), "the integral takes the offset out"
-    assert all(0 <= u <= 100 for _, u in trace)
-
-
-def test_pid_doesnt_wind_up():
-    # ask for the impossible for a long time, then something reasonable: with windup the integral
-    # would have piled up and the room would sail far past 50
-    trace = simulate([150.0] * 60 + [50.0] * 150)
-    after = [y for y, _ in trace[60:]]
-    assert max(after) < 105, "no big overshoot from a wound-up integral"
-    assert after[-1] == pytest.approx(50.0, abs=1.0)
 
 
 def test_the_gate():

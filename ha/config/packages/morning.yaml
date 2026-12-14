@@ -307,8 +307,6 @@ script:
         response_variable: house
       - variables:
           who: "{{ state_attr('person.resident', 'friendly_name') or 'The resident' }}"
-          kit: {}
-          words: ""
           ask: >-
             {% set name = state_attr('person.resident', 'friendly_name') or 'The resident' %}
             {% set news = states('input_text.news') %}
@@ -325,77 +323,42 @@ script:
             interest rate worries is worth knowing. Calm and plain, no hype and no doom-mongering. Nothing about the
             house's maintenance or chores, no reminders. Mention last night's sleep only if the notes do. Don't end on a question and
             don't offer anything. Notes: {{ (house.notes | trim) or 'Nothing in particular.' }}
-      # the kit, from the digest on the Hub, when there's a Hub address and a writer for it
-      - if: "{{ states.ai_task.jarvis_writer is not none and not is_state('ai_task.jarvis_writer', 'unavailable') and states('input_text.hub_address') not in ['', 'unknown', 'unavailable'] }}"
-        then:
-          - action: rest_command.digest_kit
-            continue_on_error: true
-            data:
-              occasion: morning
-              late: 0
-              name: "{{ who }}"
-            response_variable: digest
-          - variables:
-              kit: >-
-                {% set c = (digest if digest is defined and digest is mapping else {}).get('content') %}
-                {{ c if c is mapping and c.get('kit') and c.get('brief') else {} }}
-          - if: "{{ kit | length > 0 }}"
-            then:
-              - action: ai_task.generate_data
-                continue_on_error: true
-                data:
-                  task_name: morning briefing
-                  entity_id: ai_task.jarvis_writer
-                  instructions: >-
-                    You are Jarvis, the home's assistant, in the spirit of J.A.R.V.I.S. from Iron Man:
-                    composed, precise, loyal, with a dry wit used sparingly. It's
-                    {{ now().strftime('%-I:%M %p on %A') }} and {{ who }} is getting up. Write exactly
-                    what you'll say out loud as the morning briefing, and nothing else,
-                    «calling them "sir"|calling them {{ who }} if anything». Start with "Good morning«, sir»."
-                    Then three things, in the order the
-                    brief asks for: the day ahead from its notes (the weather, the calendar, and last
-                    night's sleep if the notes have it, honestly, good or bad, with the comparison if the
-                    notes give one and no advice) in a sentence or two; what came through overnight
-                    from its notes, the phone's notifications included, in a sentence or two, calmly and
-                    in plain words, leaving out anything that's plainly over and saying nothing if nothing
-                    came through; and the material below, {{ kit.get('length') }}, the way the brief says.
-                    Say it the way a person would out loud: no lists, links or headlines read out word for
-                    word, numbers the way you'd say them, and who's behind each thing. Tell the news straight, bad as well as good: if stocks slid on interest rate
-                    worries, say they slid and why, because that's what they'll want to know, and say
-                    who argues what, leaving the decisions to them. Calm and plain, no hype and no
-                    doom-mongering. What stays out is the house's upkeep: no maintenance reminders or
-                    chores (the printers, the vacuum), which they already know about and have in hand.
-                    Last night's sleep only if the notes have it. Don't end on a question and don't offer
-                    anything.
-                    The day ahead: {{ house.day | trim or 'Nothing in particular.' }}
-                    Overnight: {{ house.overnight | trim or 'Nothing came through.' }}
-
-                    {{ kit.get('brief') }}
-                response_variable: wrote
-              - variables:
-                  words: >-
-                    {% set w = (wrote if wrote is defined and wrote is mapping else {}).get('data') %}
-                    {{ w | trim if w is string else '' }}
-      # no kit, or nothing written from it: the cloud agent looks the news up, the old way
-      - if: "{{ words | length <= 20 and states.conversation.jarvis_cloud is not none and not is_state('conversation.jarvis_cloud', 'unavailable') }}"
-        then:
-          - variables:
-              kit: {}
-          - action: conversation.process
-            continue_on_error: true
-            data:
-              agent_id: conversation.jarvis_cloud
-              text: "{{ ask }}"
-            response_variable: said
-          - variables:
-              words: >-
-                {{ ((said if said is defined and said is mapping else {}).get('response') or {}).get('speech', {}).get('plain', {}).get('speech', '') | trim }}
+      - action: script.jarvis_writes
+        continue_on_error: true
+        data:
+          task: morning briefing
+          late: "0"
+          who: "{{ who }}"
+          opening: >-
+            It's
+            {{ now().strftime('%-I:%M %p on %A') }} and {{ who }} is getting up. Write exactly
+            what you'll say out loud as the morning briefing, and nothing else,
+            «calling them "sir"|calling them {{ who }} if anything». Start with "Good morning«, sir»."
+            Then three things, in the order the
+            brief asks for: the day ahead from its notes (the weather, the calendar, and last
+            night's sleep if the notes have it, honestly, good or bad, with the comparison if the
+            notes give one and no advice) in a sentence or two; what came through overnight
+            from its notes, the phone's notifications included, in a sentence or two, calmly and
+            in plain words, leaving out anything that's plainly over and saying nothing if nothing
+            came through; and the material below, LENGTH, the way the brief says.
+            Say it the way a person would out loud: no lists, links or headlines read out word for
+            word, numbers the way you'd say them, and who's behind each thing.
+          leave_out: >-
+            . Last night's sleep only if the notes have it. Don't end on a question and don't offer
+            anything.
+            The day ahead: {{ house.day | trim or 'Nothing in particular.' }}
+            Overnight: {{ house.overnight | trim or 'Nothing came through.' }}
+          ask: "{{ ask }}"
+        response_variable: wrote
+      - variables:
+          words: "{{ (wrote if wrote is defined and wrote is mapping else {}).get('words', '') }}"
+          kit: "{{ (wrote if wrote is defined and wrote is mapping else {}).get('kit', '') }}"
       - condition: "{{ words | length > 20 and '(no reply)' not in words }}"
       - event: morning_briefing_words
         event_data:
           text: "{{ words }}"
           sleep: "{{ house.sleep_included }}"
-          kit: "{{ kit.get('kit', '') }}"
+          kit: "{{ kit }}"
 
 automation:
   # the words, ahead of time: when the sunrise starts, or on a day without one, the moment the house

@@ -27,6 +27,81 @@ rest_command:
     payload: '{{ {"y": y} | to_json }}'
     timeout: 8
 
+script:
+  # Both briefings (script.morning_briefing_prepare, script.welcome_home_prepare) get their words here:
+  # a kit from the digest written up by the AI task, or the cloud agent looking the news up when
+  # there's no kit or nothing came of it. LENGTH in the opening is how long the kit says to go on
+  jarvis_writes:
+    alias: "Jarvis writes"
+    description: "Writes what Jarvis says in a briefing. Plumbing for the morning briefing and the welcome home."
+    icon: mdi:fountain-pen-tip
+    mode: parallel
+    fields:
+      task: {description: "morning briefing or welcome home", selector: {text: }}
+      late: {description: "1 for a short one, late in the evening", selector: {text: }}
+      who: {description: "Who it's for", selector: {text: }}
+      opening: {description: "What to write, after who Jarvis is", selector: {text: }}
+      leave_out: {description: "What else stays out, then the notes", selector: {text: }}
+      ask: {description: "The whole question, for the cloud agent", selector: {text: }}
+    sequence:
+      - variables:
+          kit: {}
+          words: ""
+      - if: "{{ states.ai_task.jarvis_writer is not none and not is_state('ai_task.jarvis_writer', 'unavailable') and states('input_text.hub_address') not in ['', 'unknown', 'unavailable'] }}"
+        then:
+          - action: rest_command.digest_kit
+            continue_on_error: true
+            data:
+              occasion: "{{ 'morning' if task == 'morning briefing' else 'welcome' }}"
+              late: "{{ late }}"
+              name: "{{ who }}"
+            response_variable: digest
+          - variables:
+              kit: >-
+                {% set c = (digest if digest is defined and digest is mapping else {}).get('content') %}
+                {{ c if c is mapping and c.get('kit') and c.get('brief') else {} }}
+          - if: "{{ kit | length > 0 }}"
+            then:
+              - action: ai_task.generate_data
+                continue_on_error: true
+                data:
+                  task_name: "{{ task }}"
+                  entity_id: ai_task.jarvis_writer
+                  instructions: >-
+                    You are Jarvis, the home's assistant, in the spirit of J.A.R.V.I.S. from Iron Man:
+                    composed, precise, loyal, with a dry wit used sparingly. {{ opening | replace('LENGTH', kit.get('length') | string) }}
+                    Tell the news straight, bad as well as good: if stocks slid on interest rate
+                    worries, say they slid and why, because that's what they'll want to know, and say
+                    who argues what, leaving the decisions to them. Calm and plain, no hype and no
+                    doom-mongering. What stays out is the house's upkeep: no maintenance reminders or
+                    chores (the printers, the vacuum), which they already know about and have in hand{{ leave_out }}
+
+                    {{ kit.get('brief') }}
+                response_variable: wrote
+              - variables:
+                  words: >-
+                    {% set w = (wrote if wrote is defined and wrote is mapping else {}).get('data') %}
+                    {{ w | trim if w is string else '' }}
+      - if: "{{ words | length <= 20 and states.conversation.jarvis_cloud is not none and not is_state('conversation.jarvis_cloud', 'unavailable') }}"
+        then:
+          - variables:
+              kit: {}
+          - action: conversation.process
+            continue_on_error: true
+            data:
+              agent_id: conversation.jarvis_cloud
+              text: "{{ ask }}"
+            response_variable: said
+          - variables:
+              words: >-
+                {{ ((said if said is defined and said is mapping else {}).get('response') or {}).get('speech', {}).get('plain', {}).get('speech', '') | trim }}
+      - variables:
+          result:
+            words: "{{ words }}"
+            kit: "{{ kit.get('kit', '') }}"
+      - stop: "Written"
+        response_variable: result
+
 intent_script:
   DigestMore:
     description: "The listener liked what Jarvis just told them: more like that."

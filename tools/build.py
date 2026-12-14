@@ -25,7 +25,6 @@ settings that are really about the house (when a wake-up falls back to without a
 Anything else between « and » stops the build, so a typo can't end up spoken.
 """
 import json
-import os
 import pathlib
 import re
 import shutil
