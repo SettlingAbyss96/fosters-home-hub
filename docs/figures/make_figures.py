@@ -4,19 +4,13 @@ Standard library only, so anyone can rerun it:
 
     python docs/figures/make_figures.py
 
-The measured ones read data.json (what the voice benches and the turn replays printed, the
-recordings themselves stay out of the repo). The rest are simulations that use the house's own
-numbers: the asleep filter and the PID block with the settings in param() in
-ha/config/custom_templates/control.jinja, worked the way the control core in
-ha/config/custom_components/house_control does it (copied rather than imported, so this stays standard
-library only), the sunrise with the curve in wake.yaml.
+They use the house's own numbers, from param() in ha/config/custom_templates/control.jinja and the
+sunrise in wake.yaml, copied here so this stays standard library only.
 """
 
-import json
 import math
 import os
 import random
-import statistics
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FONT = "Segoe UI, Helvetica, Arial, sans-serif"
@@ -31,8 +25,9 @@ INK = "#0b0b0b"
 INK2 = "#52514e"
 GRID = "#e7e6e2"
 
-with open(os.path.join(HERE, "data.json"), encoding="utf-8") as f:
-    DATA = json.load(f)
+# seconds per stage, from the pipeline's own timings
+PIPELINE = {"before": {"end_of_turn": 0.85, "stt": 2.9, "agent_first_word": 0.8, "tts_first_audio": 1.0},
+            "after": {"end_of_turn": 0.45, "stt": 0.35, "agent_first_word": 0.8, "tts_first_audio": 1.0}}
 
 
 def esc(s):
@@ -90,13 +85,6 @@ class Plot:
             ly = self.Y(label_y) if label_y is not None else self.mt + 16
             self.back.append(f'<text x="{(x0 + x1) / 2:.1f}" y="{ly:.1f}" font-size="12.5" text-anchor="middle" fill="{INK2}">{esc(label)}</text>')
 
-    def band_y(self, a, b, color, label=None, opacity=0.12, label_x=None):
-        y0, y1 = self.Y(b), self.Y(a)
-        self.back.append(f'<rect x="{self.ml}" y="{y0:.1f}" width="{self.w - self.ml - self.mr}" height="{y1 - y0:.1f}" fill="{color}" opacity="{opacity}"/>')
-        if label:
-            lx = self.X(label_x) if label_x is not None else self.w - self.mr - 6
-            anchor = "middle" if label_x is not None else "end"
-            self.back.append(f'<text x="{lx:.1f}" y="{(y0 + y1) / 2 + 4:.1f}" font-size="12.5" text-anchor="{anchor}" fill="{INK2}">{esc(label)}</text>')
 
     def hline(self, y, color, label=None, dash="6 4", label_x=None, anchor="end"):
         yy = self.Y(y)
@@ -141,8 +129,6 @@ class Plot:
         if label and not any(l == label for l, *_ in self.legend_items):
             self.legend_items.append((label, color, None, "dot"))
 
-    def raw_point(self, px, py, color, r=4.0, opacity=0.85):
-        self.items.append(f'<circle cx="{px:.1f}" cy="{py:.1f}" r="{r}" fill="{color}" fill-opacity="{opacity}" stroke="white" stroke-width="1"/>')
 
     def text(self, x, y, s, color=INK, size=12.5, anchor="start", dx=0, dy=0, weight="normal"):
         self.items.append(f'<text x="{self.X(x) + dx:.1f}" y="{self.Y(y) + dy:.1f}" font-size="{size}" text-anchor="{anchor}" fill="{color}" font-weight="{weight}">{esc(s)}</text>')
@@ -206,10 +192,6 @@ def save(name, svg):
     print("wrote", name)
 
 
-def linspace(a, b, n=300):
-    return [a + (b - a) * i / (n - 1) for i in range(n)]
-
-
 # ---------------------------------------------------------------------------------------------
 # Voice (docs/voice.md)
 # ---------------------------------------------------------------------------------------------
@@ -226,7 +208,7 @@ def voice_latency():
         yc = 1.5 - i
         x = 0.0
         for k, label, col in stages:
-            v = DATA["pipeline"][key][k]
+            v = PIPELINE[key][k]
             p.rect(x, x + v, yc - 0.3, yc + 0.3, col, opacity=0.95)
             if v > 0.28:
                 p.text(x + v / 2, yc - 0.3, f"{v:g}", color=INK2, size=11.5, anchor="middle", dy=15)
@@ -238,186 +220,6 @@ def voice_latency():
         p.items.append(f'<rect x="{lx}" y="60" width="12" height="12" rx="2" fill="{col}"/>')
         p.items.append(f'<text x="{lx + 18}" y="70" font-size="12.5" fill="{INK}">{esc(label)}</text>')
     save("voice-latency.svg", p.svg())
-
-
-def voice_stt_flat():
-    clips = DATA["clips"]
-    p = Plot("Whisper's fixed cost", "Length of what I said (s)", "Seconds from end of speech to text",
-             (0, 8), (0, 4), subtitle="The 48 calibration phrases. Whisper small in the VM against Parakeet on the Hub, with straight-line fits")
-    p.axes([0, 2, 4, 6, 8], [0, 1, 2, 3, 4])
-    for c in clips:
-        p.point(c["secs"], c["whisper"], ORANGE, r=4, label="Whisper small (int8)")
-    for c in clips:
-        p.point(c["secs"], c["parakeet"], BLUE, r=4, label="Parakeet TDT 0.6B v2 (int8)")
-    for key, col in (("whisper", ORANGE), ("parakeet", BLUE)):
-        a, b = fit([c["secs"] for c in clips], [c[key] for c in clips])
-        p.line([(0, a), (8, a + 8 * b)], col, None, width=1.4, dash="5 4")
-        p.text(4.6, a + 4.6 * b, f"{a:.2f} s + {b:.3f} s per second of speech", color=INK2, anchor="start", dy=22)
-    p.legend("tl")
-    save("voice-stt-flat.svg", p.svg())
-
-
-def fit(xs, ys):
-    """Least squares y = a + b x"""
-    mx, my = statistics.mean(xs), statistics.mean(ys)
-    b = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / sum((x - mx) ** 2 for x in xs)
-    return my - b * mx, b
-
-
-def voice_bakeoff():
-    p = Plot("Seven models on my own voice", "Seconds from end of speech to text (log scale)", "Words wrong (%)",
-             (0.08, 5), (0, 35), xlog=True, subtitle="48 calibration phrases, the wake word trimmed off the front, on the Hub's i5-7500T")
-    p.axes([0.1, 0.2, 0.5, 1, 2, 5], [0, 5, 10, 15, 20, 25, 30, 35], ["0.1", "0.2", "0.5", "1", "2", "5"])
-    nudge = {"Parakeet TDT 0.6B v2, level": (-9, 4), "Parakeet TDT 0.6B v2, as shipped": (-9, 4),
-             "Parakeet TDT 0.6B v3, words + level": (9, 4), "Canary 180M Flash": (9, 4),
-             "Nemotron Streaming 0.6B, level": (9, 4), "Nemotron 3.5 Streaming 0.6B": (9, -6), "Moonshine base": (9, 16),
-             "Whisper small, vocabulary prompt": (-9, -10), "Parakeet TDT 0.6B v2, words + level": (9, 16)}
-    for m in DATA["bakeoff"]:
-        col = BLUE if m["kind"] == "chosen" else (ORANGE if m["kind"] == "baseline" else GRAY)
-        p.point(m["latency"], m["wer"], col, r=6 if m["kind"] != "offline" and m["kind"] != "streaming" else 5)
-        dx, dy = nudge.get(m["model"], (8, 4))
-        p.text(m["latency"], m["wer"], m["model"], color=INK if col != GRAY else INK2, size=12, anchor="start" if dx > 0 else "end", dx=dx, dy=dy)
-    save("voice-bakeoff.svg", p.svg())
-
-
-def voice_boost():
-    pts = [(0.0, next(m["wer"] for m in DATA["bakeoff"] if m["model"] == "Parakeet TDT 0.6B v2, level"))]
-    pts += [(b["score"], b["wer"]) for b in DATA["boost"]]
-    whisper = DATA["bakeoff"][0]["wer"]
-    p = Plot("How hard to push the house words", "Hotword boost (added log-score per matched token)", "Words wrong (%)",
-             (0, 3.2), (8, 20), subtitle="Parakeet TDT 0.6B v2 with the level normalised, 30 house words and phrases")
-    p.axes([0, 0.5, 1, 1.5, 2, 2.5, 3], [8, 10, 12, 14, 16, 18, 20])
-    p.hline(whisper, ORANGE, None)
-    p.text(3.2, whisper, f"Whisper small, {whisper}%", color=INK2, anchor="end", dx=-6, dy=17)
-    p.line(pts, BLUE, "Parakeet")
-    where = {0.0: ("start", 8, -10), 2.5: ("end", -9, -5), 3.0: ("middle", 0, -10)}
-    for x, y in pts:
-        p.point(x, y, BLUE)
-        anchor, dx, dy = where.get(x, ("middle", 0, 21))
-        p.text(x, y, f"{y}, no boost" if x == 0 else f"{y}", color=INK2, anchor=anchor, dx=dx, dy=dy)
-    p.text(1.5, 11.2, "1.5 runs", color=INK, anchor="middle", dy=37)
-    save("voice-boost.svg", p.svg())
-
-
-def _pauses():
-    """Every pause in the saved turns: how long it lasted and whether I carried on after it."""
-    out = []
-    for t in DATA["turns"]:
-        runs = t["runs"]
-        for k, r in enumerate(runs):
-            end = runs[k + 1][0] if k + 1 < len(runs) else t["secs"]
-            out.append((end - r[1], k + 1 < len(runs)))
-    return out
-
-
-def voice_resume():
-    pauses = _pauses()
-    taus = [i / 100 for i in range(10, 101, 2)]
-    pts = []
-    for tau in taus:
-        lasted = [more for length, more in pauses if length >= tau]
-        if len(lasted) >= 8:
-            pts.append((tau, sum(lasted) / len(lasted)))
-    allowed = [(0.3, 0.02), (0.45, 0.05), (0.6, 0.15), (0.9, 0.5)]
-    p = Plot("The longer the pause, the less likely I carry on", "Pause so far (s)", "Probability",
-             (0.1, 1.0), (0, 0.75), subtitle="Every pause in the 69 saved turns with speech, from Silero's speech runs")
-    p.axes([0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0], [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7])
-    p.line(pts, BLUE, "I start talking again, given the pause got this long")
-    p.line([(0.1, 0.02)] + allowed + [(1.0, 0.5)], ORANGE, "Doubt Smart Turn may have and still end the turn", dash="6 4", step=True)
-    for x, y in allowed:
-        p.point(x, y, ORANGE, r=4)
-    p.legend("tr")
-    save("voice-resume.svg", p.svg())
-
-
-def voice_smartturn():
-    asks = [(a["pause"], a["p"], a["more"]) for t in DATA["turns"] for a in t["asks"]]
-    xs = [0.2, 0.3, 0.45, 0.6, 0.9]
-    p = Plot("What Smart Turn said at each pause", "Pause so far (s)", "Smart Turn: probability I've finished",
-             (0, 6), (0, 1.0), mt=92, h=470, mb=84, subtitle="Each dot is one check in the replay of 108 saved turns. Dashed: how sure the satellite needs it to be")
-    p.axes([0.75 + i * 1.15 for i in range(5)], [0, 0.2, 0.4, 0.6, 0.8, 1.0], [f"{x:g}" for x in xs])
-    rng = random.Random(7)
-    need = {0.3: 0.98, 0.45: 0.95, 0.6: 0.85, 0.9: 0.5}
-    for i, x in enumerate(xs):
-        cx = 0.75 + i * 1.15
-        for pause, prob, more in asks:
-            if pause != x:
-                continue
-            off = -0.22 if more else 0.22
-            px = p.X(cx + off + rng.uniform(-0.15, 0.15))
-            p.raw_point(px, p.Y(prob), ORANGE if more else BLUE, r=3.4, opacity=0.8)
-        if x in need:
-            p.items.append(f'<line x1="{p.X(cx - 0.5):.1f}" y1="{p.Y(need[x]):.1f}" x2="{p.X(cx + 0.5):.1f}" y2="{p.Y(need[x]):.1f}" stroke="{INK}" stroke-width="1.6" stroke-dasharray="5 3"/>')
-        need_text = f"needs {round(need[x] * 100)}%" if x in need else "doesn't ask"
-        p.items.append(f'<text x="{p.X(cx):.1f}" y="{p.h - p.mb + 37}" font-size="12" text-anchor="middle" fill="{INK2}">{need_text}</text>')
-
-    for j, (lab, col) in enumerate([("I carried on talking after this pause", ORANGE), ("I'd finished", BLUE)]):
-        lx = p.ml + j * 290
-        p.items.append(f'<circle cx="{lx + 6}" cy="68" r="5.5" fill="{col}"/>')
-        p.items.append(f'<text x="{lx + 18}" y="72" font-size="12.5" fill="{INK}">{esc(lab)}</text>')
-    save("voice-smartturn.svg", p.svg())
-
-
-def policy_outcome(rule):
-    """(turns ended early and right, median seconds saved on those, times it cut me off)"""
-    saved, cut = [], 0
-    for t in DATA["turns"]:
-        if not t["runs"]:
-            continue
-        hit = next((a for a in t["asks"] if a["pause"] in rule and a["p"] > rule[a["pause"]]), None)
-        if hit is None:
-            continue
-        if hit["more"]:
-            cut += t["label"] == "cut"
-        else:
-            saved.append(t["secs"] - hit["t"])
-    return len(saved), statistics.median(saved), cut
-
-
-POLICIES = [
-    ("Any pause from 0.2 s, over 80%", {0.2: .8, 0.3: .8, 0.45: .8, 0.6: .8}),
-    ("From 0.45 s, over 80%", {0.45: .8, 0.6: .8}),
-    ("From 0.6 s, over 80%", {0.6: .8}),
-    ("0.3 / 0.45 / 0.6 s at 97 / 90 / 80%", {0.3: .97, 0.45: .9, 0.6: .8}),
-    ("0.45 / 0.6 s at 95 / 85%", {0.45: .95, 0.6: .85}),
-    ("Running: 0.3 / 0.45 / 0.6 / 0.9 s at 98 / 95 / 85 / 50%", {0.3: .98, 0.45: .95, 0.6: .85, 0.9: .5}),
-]
-
-
-def voice_policies():
-    p = Plot("Faster against cutting me off", "Times it cut me off mid-thought (of 69 turns)", "Median seconds saved",
-             (-0.5, 7), (0.4, 1.1), subtitle="Rules for when to end the turn, replayed on the same saved turns", ml=84)
-    p.axes([0, 1, 2, 3, 4, 5, 6, 7], [0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1])
-    spots = {}
-    for name, rule in POLICIES:
-        n, med, cut = policy_outcome(rule)
-        spots.setdefault((cut, round(med, 3)), []).append((name, n))
-    for (cut, med), names in spots.items():
-        running = any(nm.startswith("Running") for nm, _ in names)
-        p.point(cut, med, BLUE if running else GRAY, r=6 if running else 5)
-        right = cut < 4
-        for k, (nm, n) in enumerate(names):
-            p.text(cut, med, f"{nm} ({n} turns)", color=INK if running else INK2, size=12,
-                   anchor="start" if right else "end", dx=10 if right else -10, dy=4 + 16 * k)
-    save("voice-policies.svg", p.svg())
-
-
-def voice_wake():
-    nxt = sorted(DATA["wake"]["next"])
-    p = Plot("The next word often starts before the wake word fires", "Next word's start, relative to the wake word firing (s)", "",
-             (-0.45, 0.85), (0, 15), h=360, subtitle="Every \"Hey Jarvis\" in the 5-minute calibration recording, through the satellite's own detector")
-    p.axes([-0.4, -0.2, 0, 0.2, 0.4, 0.6, 0.8], [])
-    p.band_x(-0.45, 0, RED, "", opacity=0.08)
-    p.band_x(-0.256, 0, BLUE, "", opacity=0.12)
-    p.text(-0.128, 14, "kept by the pre-roll", color=INK2, anchor="middle")
-    p.text(-0.353, 14, "still lost", color=INK2, anchor="middle")
-    p.vline(-0.256, BLUE, "0.256 s pre-roll", label_y=12.4, anchor="end")
-    counts = {}
-    for v in nxt:
-        b = round(v / 0.04) * 0.04
-        counts[b] = counts.get(b, 0) + 1
-        p.raw_point(p.X(b), p.Y(counts[b] - 0.5), BLUE if v >= -0.256 else RED, r=5.5, opacity=0.9)
-    save("voice-wake.svg", p.svg())
 
 
 # ---------------------------------------------------------------------------------------------
@@ -503,93 +305,6 @@ def control_asleep_night():
     save("control-asleep-night.svg", p.svg())
 
 
-def naive_bayes(ctx, quiet):
-    """The old binary_sensor.probably_asleep: prior 0.33, nine observations, each counted every minute."""
-    h = ctx["hour"]
-    obs = [(True, 0.99, 0.6), (h >= 23 or h < 6, 0.85, 0.12), (bool(ctx.get("night")), 0.75, 0.05),
-           (quiet >= 30, 0.95, 0.35), (quiet >= 30, 0.92, 0.25), (bool(ctx.get("charger")), 0.8, 0.3),
-           (bool(ctx.get("focus")), 0.8, 0.35), (not ctx.get("typing"), 0.99, 0.55), (not ctx.get("tv"), 0.92, 0.5)]
-    lo = math.log(0.33 / 0.67)
-    for seen, pt, pf in obs:
-        lo += math.log(pt / pf) if seen else math.log((1 - pt) / (1 - pf))
-    return 1 / (1 + math.exp(-lo))
-
-
-def control_naive_vs_filter():
-    night = run_night(390)
-    quiet, pts_n = 0, []
-    for clock, b, _, ctx in night:
-        quiet = 0 if ctx.get("active") or ctx.get("typing") else quiet + 1
-        pts_n.append((clock, 100 * naive_bayes(ctx, quiet)))
-    xs, xl = clock_ticks(21 * 60, 27 * 60 + 30, 60)
-    p = Plot("The old sensor against the filter", "Time", "Probability I'm asleep (%)", (21 * 60, 27 * 60 + 30), (0, 100),
-             subtitle="Same evening. The old naive Bayes sensor recounted every observation every minute, with no memory")
-    p.axes(xs, [0, 20, 40, 60, 80, 90, 100], xl)
-    p.hline(90, ORANGE, "old sensor's line, 90%", label_x=21 * 60 + 8, anchor="start", dash="2 3")
-    p.line(pts_n, ORANGE, "Old: naive Bayes, prior 1/3", width=2.2)
-    p.line([(c, b * 100) for c, b, _, _ in night], BLUE, "Now: the Bayes filter", width=2.2)
-    p.vline(23 * 60 + 20, GRAY, "goodnight", label_y=50, anchor="end")
-    p.vline(26 * 60 + 10, GRAY, "bathroom, 3 minutes", label_y=50)
-    p.legend(at=(23 * 60 + 38, 42))
-    save("control-naive-vs-filter.svg", p.svg())
-
-
-def minutes_to_asleep(ctx, start=0.05, limit=600):
-    b = start
-    for t in range(limit):
-        c = dict(ctx, quiet=t)
-        b = asleep_minute(b, c)
-        if b >= 0.85:
-            return t + 1
-    return None
-
-
-def control_hazard():
-    cases = [("2 PM, Day, lights on", {"hour": 14, "lights": True}),
-             ("10 PM, lights on, TV on", {"hour": 22, "lights": True, "tv": True}),
-             ("10 PM, lights off, phone charging", {"hour": 22, "charger": True}),
-             ("11:30 PM, Night, TV on", {"hour": 23, "night": True, "tv": True, "lights": True}),
-             ("11:30 PM, Night, lights off, charging, Focus", {"hour": 23, "night": True, "charger": True, "focus": True}),
-             ("...and the bedroom door shut", {"hour": 23, "night": True, "charger": True, "focus": True, "door_shut": True})]
-    p = Plot("Context sets how fast it decides I'm asleep", "Minutes of quiet until the filter says asleep (85%)", "",
-             (0, 400), (0, len(cases)), ml=300, h=330, mt=66, title_x=24,
-             subtitle="From 5%, nothing happening, the context held still. It changes the hazard, never the evidence")
-    p.axes([0, 50, 100, 150, 200, 300, 400], [])
-    for i, (name, ctx) in enumerate(cases):
-        yc = len(cases) - i - 0.5
-        m = minutes_to_asleep(ctx)
-        p.text(0, yc, name, color=INK, size=12.5, anchor="end", dx=-10, dy=4)
-        if m is None:
-            p.text(0, yc, "not within 10 hours", color=INK2, size=12.5, dx=8, dy=4)
-            continue
-        p.rect(0, min(m, 400), yc - 0.3, yc + 0.3, BLUE, opacity=0.95)
-        p.text(min(m, 400), yc, f"{m} min", color=INK, size=12.5, dx=6, dy=4)
-    save("control-hazard.svg", p.svg())
-
-
-def control_lowpass():
-    tau = 60.0
-    p = Plot("The low-pass block is exact for any step", "Seconds after a step from 0 to 100", "Output",
-             (0, 300), (0, 100), subtitle="tau = 60 s. Even 6 s steps and uneven 3 to 40 s steps land on the same curve")
-    p.axes([0, 60, 120, 180, 240, 300], [0, 20, 40, 63.2, 80, 100], None, ["0", "20", "40", "63.2", "80", "100"])
-    p.line([(t, 100 * (1 - math.exp(-t / tau))) for t in linspace(0, 300)], GRAY, "1 - exp(-t / tau)", width=2.5)
-    y, t = 0.0, 0.0
-    for _ in range(50):
-        t += 6
-        y += (1 - math.exp(-6 / tau)) * (100 - y)
-        p.point(t, y, BLUE, r=3.5, label="every 6 s")
-    rng = random.Random(3)
-    y, t = 0.0, 0.0
-    while t < 290:
-        dt = rng.uniform(3, 40)
-        t += dt
-        y += (1 - math.exp(-dt / tau)) * (100 - y)
-        p.point(t, y, ORANGE, r=5, label="uneven, 3 to 40 s")
-    p.vline(60, INK2, "one time constant", label_y=20)
-    p.legend("br")
-    save("control-lowpass.svg", p.svg())
-
-
 def control_schmitt():
     rng = random.Random(11)
     xs, x = [], 0.2
@@ -622,36 +337,6 @@ def control_schmitt():
     b.text(140, 2.15, "one threshold", color=INK, anchor="middle")
     b.text(150, 0.35, "Schmitt trigger", color=INK, anchor="middle")
     save("control-schmitt.svg", stack(a, b))
-
-
-def pid_sim(setpoints, anti_windup=True, kp=2.0, ki=0.05, dt=10.0, tau=120.0, lo=0.0, hi=100.0):
-    """test_blocks.py's loop: a first-order room with a 2-minute time constant, the PID block driving it."""
-    y, i, trace = 20.0, 0.0, []
-    for sp in setpoints:
-        err = sp - y
-        i_new = i + err * dt
-        u_try = kp * err + ki * i_new
-        pinned = (u_try > hi and err > 0) or (u_try < lo and err < 0)
-        i = i if (pinned and anti_windup) else i_new
-        u = min(max(kp * err + ki * i, lo), hi)
-        y += (u - y) * (dt / tau)
-        trace.append((y, u))
-    return trace
-
-
-def control_pid():
-    sps = [150.0] * 60 + [50.0] * 150
-    good = pid_sim(sps)
-    bad = pid_sim(sps, anti_windup=False)
-    tm = [(k + 1) * 10 / 60 for k in range(len(sps))]
-    p = Plot("Anti-windup: asking for the impossible, then something reasonable", "Minutes", "Room (made-up units)",
-             (0, 35), (0, 110), subtitle="Kp 2, Ki 0.05, output 0 to 100, a first-order room with tau = 120 s, 10 s steps (tests/test_blocks.py)")
-    p.axes([0, 5, 10, 15, 20, 25, 30, 35], [0, 20, 40, 50, 60, 80, 100])
-    p.line([(t, min(s, 110)) for t, s in zip(tm, sps)], INK2, "setpoint (150 is out of reach)", dash="6 4", step=True)
-    p.line(list(zip(tm, [y for y, _ in bad])), ORANGE, "integral grows while the output is pinned")
-    p.line(list(zip(tm, [y for y, _ in good])), BLUE, "conditional integration (blocks.py)")
-    p.legend("br")
-    save("control-pid.svg", p.svg())
 
 
 def control_arbiter():
@@ -696,47 +381,6 @@ def routines_sunrise():
     p.line([(x, lightness(v)) for x, v in sq], BLUE, "how bright it looks, squared")
     p.legend("br")
     save("routines-sunrise.svg", p.svg())
-
-
-def hardware_levels():
-    a = DATA["audio_dbfs"]
-    rows = [("Raw mics: room noise, idle", a["noise_floor_raw"], None, GRAY),
-            ("Raw mics: me talking at 3 to 4 m", a["speech_3_4m_raw"][0], a["speech_3_4m_raw"][1], BLUE),
-            ("Raw mics: the Hub's own speaker", a["speaker_on_mics_raw"], None, ORANGE),
-            ("hub_mic: the Hub's own speaker", a["speaker_after_aec"], None, ORANGE),
-            ("hub_mic: room noise", a["noise_hub_mic"], None, GRAY),
-            ("hub_mic: me talking", a["speech_hub_mic"], None, BLUE)]
-    p = Plot("What the mics hear, before and after echo cancelling", "Level (dBFS)", "", (-100, -30), (0, len(rows)),
-             ml=260, h=330, mt=66, title_x=24, subtitle="Raw mics with the hardware gain maxed. hub_mic is after PipeWire's WebRTC echo canceller and its gain")
-    p.axes([-100, -90, -80, -70, -60, -50, -40, -30], [])
-    for i, (name, lo, hi, col) in enumerate(rows):
-        yc = len(rows) - i - 0.5
-        p.text(-100, yc, name, color=INK, size=12.5, anchor="end", dx=-10, dy=4)
-        if hi is not None:
-            p.rect(lo, hi, yc - 0.12, yc + 0.12, col, opacity=0.9, rx=4)
-            p.text(hi, yc, f"{lo} to {hi}", color=INK2, dx=8, dy=4)
-        else:
-            p.point(lo, yc, col, r=6)
-            p.text(lo, yc, f"{lo}", color=INK2, dx=10, dy=4)
-    p.items.append(f'<line x1="{p.ml}" y1="{p.Y(3):.1f}" x2="{p.w - p.mr}" y2="{p.Y(3):.1f}" stroke="{INK2}" stroke-width="1"/>')
-    save("hardware-levels.svg", p.svg())
-
-
-def sensing_latency():
-    rows = [("iOS Shortcuts (Wi-Fi, charger, alarm)", 0.3, 1.5), ("A light switched at the wall (Matter)", 0.5, 1.5),
-            ("Door sensors (Zigbee through the G410)", 0.3, 1.0), ("Hub motion (PIR)", 0.5, 1.5),
-            ("Doorbell ring, motion, faces", 1, 3), ("Plugs: watts", 1, 5), ("TV over ADB", 5, 15),
-            ("Laptop input (HASS.Agent)", 5, 15), ("Washer (LG ThinQ cloud)", 5, 60),
-            ("Phone GPS (person.resident)", 60, 600), ("Phone app sensors (SSID, Focus)", 30, 1800),
-            ("Oura ring", 3600, 6 * 3600)]
-    p = Plot("How late each signal tells the house", "Delay (seconds, log scale)", "", (0.1, 30000), (0, len(rows)),
-             xlog=True, ml=300, h=450, mt=66, title_x=24, subtitle="Rough ranges, from watching the logs")
-    p.axes([0.1, 1, 10, 60, 600, 3600, 21600], [], ["0.1", "1", "10", "1 min", "10 min", "1 h", "6 h"])
-    for i, (name, lo, hi) in enumerate(rows):
-        yc = len(rows) - i - 0.5
-        p.text(0.1, yc, name, color=INK, size=12.5, anchor="end", dx=-10, dy=4)
-        p.rect(lo, hi, yc - 0.18, yc + 0.18, BLUE, opacity=0.9, rx=4)
-    save("sensing-latency.svg", p.svg())
 
 
 # ---------------------------------------------------------------------------------------------
@@ -804,21 +448,8 @@ def lighting_curve():
 
 if __name__ == "__main__":
     voice_latency()
-    voice_stt_flat()
-    voice_bakeoff()
-    voice_boost()
-    voice_resume()
-    voice_smartturn()
-    voice_policies()
-    voice_wake()
     control_asleep_night()
-    control_naive_vs_filter()
-    control_hazard()
-    control_lowpass()
     control_schmitt()
-    control_pid()
     control_arbiter()
     routines_sunrise()
-    hardware_levels()
-    sensing_latency()
     lighting_curve()
