@@ -3,10 +3,9 @@
 # from 60-audio.sh, then streams to Home Assistant, which adds it through the ESPHome integration
 # (port 6053). Runs as a user service of hub, next to PipeWire.
 # LVA has no releases yet, so it's pinned to a commit that's been tried on this box.
-# No chimes. The wake and thinking sounds are swapped for a 50 ms silent file, and the LED ring
-# says what's going on instead (hub_ring.py, host/72-ring.sh). --listen-during-wake-sound starts
-# streaming the moment the wake word lands, so "Hey Jarvis, what's the weather" works in one breath
-# without waiting for anything. The peripheral API the ring listens on stays on 127.0.0.1.
+# No chimes: the wake and thinking sounds are a 50 ms silent file and the LED ring says what's
+# going on (hub_ring.py, host/72-ring.sh). --listen-during-wake-sound starts streaming the moment
+# the wake word lands. The peripheral API the ring listens on stays on 127.0.0.1.
 # From the PC: tools/push.sh host/70-voice.sh
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
@@ -34,31 +33,20 @@ if [ "$(as_user git -C "$dir" rev-parse --short HEAD)" != "$ref" ] || [ ! -x "$d
 fi
 # Our patches on top of the pinned commit, put back fresh every run:
 #   lva-followup.patch  after a spoken answer the mic stays open for a follow-up without the wake
-#                       word, for as long as the exchange suggests (see LVA_WINDOW_* below), and
-#                       closes quietly if nobody speaks. Closing phrases ("thank you", "that's all")
-#                       end it. Stock LVA only reopens the mic when the answer ends in a question mark.
-#                       Also a watchdog that stops an answer still "playing" long past its length,
-#                       and silence when Jarvis answers "(no reply)" (speech that wasn't for it)
-#   lva-player.patch    a spoken answer whose stream ends in an error counts as finished. Stock LVA
-#                       only counted a clean end, so a broken-off answer left Jarvis stuck in
-#                       "responding" with the ring white until a restart
-#   lva-wakelog.patch   every "Hey Jarvis" that came close but didn't fire goes in the journal with
-#                       how close, and so does every one that did. Plus the loudest thing the mic
-#                       heard every 15 minutes. A miss used to leave nothing behind at all:
+#                       word (see LVA_WINDOW_* below), closing quietly or on "thank you". Also a
+#                       watchdog for an answer still "playing" past its length, and silence for "(no reply)"
+#   lva-player.patch    an answer whose stream ends in an error counts as finished, so Jarvis
+#                       isn't stuck "responding" with the ring white
+#   lva-wakelog.patch   every near miss and every hit of "Hey Jarvis" goes in the journal with how
+#                       close, plus the loudest thing heard every 15 minutes:
 #                       journalctl --user -u linux-voice-assistant | grep wake
-#   lva-endofturn.patch a finished sentence ends the turn straight away instead of waiting out
-#                       Home Assistant's silence timer: Smart Turn v3.2 listens at each pause
-#                       (hub/lva_end_of_turn.py, docs/voice.md). Its models are below, pinned
-#   lva-preroll.patch   "Hey Jarvis, who am I" in one breath lost its start: the satellite now
-#                       sends a quarter second from before the wake word, and holds the audio
-#                       until Home Assistant is listening, which used to throw the first bit away
-#   lva-announce.patch  an announcement doesn't listen for the stop word. The stop model fires on
-#                       everyday speech ("Spotify", "Help", about one request in seventeen) and
-#                       scores it the same as a real "stop", so anyone talking near the Hub cut the
-#                       welcome home off after its first sentence. "Hey Jarvis" over an announcement
-#                       now ends it properly, where Home Assistant used to wait five minutes for it.
-#                       Every stop word heard while something plays goes in the journal, the
-#                       ones an announcement lets go included
+#   lva-endofturn.patch a finished sentence ends the turn straight away, not after Home Assistant's
+#                       silence timer: Smart Turn v3.2 (hub/lva_end_of_turn.py, docs/voice.md)
+#   lva-preroll.patch   sends a quarter second from before the wake word and holds the audio until
+#                       Home Assistant is listening, so "Hey Jarvis, who am I" keeps its start
+#   lva-announce.patch  an announcement doesn't listen for the stop word, which fires on everyday
+#                       speech ("Spotify", "Help") and cut the welcome home off. "Hey Jarvis" over
+#                       an announcement ends it. Every stop word heard while something plays is journaled
 as_user git -C "$dir" checkout -q -- linux_voice_assistant/satellite.py linux_voice_assistant/player/libmpv.py linux_voice_assistant/__main__.py
 as_user git -C "$dir" apply "$here/host/patches/lva-followup.patch"
 as_user git -C "$dir" apply "$here/host/patches/lva-player.patch"
@@ -66,19 +54,16 @@ as_user git -C "$dir" apply "$here/host/patches/lva-wakelog.patch"
 as_user git -C "$dir" apply "$here/host/patches/lva-endofturn.patch"
 as_user git -C "$dir" apply "$here/host/patches/lva-preroll.patch"
 as_user git -C "$dir" apply "$here/host/patches/lva-announce.patch"
-#   lva-deaf.patch      the mic stream failing (PipeWire restarting does it) takes the whole satellite
-#                       down, so systemd starts it again. Stock LVA only ended the listening thread,
-#                       and Jarvis looked fine and heard nothing until somebody restarted it
+#   lva-deaf.patch      a failing mic stream (PipeWire restarting) takes the satellite down so
+#                       systemd restarts it; stock LVA only ended the thread and heard nothing
 as_user git -C "$dir" apply "$here/host/patches/lva-deaf.patch"
-#   lva-quiet.patch     the bigger of the two "Hey Jarvis" models rests while the room is silent, and
-#                       gets the last 2.6 seconds the moment it isn't (hub/lva_quiet.py). It was
-#                       most of what the satellite used
+#   lva-quiet.patch     the bigger "Hey Jarvis" model rests while the room is silent and gets the
+#                       last 2.6 s when it isn't (hub/lva_quiet.py). It was most of the CPU use
 as_user git -C "$dir" apply "$here/host/patches/lva-quiet.patch"
 as_user install -m 644 "$here/hub/lva_quiet.py" "$dir/linux_voice_assistant/quiet.py"
-#   wakeword-one-thread.patch  the wake word models on one thread instead of four. They're tiny, and
-#                       the four spent their time waiting for each other: 19% of a core for nothing,
-#                       all day. The scores come out the same. These are pip packages, not the
-#                       checkout, so it goes on with patch, and only if it isn't there yet
+#   wakeword-one-thread.patch  wake word models on one thread instead of four (they spent their
+#                       time waiting for each other, 19% of a core all day). These are pip packages,
+#                       not the checkout, so it goes on with patch, and only if it isn't there yet
 site=$(echo "$dir"/.venv/lib/python3*/site-packages)
 grep -q one_thread "$site/pyopen_wakeword/openwakeword.py" ||
   as_user patch -s -d "$site" -p1 <"$here/host/patches/wakeword-one-thread.patch"

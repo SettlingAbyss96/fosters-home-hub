@@ -1,7 +1,6 @@
-# The daylight coming in: a VEML7700 on the sill, facing out through the glass and shaded from the
-# direct sun's spot. The light curve (ha/config/custom_templates/lighting.jinja) works its daylight
-# out from the sun's height and the cloud cover until this is up; then it's the real number, and
-# the floor lamp can follow the daylight properly. About $8: the board and the sensor
+# The daylight coming in: a VEML7700 on the sill facing out through the glass, shaded from the
+# direct sun's spot. The light curve (ha/config/custom_templates/lighting.jinja) estimates daylight
+# from sun height and cloud cover until this is up, then uses the real number. About $8.
 substitutions:
   name: window-light
   friendly_name: "Window light"

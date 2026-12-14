@@ -1,9 +1,6 @@
-# The "at a glance" row at the bottom of the home dashboard: what today's weather is going to do,
-# whether work has you in a meeting, and anything around the house that needs a person. Worked out
-# here rather than in the cards, so the dashboard just shows text and the logic is in one place.
+# The "at a glance" row at the bottom of the home dashboard, worked out here so the cards just show text
 template:
-  # Weather in words. Met.no only says "rainy" for right now, and the forecast card shows icons,
-  # so this answers the actual question: is it going to rain, and when
+  # Weather in words: is it going to rain, and when
   - trigger:
       - trigger: homeassistant
         event: start
@@ -55,9 +52,7 @@ template:
             {% endfor %}
             {{ ns.out }}
 
-  # Work, as busy or free and nothing else. The calendar is whatever gets added as "Work"
-  # (calendar.work, from a free/busy iCal address in house.toml, tools/ha-apps.sh). Titles stay off
-  # the screen on purpose: the Hub doesn't need to know what the 2pm is about, just that there is one
+  # Work, as busy or free and nothing else (calendar.work, a free/busy iCal address in house.toml, tools/ha-apps.sh). Titles stay off the screen on purpose
   - trigger:
       - trigger: homeassistant
         event: start

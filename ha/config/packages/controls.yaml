@@ -1,33 +1,13 @@
-# The house's own off switches, one for each thing it does by itself, so any one of them can be
-# stopped without touching the rest. The first one I needed: boxes all over the kitchen floor and a
-# robot vacuum that would happily drive into them the minute I left. Every automation below its
-# switch checks it first, and that's the whole mechanism. No disabling automations by hand in the
-# settings, which works too but is exactly the kind of thing I'd forget I did.
+# The house's own off switches, one per thing it does by itself, so any can be stopped without touching the
+# rest. Every automation below its switch checks it first. Anything paused shows in the attention line on the
+# Home screen ("Paused: vacuum"). The wake-up has no switch here, it has its own settings.
 #
-# What each switch stops (and what it leaves alone):
-#   - Vacuum on its own: no vacuuming when you leave, and if the vacuum starts anyway (its own app's
-#     schedule, the button on top) it gets sent back to the dock with a "let it clean" button on the
-#     phone. Starting it from the dashboard or by voice still works, that's you asking
-#   - Modes follow the clock: Evening at sunset, Calm at wind-down, Morning when you're up, Day at
-#     sunrise. Off, the house stays in whatever mode it's in until you change it
-#   - Lights on when I get home: the welcome look. The house still leaves Away when you're back
-#   - Bedtime nudges, the morning briefing, the fell-asleep check, laundry reminders, printer
-#     alerts, the doorbell announcing, someone's-in alerts, the desk-left-on reminder and Jarvis
-#     asking how it went (packages/journal.yaml): just those. "Ask me about my day" still works.
-#     A washer that's stopped with a problem still says so, that's never a reminder
-#   - The wake-up isn't here. It has its own settings (workdays, weekends, "don't wake me
-#     tomorrow"), and one more switch that can quietly turn off the alarm is the last thing it needs
+# Vacuum on its own off: no vacuuming when you leave, and one that starts anyway goes back to the dock with a "let it
+# clean" button (dashboard or voice still work). A washer stopped with a problem still says so.
 #
-# Anything paused shows on the Home screen in the attention line ("Paused: vacuum") for as long as
-# it's off, so nothing stays off because someone forgot about it.
-#
-# Below that, the house checking on itself, because an alarm that fails with an error every minute
-# looks, from bed, exactly like no alarm, and nothing says so:
-#   - an error from any automation or script lands on the phone, once per thing per 6 hours. Between
-#     3 and 10 in the morning, one from the wake-up is a critical alert: if the alarm's broken, the
-#     message about it has to be the alarm
-#   - sensor.next_wake_up says what tomorrow morning will do, in words, and says "Problem" when
-#     something it depends on is missing or switched off
+# Below that, the house checking on itself: an error from any automation or script lands on the phone, once per
+# thing per 6 hours, critical from the wake-up between 3 and 10. sensor.next_wake_up says what tomorrow morning
+# will do, and "Problem" when something it depends on is missing or off.
 input_boolean:
   auto_vacuum:
     name: "Vacuum on its own"
@@ -67,8 +47,7 @@ input_boolean:
     icon: mdi:notebook-edit-outline
 
 input_datetime:
-  # the last time Home Assistant itself asked the vacuum to do something: me on the dashboard, by
-  # voice, or a routine that's allowed to. Long ago means never
+  # the last time Home Assistant itself asked the vacuum to do something. Long ago means never
   vacuum_asked_at:
     name: "Vacuum last asked to clean"
     icon: mdi:robot-vacuum
@@ -120,8 +99,7 @@ template:
             {% endfor %}
             {{ ns.out | join(', ') }}
 
-      # What the next morning will do, worked out from the same plan and settings the wake-up uses.
-      # A sentence for the screen, and "Problem: ..." if something it needs isn't there
+      # What the next morning will do, from the same plan and settings the wake-up uses
       - name: "Next wake-up"
         unique_id: next_wake_up
         icon: mdi:alarm-check
@@ -167,8 +145,7 @@ automation:
         data:
           datetime: "{{ now().strftime('%Y-%m-%d %H:%M:%S') }}"
 
-  # Paused and it started anyway, with nobody here having asked: back to the dock. Unless you've just
-  # walked out of the front door, which is you starting it from the vacuum's own app on the way out
+  # Paused and it started anyway: back to the dock, unless you just walked out of the front door (starting it from its own app)
   - id: vacuum_paused_stays_home
     alias: "Vacuum paused: it goes back to the dock"
     triggers:
@@ -212,8 +189,7 @@ automation:
       - action: script.vacuum_clean
         continue_on_error: true
 
-  # Something broke. Errors from automations, scripts, templates and Jarvis's own scripts, once per
-  # thing per 6 hours, so one failing every minute is one message
+  # Something broke: errors from automations, scripts and templates, once per thing per 6 hours
   - id: house_error_alert
     alias: "Something in the house broke"
     mode: queued
@@ -224,12 +200,10 @@ automation:
         event_data:
           level: ERROR
     conditions:
-      # the house's own logic, the control core included (a light that doesn't answer is only a
-      # warning there), and never about itself, or one failure in here would keep setting it off
+      # the house's own logic, the control core included, and never about itself
       - "{{ trigger.event.data.name is search('^(homeassistant[.]components[.](automation|script|template|intent_script)|custom_components[.]house_control)')
            and not trigger.event.data.name.endswith('house_error_alert') }}"
-      # a light that didn't answer a command isn't the house breaking: the house carries on past it,
-      # tries again (lights.yaml), and one that stays gone is in the attention line as offline
+      # a light that didn't answer isn't the house breaking: it retries (lights.yaml) and shows as offline in the attention line
       - >-
         {% set msg = trigger.event.data.message | default([]) | join(' ') %}
         {{ not (trigger.event.data.name is search('[.](light_set|lights_look)$')
@@ -286,8 +260,7 @@ automation:
                 tag: "house_error_{{ source.split('.')[-1] }}"
 
 intent_script:
-  # "pause the vacuum" already means stop where you are, so these are their own words: "don't
-  # vacuum", "you can vacuum again". The rest go by their names through the agent
+  # "pause the vacuum" already means stop where you are, so these are their own words
   VacuumPauseAuto:
     description: "Stop the vacuum from running by itself (when you leave, or on its own schedule) until told otherwise."
     action:

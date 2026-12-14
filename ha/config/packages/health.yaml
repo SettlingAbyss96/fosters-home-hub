@@ -1,14 +1,9 @@
-# Health trends: the last week and month from an Oura ring, in one line Jarvis can read. Needs the
-# community Oura integration (tools/ha-extras.sh) and your own Oura developer app; without a ring
-# this just says "No data yet". The ring's own sensors are today's numbers only. The history is in
-# Home Assistant's long-term statistics (the integration can import it back as far as your account
-# goes), so this asks the recorder for the last 30 days, day by day, and averages them: the 7-day and
-# 30-day sleep score, hours slept, readiness, HRV, lowest night heart rate and steps. Today doesn't
-# count, it isn't over. The sleep numbers come from the sleep log further down when it has the nights,
-# so a night without sleep counts as one. Refreshed at startup, every three hours, and when a new
-# night's sleep score or line lands
-# How long the house had you asleep since 6 PM yesterday (binary_sensor.asleep, packages/asleep.yaml):
-# at noon that's last night, which tells a night the ring wasn't worn from a night without sleep
+# Health trends from an Oura ring in one line Jarvis can read (community Oura integration, tools/ha-extras.sh; without a
+# ring it says "No data yet"). Asks the recorder for the last 30 days, day by day, and averages the 7-day and
+# 30-day sleep score, hours slept, readiness, HRV, lowest night heart rate and steps. Today doesn't count. Sleep
+# numbers come from the sleep log below when it has the nights. Refreshed at startup, every three hours and on a
+# new sleep score. Also how long the house had you asleep since 6 PM yesterday (binary_sensor.asleep,
+# packages/asleep.yaml), which tells an unworn ring from a night without sleep.
 sensor:
   - platform: history_stats
     name: "Asleep last night"
@@ -104,27 +99,15 @@ template:
           steps_7d: "{{ (trends.steps_7 | round(0)) if trends is defined and trends is mapping and trends.get('steps_7') is not none else this.attributes.get('steps_7d') }}"
           steps_30d: "{{ (trends.steps_30 | round(0)) if trends is defined and trends is mapping and trends.get('steps_30') is not none else this.attributes.get('steps_30d') }}"
 
-  # Sleep log: one line a night, the last 90, for spotting patterns the averages hide (when you go to
-  # bed, how that drifts, weekends against weeknights). The long-term statistics are a number a day
-  # and can't say when you fell asleep, so the house writes it down itself. A night is filed under the
-  # evening it started (asleep at 2 AM on Tuesday is Monday night), and the ring syncs a night in
-  # pieces, so each sync rewrites that night's line rather than adding one. Earlier nights come from
-  # the recorder once, by hand, through sleep_log_seed
-  #   bed   minutes after 6 PM the ring's sleep period started (2:30 AM is 510), so a late night is a
-  #         bigger number. That's lying down, more or less, and sleep comes about a quarter of an hour
-  #         later, so:
-  #   onset bed plus the ring's sleep latency, minutes after 6 PM you were asleep
+  # Sleep log: one line a night, the last 90, for patterns the averages hide. A night is filed under the evening it
+  # started, and each ring sync rewrites that night's line. Earlier nights come from the recorder once, through
+  # sleep_log_seed. Every number is taken only when its own data_date is the bedtime's, and at noon the house closes
+  # last night itself (sleep_log_close, packages/patterns.yaml).
+  #   bed   minutes after 6 PM the sleep period started (2:30 AM is 510)
+  #   onset bed plus the ring's sleep latency
   #   up    minutes after midnight you woke
-  #   ring  only on a line the house wrote itself: "waiting" for the ring, "none" when the ring has
-  #         synced since and has no sleep for that night, so there never will be (hours 0, no bed), or
-  #         "unworn" when the ring had nothing but the house had you asleep two hours or more
-  #         (house_h, its hours), which is the ring left on the charger and not a night without
-  #         sleep. Both unworn and waiting stay out of every average
-  # The ring's numbers don't all land at once. Each morning the new day's score and readiness turn up
-  # hours before its bedtime does, and they used to go into the night before's line, so
-  # every number is taken only when its own data_date is the bedtime's. And at noon the house closes
-  # last night itself (sleep_log_close from packages/patterns.yaml, with the plan and the screens), so
-  # a night with no sleep still gets its line and its evening
+  #   ring  "waiting", "none" (synced, no sleep, never will be) or "unworn" (house had you asleep two hours or more,
+  #         house_h its hours: the ring on the charger). Unworn and waiting stay out of every average
   - triggers:
       - trigger: state
         entity_id: [sensor.oura_ring_bedtime_start, sensor.oura_ring_bedtime_end, sensor.oura_ring_total_sleep_duration,

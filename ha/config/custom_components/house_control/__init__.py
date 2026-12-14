@@ -1,19 +1,8 @@
 """The house's control core: who gets each light, what a look means right now, the light curve and
-the asleep filter (docs/control.md). In Python rather than templates, kept in this repo and loaded
-like any other integration, no HACS.
-
-It used to be about 600 lines of Jinja: a light arbiter that kept its memory as JSON in a template
-sensor's attributes, a look planner in one long template, and a Bayes filter in a macro. It worked,
-but templates made for some odd bugs (`max` turning out to be a built-in, entities coming up as
-`_2`), and every light command had to wait up to two seconds for the arbiter to write down what it
-was about to ask for. Here the arbiter writes it down and sends the command in the same step.
-
-Nothing else in the house had to change. script.light_set and script.lights_look still exist and
-take the same fields, they just call the services below. The entities keep their ids and their
-history: sensor.light_arbiter, sensor.asleep_belief and binary_sensor.asleep move over from the
-template integration the first time this starts (_move_in). The settings still come from param()
-in custom_templates/control.jinja, so there's one table of them, and house.toml's [params] still
-fills it in.
+the asleep filter (docs/control.md). Loaded like any other integration, no HACS. script.light_set
+and script.lights_look call the services below. sensor.light_arbiter, sensor.asleep_belief and
+binary_sensor.asleep moved over from the template integration (_move_in). Settings come from
+param() in custom_templates/control.jinja.
 
 Services:
   house_control.light_set   one light, through the gate (what script.light_set does)
@@ -73,8 +62,8 @@ PARAMS = [
     "bedtime_without_plan", "wake_without_plan", "stand_in_band", "accent_on_from",
 ]
 LAYER_LABELS = ("light_ambient", "light_task", "light_accent")
-# how long a command waits for the one before it to the same light. Most answer inside 0.8 s and the
-# slowest dimmer has taken 3, and one that isn't answering at all shouldn't hold up the next try
+# how long a command waits for the one before it to the same light: the slowest dimmer has taken 3
+# s, and one not answering shouldn't hold up the next try
 IN_ORDER_SECONDS = 3
 
 CONFIG_SCHEMA = vol.Schema(
@@ -135,8 +124,7 @@ async def _load_params(hass: HomeAssistant) -> dict:
 @callback
 def _move_in(hass: HomeAssistant) -> None:
     """The template entities this replaces become this integration's, the same entity under the same
-    id, so their history, area and settings carry on. Only ones that haven't loaded can move, which
-    is all of them once the template config for them is gone"""
+    id, so their history, area and settings carry on"""
     reg = er.async_get(hass)
     for domain, uid in MOVED:
         if reg.async_get_entity_id(domain, DOMAIN, uid):
@@ -310,10 +298,9 @@ class Core:
     @callback
     def on_state(self, event: Event) -> None:
         """A light changed with nobody's fingerprint on it and nothing the house asked explains it:
-        that's a person, at the wall, the dashboard or through Jarvis. The second half matters more
-        than it sounds. A Matter light still fading 30 seconds after the command, or an old switch
-        answering its next poll, comes back with no fingerprint at all, and would otherwise look
-        exactly like someone at the wall (as a sign of life, and as an intruder while you're out)"""
+        a person, at the wall, the dashboard or through Jarvis. A Matter light still fading 30 seconds
+        after the command, or an old switch answering its next poll, comes back with no fingerprint
+        too, and must not look like someone at the wall"""
         entity = event.data["entity_id"]
         old, new = event.data.get("old_state"), event.data.get("new_state")
         if old is None or new is None or old.state not in ("on", "off") or new.state not in ("on", "off"):
@@ -350,9 +337,7 @@ class Core:
     async def light_set(self, data: dict, context: Context) -> dict:
         """The gate, the record, then the light. A hold from something stronger stops it here; what's
         asked goes on record before the light hears of it, so its answer is never taken for a hand.
-        Nobody waits for the bulb: it takes 0.1 to 0.8 s to answer, a routine with four lights to do
-        one after the other stood there for all of them, and no caller ever used the answer (a light
-        that doesn't take a command is logged, in _light). So done means it's on its way"""
+        Nobody waits for the bulb (0.1 to 0.8 s), so done means it's on its way"""
         p, view = self.p, self.view
         entity = data["entity"]
         level = number(data.get("level"))
@@ -364,10 +349,8 @@ class Core:
         hs = None if nothing(data.get("hs")) else data["hs"]
         kelvin = None if nothing(data.get("kelvin")) else data["kelvin"]
         fade = 2.0 if nothing(data.get("fade")) else fraction(data["fade"])
-        # a lamp whose firmware can't fade (light_no_fade) gets everything straight there. A Govee
-        # floor lamp asked for 57% to 60% over a minute stays at 57 and wobbles a step either side,
-        # so the next blend tick asks again, for as long as the curve wants it higher. Straight
-        # there it lands inside a second and sits still, and a blend step is small enough to jump
+        # a lamp whose firmware can't fade (light_no_fade) gets everything straight there: a Govee
+        # asked for 57% to 60% over a minute stays at 57 and wobbles. A blend step is small enough to jump
         if "light_no_fade" in view.labels(entity):
             fade = 0.0
         now = self.now()
@@ -405,15 +388,12 @@ class Core:
         if level == 0:
             await self._light("turn_off", {**target, "transition": fade}, context)
         elif can_dim and (hs is not None or kelvin is not None):
-            # Colour and brightness go as two commands, the colour first and straight there, then the
-            # brightness with the fade. Both in one command with a fade sent a Govee floor lamp's
-            # firmware into a fade that never finished: its Level Control cluster sat at "53.8 s
-            # remaining" for hours, reporting its level one step either side of the target 1.4 times
-            # a second. The colour command carries the brightness it's already at: a colour on its
-            # own makes Home Assistant's Matter light send an On straight after it, and an On a few
-            # milliseconds after a colour change can reboot that same lamp. Colour lamps often claim
-            # a range far wider than they really do (that Govee says 15 to 6535 K and goes to about
-            # 2200), and the floor keeps the light comparable
+            # Colour and brightness go as two commands, colour first and straight there, then the
+            # brightness with the fade: both in one sent a Govee floor lamp into a fade that never
+            # finished. The colour command carries the brightness it's already at, since a bare colour
+            # makes HA's Matter light send an On after it, and that can reboot the same lamp. Colour
+            # lamps often claim a wider range than they have (the Govee says 15 to 6535 K, goes to
+            # about 2200), and the floor keeps the light comparable
             brightness_now = view.attr(entity, "brightness") if view.is_on(entity) and view.attr(entity, "brightness") else 3
             colour = ({"hs_color": hs} if hs is not None
                       else {"color_temp_kelvin": min(max(number(kelvin), int(self.p["kelvin_floor"])), 6500)})
@@ -476,9 +456,8 @@ class Core:
                     held[i["entity"]] = self.held_text(h)
             return {"look": data.get("look"), "transition": fade, "plan": lights, "held": held}
 
-        # every light on its own, all at once and not waited on (light_set never waits), so one that
-        # doesn't answer (a plug whose Matter session dropped can take 39 seconds to give up) only
-        # holds up itself
+        # every light on its own, not waited on, so one that doesn't answer (a dropped Matter session
+        # can take 39 seconds to give up) only holds up itself
         no_dim = set(view.labelled("light_no_dim"))
         for i in lights:
             await self._guarded(self.light_set({
@@ -508,11 +487,9 @@ def _float(v: Any, default: float) -> float:
 
 
 async def tv(hass: HomeAssistant, command: str, context: Context) -> str:
-    """A shell command on the Fire TV, over the ADB connection the androidtv integration already has.
-    Its own adb_command service reads the whole TV again before it comes back, which is 850 ms on top
-    of a command that takes 25, and every check after every key press paid it. So this asks the
-    connection itself, and goes through the service if it can't find it (a Home Assistant update that
-    moved it, say), slower and otherwise the same. No answer is an empty one"""
+    """A shell command on the Fire TV, over the androidtv integration's ADB connection. Its own
+    adb_command service re-reads the whole TV after (850 ms on a command that takes 25), so this asks
+    the connection itself, and falls back to the service if it can't find it. No answer is an empty one"""
     link = next((e.runtime_data.aftv for e in hass.config_entries.async_loaded_entries("androidtv")
                  if hasattr(getattr(e, "runtime_data", None), "aftv")), None)
     if link is not None:
@@ -522,7 +499,7 @@ async def tv(hass: HomeAssistant, command: str, context: Context) -> str:
             except Exception as err:  # noqa: BLE001
                 _LOGGER.info("the TV didn't answer: %s", err or type(err).__name__)
                 # someone else had the connection for three seconds, so this never went out. Anything
-                # else may have, and half of these are key presses, so it doesn't go twice
+                # else may have (key presses), so it doesn't go twice
                 if type(err).__name__ != "LockNotAcquiredException":
                     break
         return ""

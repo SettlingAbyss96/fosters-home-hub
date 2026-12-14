@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
 # Keeps the Hub answering as ha-hub.local. After a power cut avahi can come up before the Hub has
-# its DHCP lease back, see something else claiming ha-hub.local (usually its own old record, still
-# cached somewhere on the network) and quietly rename itself ha-hub-2.local. Everything that reaches
-# the Hub by name breaks, and nothing says so. avahi has no setting to just not do that, so a timer
-# checks the name every two minutes and restarts avahi when it has drifted, which by then wins the
-# name back.
+# its DHCP lease, see something else claiming the name (usually its own old cached record) and
+# rename itself ha-hub-2.local, which breaks everything that reaches the Hub by name, silently.
+# avahi can't be told not to, so a timer checks every two minutes and restarts it when it has
+# drifted, which by then wins the name back.
 # From the PC: tools/push.sh host/22-mdns-name.sh
 set -euo pipefail
 

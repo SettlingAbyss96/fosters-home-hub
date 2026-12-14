@@ -1,24 +1,20 @@
-"""Places and trips from the journal's positions, and the patterns in them (hub/hub_journal.py serves
-it as GET /patterns). The way Google's Timeline and Apple's Significant Locations are described to
-work, done here with what the phone already sends (docs/journal.md has the reasoning):
+"""Places and trips from the journal's positions, and the patterns in them (hub/hub_journal.py
+serves it as GET /patterns), done with what the phone already sends (docs/journal.md):
 
   1. clean    positions worse than max_acc_m go, and so does a jump no car could make
-  2. stays    a run of positions that stay put: the same zone, within radius_m of where the run
-              started, or on the same Wi-Fi access point (which beats GPS indoors, where it wanders).
-              A network that's mostly on while the phone says it's driving is the car's, and being
-              on it away from home is never a stay, so a traffic jam isn't a visit (parked at
-              home the car's Wi-Fi still reaches the phone, so there it means nothing)
-  3. places   stays are matched to places the journal already keeps (zones, the map, areas of
-              interest, somewhere with no name), so the same spot keeps the same name
-  4. trips    whatever's between two stays: how far along the positions, how long, and how (the
-              car, on foot, or just travelling), plus the grid squares it went through, about 280 m
-              a side, so two trips between the same places can be told apart by their route
-  5. patterns the last 7 days against a usual week of the 3 before: new places, ones you've stopped
-              going to, how far from home you range (the radius of gyration, the spread of where you
-              spend your time), driving and walking, the commute and its route, evenings out
+  2. stays    a run of positions that stay put: the same zone, within radius_m of where it started,
+              or on the same Wi-Fi access point (which beats GPS indoors). A network mostly on while
+              driving is the car's, and being on it away from home is never a stay (so a traffic
+              jam isn't a visit); parked at home it means nothing
+  3. places   stays matched to the places the journal keeps, so a spot keeps its name
+  4. trips    whatever's between two stays: distance, time, how (car, foot, travelling), and the
+              grid squares (about 280 m) it went through, so routes can be told apart
+  5. patterns the last 7 days against a usual week of the 3 before: new places, ones you've
+              stopped going to, how far you range (radius of gyration), driving and walking, the
+              commute and its route, evenings out
 
-Each pattern comes out as a line in the same shape as Home Assistant's sensor.lately facts (key,
-pages, icon, text, vs, dir, tone, score), so the dashboard shows them the same way.
+Each pattern is a line shaped like sensor.lately's facts (key, pages, icon, text, vs, dir, tone,
+score), so the dashboard shows them the same way.
 """
 import math
 import statistics
@@ -78,8 +74,7 @@ def segments(points, cfg, home, cars):
             return "home"
         return p["zone"] if p["zone"] not in ("not_home", "", None) else None
 
-    # the car's Wi-Fi reaches into the house from the drive, so it only means driving away from home
-    # and the other zones
+    # the car's Wi-Fi reaches into the house from the drive, so it only counts away from home
     def in_car(p):
         return p.get("ssid") in cars and where(p) is None
 
@@ -160,8 +155,8 @@ def segments(points, cfg, home, cars):
 
 
 def gyration(stays):
-    """The radius of gyration in km: how far, time-weighted, the places you spent time were from
-    the middle of them all. A week at home and work is small; a week of going places is big"""
+    """The radius of gyration in km: how far, time-weighted, your places were from the middle of
+    them all. A week at home and work is small, a week of going places is big"""
     w = [(max(s["end"] - s["start"], 60), s["lat"], s["lon"]) for s in stays]
     if not w:
         return 0.0
@@ -214,9 +209,8 @@ def patterns(segs, place_of, info, now, home=None, work_kind="work"):
     """The lines, today's timeline and the top places. place_of(stay) gives a place id, info(id)
     its name and kind (name None for somewhere with no name on the map).
 
-    "Usual" is the median of three ordinary weeks before this one: a week with more than a day
-    spent over AWAY_KM from home was a trip, and a trip's week says nothing about your habits, so
-    it's skipped, looking back up to eight weeks for three that weren't"""
+    "Usual" is the median of three ordinary weeks before this one: a week with over a day spent
+    past AWAY_KM from home was a trip, so it's skipped, looking back up to eight weeks for three"""
     wk0 = now - 7 * DAY
     stays = [s for s in segs if s["kind"] == "stay"]
     trips = [s for s in segs if s["kind"] == "trip"]
@@ -263,8 +257,8 @@ def patterns(segs, place_of, info, now, home=None, work_kind="work"):
             f.append({"key": "places_new", "pages": P, "icon": "mdi:map-marker-star",
                       "text": "New this week: " + names(named_new + ([f"{rest} with no name on the map"] if rest else [])),
                       "vs": "first time at each", "dir": "up", "tone": "good", "score": min(len(new) / 2, 2)})
-    # places you've stopped going to: a regular before (seen in two or more of the five weeks before
-    # this one), not seen for well past its usual gap
+    # places you've stopped going to: a regular (two or more of the five weeks before this one),
+    # not seen for well past its usual gap
     by_place = defaultdict(list)
     for s in stays:
         if s["place"] != "home" and not s["far"] and info(s["place"])[1] != work_kind:
@@ -294,8 +288,8 @@ def patterns(segs, place_of, info, now, home=None, work_kind="work"):
                       scale=max(g_before, 2)))
     # driving and walking
     t_this = [t for t in trips if t["end"] > wk0]
-    # time on the move: a drive's own length, unless it's far longer than the distance needs at town
-    # speeds (35 km/h), which means a stop too short to show up as one is hiding in it
+    # time on the move: a drive's own length, unless it's far more than the distance needs at town
+    # speeds (35 km/h), which means a stop too short to show is hiding in it
     def moving(t):
         h = (t["end"] - t["start"]) / 3600
         return min(h, t["km"] / 35 + 0.1) if t["mode"] == "car" else h
@@ -356,15 +350,13 @@ def patterns(segs, place_of, info, now, home=None, work_kind="work"):
     if this or before:
         f.append(fact("evenings_out", "mdi:weather-night", f"Out after 9 PM on {e_this} evening{'s' if e_this != 1 else ''}",
                       e_this, e_before, 1, "", "", "more", "fewer", scale=max(e_before, 2)))
-    # friends' places (kind "friends" in journal.toml's [[places]]) and cafes: time with people and
-    # the places you go for yourself are the first things a busy month squeezes out
+    # friends' places (kind "friends" in [[places]]) and cafes are what a busy month squeezes out first
     def kind_h(xs, kind):
         return sum((s["end"] - s["start"]) / 3600 for s in xs if s["place"] != "home" and info(s["place"])[1] == kind)
 
     def kind_n(xs, kind):
         return len([s for s in xs if s["place"] != "home" and info(s["place"])[1] == kind])
 
-    # counted in visits, because dropping round for twenty minutes matters as much as a whole evening
     fr_this, fr_usual = kind_n(this, "friends"), usual(lambda w: kind_n(within(stays, w), "friends"))
     if fr_this or fr_usual:
         who = sorted({label(s["place"]) for s in this if s["place"] != "home" and info(s["place"])[1] == "friends"})

@@ -135,9 +135,9 @@ async def test_plugged_in_at_home_says_when_it_has_to_come_off(house_at):
 
 
 async def test_back_on_the_charger_the_next_day_starts_a_new_deadline_not_the_old_one(house_at):
-    # on at 5:13 PM, out at 7:29, and back on at 3:08 the next afternoon, inside the 24 hours the old
-    # plug-in time used to count for. It handed over its 9:13 deadline, long gone, for the minute
-    # before the new report time arrived, and the backstop rang the moment the car went back on
+    # on at 5:13 PM, out at 7:29, back on at 3:08 the next afternoon, inside the 24 hours the old
+    # plug-in time counted for: it handed over its long-gone 9:13 deadline for a minute and the
+    # backstop rang the moment the car went back on
     house = await house_at(f"{TUESDAY} 18:00", {"input_select.house_mode": "Evening", "sensor.car_battery": "60",
                                                 "binary_sensor.car_plugged_in": "on",
                                                 **on_the_home_charger("2026-10-13T17:13:00")})
@@ -362,8 +362,8 @@ async def test_the_backstop_rings_when_the_alarm_never_started(house_at):
     assert house.said("the idle fees have been running since 9:00"), "and the alarm going again, with no grace set"
 
 
-# the night it was built from: plugged in at 8:52, so out by 12:52 and fees from 1:12, and asleep
-# with the lamp on by 11:40 without the house ever going to Night. The alarm's at 1:07
+# a night it was built from: plugged in at 8:52, so out by 12:52 and fees from 1:12, asleep with
+# the lamp on by 11:40 without the house going to Night. The alarm's at 1:07
 ASLEEP_IN_CALM = {"input_select.house_mode": "Calm", "input_boolean.phone_on_charger": "on",
                   "binary_sensor.phone_on_home_wifi": "on", "binary_sensor.front_door": "off",
                   "sensor.phone_audio_output": "Built-in Speaker", "input_number.car_home_charger_grace": "20",

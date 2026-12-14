@@ -1,19 +1,15 @@
 {#-
-  The house's named settings, in one place, and one small list helper (docs/control.md).
-
-  Home Assistant loads this file at startup and any template can use it:
+  The house's named settings (docs/control.md), and one small list helper. Use it with
     {% from 'control.jinja' import param %}
-  Macros always hand back text, so numbers come out through | float and structures through
-  | from_json. The control core (custom_components/house_control) reads its settings from param()
-  too, so this stays the one table of them. The blocks that used to be here (the Bayes step,
-  hysteresis, low-pass, rate, PID) and the light arbiter's gate and memory are Python there now.
+  Macros hand back text, so numbers come out through | float and structures through | from_json.
+  The control core (custom_components/house_control) reads param() too.
 
-    param(name)                         the house's named settings: hold times, thresholds, model numbers
+    param(name)                         hold times, thresholds, model numbers
     reminders_next(kind, data)          the reminders list, one event at a time (packages/reminders.yaml)
 -#}
 
-{#- The settings. Each has its reason next to it in docs/control.md. Priorities: the lower the number,
-    the more it wins. 1 the alarm and safety, 2 me by hand (and the fell-asleep check, which has to
+{#- The settings, each with its reason in docs/control.md. Priorities: the lower the number, the
+    more it wins. 1 the alarm and safety, 2 me by hand (and the fell-asleep check, which has to
     beat a light I switched on before dozing off), 3 routines, 4 the mode's look, 5 background -#}
 {%- macro param(name) -%}
 {%- set p = {
@@ -56,14 +52,13 @@
   'stand_in_band': 15,
   'accent_on_from': 50,
 } -%}
-{#- the house's own settings, from [params] in house.toml (tools/build.py fills this line in) -#}
+{#- from [params] in house.toml (tools/build.py fills this line in) -#}
 {%- set house = {} -%}
 {{- house.get(name, p[name]) -}}
 {%- endmacro -%}
 
-{#- A list kept in a sensor's own attributes, one event at a time: the reminders
-    (packages/reminders.yaml). Items are {id, message, due (epoch seconds)}. "add" puts one in,
-    "done" takes one out by id, "clear" empties it. Kept in order of when they're due -#}
+{#- The reminders list, in a sensor's attributes. Items are {id, message, due (epoch seconds)}.
+    "add" puts one in, "done" takes one out by id, "clear" empties it. Kept in due order -#}
 {%- macro reminders_next(kind, data) -%}
 {%- set items = state_attr('sensor.reminders', 'items') or [] -%}
 {%- if kind == 'add' and data.message is defined -%}

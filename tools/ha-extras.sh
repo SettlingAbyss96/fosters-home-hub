@@ -1,43 +1,32 @@
 #!/usr/bin/env bash
 # The community pieces Home Assistant doesn't ship, pinned by version and sha256, no HACS. Which
-# ones get installed is extras.install in house.toml:
-#   - mushroom: Mushroom 5.3.0, the cards the dashboard is built from. Every house needs this one
-#   - button_card: button-card 7.1.0 (custom-cards, MIT), the cards a dashboard can lay out exactly:
-#     the big clock, weather and alarm widgets and the tiles that go white when they're on
-#   - kiosk_mode: kiosk-mode 16.0.0 (NemesisRE, MIT), hides the header on the wall screen's dashboard.
-#     Each Home Assistant release tends to need a new one, so check its notes when updating
-#   - inter: the Inter font 4.1 (rsms, SIL Open Font License), the house theme's typeface where the
-#     system one isn't Apple's (an iPhone uses its own San Francisco), into www/inter with its licence
-#   - moonraker: Moonraker 1.14.0 (custom integration) for a Klipper printer, added at
-#     klipper.moonraker as "Klipper" with no API key (Moonraker trusts the LAN by default)
-#   - bambu: Bambu Lab 2.4.1 (greghesp/ha-bambulab, MIT). Local over the printer's own MQTT, FTP
-#     and camera ports with the access code from its screen, which you type in when you add it;
-#     Bambu's cloud only if the cloud option is picked at setup. Its one Python requirement,
-#     beautifulsoup4, Home Assistant installs itself. Bambu's Cloudflare blocks anything before 2.4.0
-#   - oura: Oura Ring 2.12.0 (louispires, MIT), the ring straight from Oura's API instead of waiting
-#     for its app to sync into the phone's health app. Talks to api.ouraring.com and nothing else,
-#     no Python requirements. Needs your own Oura developer app (redirect URI
-#     https://my.home-assistant.io/redirect/oauth), whose client ID and secret you enter under
-#     Application credentials. 2.12.0 for its fix to the daily totals being written twice
-#   - hass_agent: HASS.Agent integration 2.1.3 (hass-agent, MIT), the Home Assistant half of
-#     HASS.Agent on a Windows computer: the computer as a media player (TTS and music through its
-#     speakers) and a notify target. Sensors and commands come over MQTT without it, this is the
-#     part that needs code. Talks to MQTT and the computer's own local API (port 5115) and nothing else
-#   - vacuum_map: Xiaomi Vacuum Map Card 2.4.1, an interactive map for a Roborock, as a dashboard
-#     resource, plus Roborock Custom Map 0.1.6, which gives the card a map image with calibration
-#     points and room outlines (the core Roborock integration's own map image has neither, so the
-#     card can show it but not click on it). It rides on the core integration's data, no login
-#   - piper_jarvis: the Jarvis voice for Piper (jgkawell/jarvis on Hugging Face, MIT), medium and
-#     high, into /share/piper where the Piper app looks for custom voices. Only the fallback, when
-#     Kokoro (host/74-kokoro.sh) isn't there
-#   - audi: Audi Connect 2.5.2 (audiconnect/audi_connect_ha), the car: plugged in, charging, the
-#     battery and when it'll be done, for the idle-fee reminders (packages/car.yaml). You sign in
-#     with the myAudi login under Devices & Services and pick your region. Talks to Audi and
-#     Volkswagen Group hosts only, one Python requirement, beautifulsoup4, the same one Bambu has.
-#     Read before pinning: it logs the session token at debug level and nothing at the normal
-#     levels. Audi has been refusing European logins to it since October 2026; US ones go another way
-#     and work, once the myAudi account is fully set up (before that every car request says 3003)
-# Updating one means a new version and a new sha256 below, nothing else. Run after ha-apps.sh.
+# get installed is extras.install in house.toml:
+#   - mushroom: Mushroom 5.3.0, the cards the dashboard is built from. Every house needs it
+#   - button_card: button-card 7.1.0 (MIT), for the big clock, weather and alarm widgets and the
+#     tiles that go white when on
+#   - kiosk_mode: kiosk-mode 16.0.0 (MIT), hides the header on the wall screen. Each Home
+#     Assistant release tends to need a new one, so check its notes when updating
+#   - inter: the Inter font 4.1 (SIL OFL), the theme's typeface where the system one isn't Apple's
+#   - moonraker: Moonraker 1.14.0 for a Klipper printer, added as "Klipper" with no API key
+#     (Moonraker trusts the LAN by default)
+#   - bambu: Bambu Lab 2.4.1 (MIT). Local over the printer's MQTT, FTP and camera ports with the
+#     access code from its screen; the cloud only if picked at setup. Cloudflare blocks anything
+#     before 2.4.0
+#   - oura: Oura Ring 2.12.0 (MIT), straight from Oura's API. Needs your own Oura developer app
+#     (redirect URI https://my.home-assistant.io/redirect/oauth) whose client ID and secret go
+#     under Application credentials. 2.12.0 fixes the daily totals being written twice
+#   - hass_agent: HASS.Agent integration 2.1.3 (MIT), the Home Assistant half on a Windows
+#     computer: a media player and a notify target. Talks to MQTT and the computer's local API
+#     (port 5115) only
+#   - vacuum_map: Xiaomi Vacuum Map Card 2.4.1 plus Roborock Custom Map 0.1.6, which gives the card
+#     a map image with calibration points and room outlines (the core integration's has neither)
+#   - piper_jarvis: the Jarvis voice for Piper (jgkawell/jarvis, MIT), medium and high, into
+#     /share/piper. Only the fallback when Kokoro (host/74-kokoro.sh) isn't there
+#   - audi: Audi Connect 2.5.2, for the idle-fee reminders (packages/car.yaml). Sign in with the
+#     myAudi login under Devices & Services. Read before pinning: it logs the session token at
+#     debug level. European logins are refused since October 2026; US ones work once the myAudi
+#     account is fully set up (before that every car request says 3003)
+# Updating one means a new version and sha256 below, nothing else. Run after ha-apps.sh.
 # Home Assistant restarts only when a file in /config actually changed.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -133,8 +122,7 @@ if wants audi; then
   mv .tmp-extras/audiconnect .tmp-extras/config/custom_components/
 fi
 
-# same copy-if-different as ha/config in tools/setup_ha.py, so a rerun doesn't restart anything. Only a
-# new integration needs a restart, a card in www/ is just a file the browser fetches
+# same copy-if-different as ha/config in tools/setup_ha.py: only a new integration needs a restart
 changed=$(tar -C .tmp-extras/config -c . | ssh_ha '
   rm -rf /tmp/ha-hub-extras && mkdir -p /tmp/ha-hub-extras && tar -x -C /tmp/ha-hub-extras
   cd /tmp/ha-hub-extras && changed=0
@@ -152,10 +140,9 @@ else
   echo "extras unchanged"
 fi
 
-# The Jarvis voice for Piper. A fan-made model that sounds like the films' Jarvis. High takes 2.7 s
-# a reply on the Hub against 0.8 s for medium, and sounds a lot better for it; medium stays as the
-# quick fallback. Downloaded inside Home Assistant rather than through this computer, because it's
-# 180 MB. The model files are pinned by commit and sha256 like everything else in here
+# The Jarvis voice for Piper, a fan-made model. High takes 2.7 s a reply on the Hub against 0.8 s
+# for medium but sounds a lot better; medium stays as the quick fallback. Downloaded inside Home
+# Assistant because it's 180 MB, pinned by commit and sha256
 if wants piper_jarvis; then
   voice_rev=37f8763122312665f091d1fc760abaf1f79b02cc
   voices_changed=$(ssh_ha "set -e; mkdir -p /share/piper; cd /share/piper; changed=0

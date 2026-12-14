@@ -1,36 +1,13 @@
-# The TV: a Fire TV (a TV with Fire TV built in, or a Fire TV stick on any TV), driven over Android
-# Debug Bridge. Built and tested on a TV with Fire OS 8 inside. tools/ha-apps.sh adds it from the
-# address in house.toml as media_player.fire_tv. Everything here goes through house_control.tv (the
-# same ADB connection, without the 850 ms re-read that androidtv.adb_command does after each one),
-# because the integration's own picture of a Fire TV is mostly wrong: it says "idle" whether the TV
-# is playing Netflix or showing the ambient pictures, its app detection comes back empty,
-# select_source answers fine and launches nothing, and it has no volume at all on a Fire TV.
-#
-# What else was tried before settling on ADB for everything:
-#   - HomeKit: a TV that does AirPlay and HomeKit may not advertise HomeKit all the time, and it
-#     would only add power and inputs, which ADB already does better
-#   - DIAL on port 8009 (the protocol phones use to "cast" to a TV): only Netflix answers, YouTube
-#     says 403. It also advertises Wake-on-LAN, a fallback if ADB ever stops answering while it's off
-#   - Google Cast, the Android TV Remote protocol: not on Fire OS (6466 closed, 8009 is DIAL)
-#   - Alexa: would need an Amazon login and a cloud round trip for things ADB does locally
-#   - screenshots (the integration's screencap): fine on the home screen and the ambient pictures,
-#     empty under Netflix and the other DRM apps
-#
-# Power, measured over ADB: the remote's short press (KEYCODE_POWER) flips between awake and
-# ambient mode, and from fully off it wakes the TV. KEYCODE_SLEEP is the real off, from anywhere.
-# Ambient mode switches itself fully off after a few hours of nothing (the TV's ambient_inactivity_to
-# setting), so "turn off the TV" means ambient mode, same as a thumb on the remote. The
-# integration's turn_on and turn_off commands are set to match (in tools/ha-apps.sh), so anything
-# that turns the TV off, the dashboard included, gets ambient mode. "All the way off" is
-# script.tv_power with power: off.
-#
-# media_player.tv (the universal one at the bottom) is the TV everyone else sees: state from
-# sensor.tv_status, volume and mute from it too, power and volume through these scripts. The ADB
-# one underneath is hidden plumbing. Without a Fire TV, sensor.tv_status says Unreachable and
-# everything that checks it leaves the TV alone.
-# Sentences: custom_sentences/en/tv.yaml
+# The TV: a Fire TV driven over Android Debug Bridge, added by tools/ha-apps.sh from the address in
+# house.toml as media_player.fire_tv. Everything goes through house_control.tv (the same ADB
+# connection), because the integration's own picture of a Fire TV is mostly wrong: always "idle",
+# no app detection, select_source launches nothing, no volume. HomeKit, DIAL, Cast, Alexa and
+# screencap were all tried and lost to ADB. Power: KEYCODE_POWER flips awake and ambient, from off
+# it wakes the TV, KEYCODE_SLEEP is the real off. "Turn off the TV" means ambient mode, same as the
+# remote; "all the way off" is script.tv_power with power: off. media_player.tv (the universal one
+# at the bottom) is the TV everyone else sees. Without a Fire TV, sensor.tv_status says Unreachable
+# and everything that checks it leaves the TV alone. Sentences: custom_sentences/en/tv.yaml
 intent_script:
-  # The descriptions are for the cloud agent, which sees these intents as tools too
   TvOn:
     description: "Turns the TV on (wakes it from off or ambient mode)."
     action:
@@ -42,7 +19,6 @@ intent_script:
     speech:
       text: "{{ \"TV's on«, sir».\" if action_response is defined and action_response.done else \"The TV didn't come on«, sir».\" }}"
 
-  # Off is ambient mode, like the remote's short press
   TvOff:
     description: "Turns the TV off, which on this TV means ambient mode (the slow-moving pictures)."
     action:
@@ -77,7 +53,6 @@ intent_script:
     action:
       - if: "{{ tv_level is defined and tv_level not in [none, ''] }}"
         then:
-          # not waited for: a soundbar takes half a second a step
           - action: script.turn_on
             continue_on_error: true
             target:
@@ -106,7 +81,6 @@ intent_script:
     speech:
       text: "Sound back on«, sir»."
 
-  # Play and pause are the remote's own keys, sent to whatever's in front
   TvPause:
     description: "Pauses whatever is playing on the TV."
     action:
@@ -180,11 +154,9 @@ intent_script:
         {% else %}{{ s | replace(', ', ' is ') }} on the TV«, sir».{% endif %}
 
 script:
-  # Power with a check: does it, then waits until the TV itself says it got there (Awake, Dreaming
-  # or Asleep in dumpsys power), and returns {done}. on = awake, ambient = the slow pictures, off =
-  # all the way off. From fully off to ambient goes through awake, the only way the TV allows. Off
-  # can also be Dozing: a TV that went off on its own sleep timer can sit in a screen-off doze
-  # instead of Asleep, and waiting for Asleep there would never end
+  # Power with a check: does it, waits until the TV says it got there (Awake, Dreaming or Asleep in
+  # dumpsys power) and returns {done}. Off can also be Dozing, a screen-off doze after the TV's own
+  # sleep timer, so waiting for Asleep there would never end
   tv_power:
     alias: "TV power"
     icon: mdi:power
@@ -200,7 +172,6 @@ script:
     sequence:
       - variables:
           want: "{{ {'on': 'Awake', 'ambient': 'Dreaming', 'off': 'Asleep'}.get(power | default('') | lower, '') }}"
-          # what counts as being there
           there: "{{ ['Asleep', 'Dozing'] if want == 'Asleep' else [want] }}"
       - if: "{{ want == '' }}"
         then:
@@ -208,11 +179,8 @@ script:
               result: {"done": false, "why": "power has to be on, ambient or off"}
           - stop: "No such power"
             response_variable: result
-      # Each trip to the TV presses the key (only the first one does) and then watches from the TV
-      # itself, up to two seconds at a time: asking from here once a second saw it two seconds late.
-      # No longer than that, because the one ADB connection is everyone's, and whoever else wants it
-      # gives up after three. One question takes the TV 200 ms, so what it said last (w) is also what
-      # comes back. POWER wakes it, or flips it in and out of ambient mode
+      # Each trip presses the key (only the first one does) and watches from the TV itself, up to two
+      # seconds at a time: the one ADB connection is everyone's, and others give up after three
       - variables:
           goal: "{{ there | join('|') }}"
           tools: >-
@@ -237,7 +205,6 @@ script:
                   then:
                     - delay: "00:00:01"
               until: "{{ 'Awake' in tv.answer or 'Dreaming' in tv.answer or repeat.index >= 12 }}"
-          # straight after waking up it doesn't take the second press
           - if: "{{ woken }}"
             then:
               - delay: "00:00:02"
@@ -261,8 +228,7 @@ script:
           result:
             done: "{{ there | select('in', tv.answer) | list | count > 0 }}"
             woken: "{{ woken }}"
-      # Back only once sensor.tv_status (and so media_player.tv) agrees. The cloud agent reads the
-      # state straight after, and a stale one had it trying again
+      # Back only once sensor.tv_status agrees, or the cloud agent reads a stale state and tries again
       - event: tv_changed
       - wait_template: >-
           {% set s = states('sensor.tv_status') %}
@@ -271,13 +237,10 @@ script:
       - stop: "Done"
         response_variable: result
 
-  # The TV silenced while something's listening, and put back after: the satellite
-  # (automation tv_ducks_for_jarvis) and the journal's own listening (packages/journal.yaml). It's the
-  # remote's mute key and not a volume of 0, because a soundbar on HDMI only knows "one down" and "one
-  # up": asked for 0 it went from 7 to 6, and nobody was any easier to hear. A file on the TV says the
-  # mute is ours (with the level, for sensor.tv_status), so a second duck doesn't press it back on, a
-  # TV that was already muted stays that way, and sound that came back in between ("turn the TV up",
-  # the remote) is left alone
+  # The TV silenced while something's listening (tv_ducks_for_jarvis, the journal), and put back
+  # after. The remote's mute key, not volume 0: a soundbar on HDMI only knows one down and one up. A
+  # file on the TV says the mute is ours, so a second duck doesn't press it back on and a TV already
+  # muted stays that way
   tv_duck:
     alias: "TV quiet while listening"
     icon: mdi:volume-off
@@ -322,13 +285,10 @@ script:
       - stop: "Done"
         response_variable: result
 
-  # Volume on the TV's own 0 to 100 scale. Steps are a quarter of where it is (at least 1), because
-  # plenty of TVs live at 1 or 2 out of 100, and a fixed step of 5 there would be a shout. A soundbar on
-  # HDMI takes one step per press whatever level the press asks for, and loses the ones that come too
-  # fast, so this presses, waits to see the level move (about 0.45 s), and presses again until it's
-  # there. The TV's own speakers get there in one. Each trip is kept under two seconds, like tv_power's,
-  # and it stops if a press changes nothing. Muted, the sound comes back first, whoever muted it: the
-  # duck's file goes, so tv_ducks_for_jarvis leaves it alone afterwards
+  # Volume on the TV's own 0 to 100 scale. Steps are a quarter of where it is (at least 1), since a
+  # fixed 5 would be a shout on a TV at 1 or 2. A soundbar on HDMI takes one step per press and loses
+  # fast ones, so this presses, waits to see the level move (about 0.45 s) and presses again. Each
+  # trip stays under two seconds, like tv_power's. Muted, the sound comes back first.
   tv_volume:
     alias: "TV volume"
     icon: mdi:volume-high
@@ -373,11 +333,10 @@ script:
                 new: "{{ tv.answer.split('volume=')[-1] | int(-1) }}"
           until: "{{ new == want or new < 0 or 'stuck' in tv.answer or repeat.index >= 60 }}"
       - event: tv_changed
-      # Android reads volume 0 as muted
       - wait_template: "{{ new < 0 or state_attr('sensor.tv_status', 'volume') == new or (new == 0 and state_attr('sensor.tv_status', 'muted')) }}"
         timeout: 4
 
-  # Mute is a toggle on the remote (the integration's own mute does nothing here), so it checks first
+  # Mute is a toggle on the remote (the integration's own does nothing here), so it checks first
   tv_mute:
     alias: "TV mute"
     icon: mdi:volume-off
@@ -426,11 +385,8 @@ script:
               result: {"opened": false, "why": "unknown app"}
           - stop: "No such app"
             response_variable: result
-      # Launch, then watch what's actually in front, from the TV itself. A TV that's already on gets
-      # the app on the first trip. Off or in ambient mode nothing is launched: it gets woken first,
-      # and a second later (awake isn't quite ready) it starts over. Up to three launches, four
-      # seconds apart, the second and third with the Fire TV launcher category in case the plain one
-      # doesn't land
+      # Launch, then watch what's in front. Off or ambient, it wakes the TV first and starts over a
+      # second later. Up to three launches, four seconds apart, with the Fire TV launcher category on the later ones
       - variables:
           tv: {"answer": ""}
           launch: >-
@@ -522,18 +478,11 @@ script:
       - stop: "Done"
         response_variable: result
 
-# What's actually on the TV, read from the TV itself every 15 s and straight after anything here
-# changes it: off, ambient mode, the home screen, or which app is in front and whether it's playing,
-# plus the volume, mute, and what's playing when the app says (Spotify and YouTube do, Netflix doesn't).
-# Playing or paused comes from the TV's audio players, not from what the apps claim: YouTube's
-# media session says "playing" whenever it's open, menus and ambient mode included, and Netflix
-# doesn't say anything. A media player (USAGE_MEDIA) that's started is playing, one that's paused is
-# paused. While Jarvis has the TV muted for listening, the volume shown is the one it'll go back to.
-# The media player trigger only fires on real state changes (to: null). Without that, every ADB
-# reply (an attribute) set off another poll, this one's own included.
-# Asleep, the TV only gets asked whether it's awake. The whole reading (dumpsys audio is the heavy
-# one) every 15 s around the clock comes to about 5,800 a day, mostly to a TV that's off. Off, the
-# volume and mute stay at their last reading, which is what they'll be when it wakes
+# What's actually on the TV, read every 15 s and after anything here changes it: off, ambient, home
+# screen or app, whether it's playing, volume, mute. Playing comes from the TV's audio players, not
+# the apps (YouTube says "playing" whenever it's open). The media player trigger needs to: null or
+# every ADB reply would set off another poll. Asleep, the TV is only asked if it's awake (about
+# 5,800 a day otherwise); volume and mute keep their last reading.
 template:
   - trigger:
       - trigger: homeassistant
@@ -546,7 +495,6 @@ template:
       - trigger: event
         event_type: tv_changed
     action:
-      # no Fire TV in this house: nothing to ask, and the status says Unreachable
       - if: "{{ states.media_player.fire_tv is not none and not is_state('media_player.fire_tv', 'unavailable') }}"
         then:
           - action: house_control.tv
@@ -576,7 +524,6 @@ template:
               {% set section = r.split('package=' ~ focus)[1].split('package=')[0] if focus and ('package=' ~ focus) in r else '' %}
               {% set desc = section.split('description=')[1].split('\n')[0].split(', ') if 'description=' in section else [] %}
               {% set playback = 'playing' if 'player_state:started' in r else ('paused' if 'player_state:paused' in r else '') %}
-              {# Dozing is off too: the screen-off doze a TV can sit in after its own sleep timer #}
               {% if wake in ['Asleep', 'Dozing'] %}{% set state, app = 'Off', '' %}
               {% elif wake == 'Dreaming' or 'ftvambient' in focus %}{% set state, app = 'Ambient mode', '' %}
               {% elif focus in names %}{% set app = names[focus] %}{% set state = app ~ (', ' ~ playback if playback and app != 'Home screen' else '') %}
@@ -592,8 +539,7 @@ template:
                   'volume': ducked if ducked >= 0 else (raw if raw >= 0 and not muted else none),
                   'muted': muted if 'Muted:' in r else none} }}
             {% endif %}
-    # No tv at all when the TV didn't answer (it happens around restarts), so every line falls back
-    # to the last reading
+    # No tv when the TV didn't answer (around restarts), so every line falls back to the last reading
     sensor:
       - name: "TV status"
         unique_id: tv_status
@@ -620,15 +566,13 @@ template:
             {{ m if m is not none else this.attributes.get('muted', false) }}
           apps: "{{ ['Netflix', 'YouTube', 'Disney+', 'Prime Video', 'Spotify'] }}"
 
-  # Whether the dashboard's TV screenshot is worth showing: the TV is on and nothing in front is a
-  # DRM app (Netflix, Disney+ and Prime Video come out as an empty picture)
+  # Whether the dashboard's TV screenshot is worth showing: not under a DRM app (empty picture)
   - binary_sensor:
       - name: "TV picture"
         unique_id: tv_picture
         state: >-
           {{ states('sensor.tv_status') not in ['Off', 'Unreachable', 'Unknown', 'unknown', 'unavailable']
              and state_attr('sensor.tv_status', 'app') not in ['Netflix', 'Disney Plus', 'Prime Video'] }}
-      # for the dashboard's mute button, which can only swap on a state, not an attribute
       - name: "TV muted"
         unique_id: tv_muted
         state: "{{ state_attr('sensor.tv_status', 'muted') | default(false, true) }}"

@@ -68,8 +68,7 @@ async def test_a_light_reporting_back_isnt_a_hand(house_at):
 
 
 async def test_a_colour_picked_in_the_app_stays(house_at):
-    # a colour at the same brightness used to slip past the by-hand check, and the next blend tick
-    # painted the lamp white again
+    # a colour at the same brightness used to slip past the by-hand check and get painted white again
     house = await house_at(f"{TUESDAY} 17:00", {"input_select.house_mode": "Day", "input_text.lights_look": "day"})
     await house.run("light_set", entity="light.living_room_lamp", level=60, kelvin=3000)
     await house.advance(seconds=30)
@@ -120,8 +119,7 @@ async def test_the_fell_asleep_check_beats_a_lamp_left_on(house_at):
 
 
 async def test_colour_and_brightness_never_fade_in_one_command(house_at):
-    # the Govee lamp's firmware gets stuck mid-fade when both change in one faded command, and then
-    # reports its level wobbling one step either side, forever
+    # the Govee's firmware gets stuck mid-fade when both change in one faded command, then wobbles one step either side forever
     house = await house_at(f"{TUESDAY} 18:00", {"input_select.house_mode": "Day"})
     await house.run("lights_look", look="evening")
     await house.advance(seconds=10)
@@ -170,8 +168,8 @@ async def test_the_floor_lamp_warms_through_the_afternoon(house_at):
 
 
 async def test_the_curve_dims_with_daylight_and_into_the_wind_down(house_at):
-    # full sun at 1 PM: the windows do the work, the lamp sits low. Dark at 5:30 PM: 80%. Three
-    # hours before a 9:40 bedtime: 35%, and still 2700 K (the floor)
+    # full sun at 1 PM: the windows do the work, the lamp sits low. Dark at 5:30 PM: 80%. Three hours
+    # before a 9:40 bedtime: 35%, still 2700 K (the floor)
     sunny = {"input_select.house_mode": "Day", "sensor.bedtime_plan": PLAN,
              "sun.sun": ("above_horizon", {"elevation": 50}), "weather.forecast_home": ("sunny", {"cloud_coverage": 0})}
     house = await house_at(f"{TUESDAY} 13:00", sunny)
@@ -216,8 +214,7 @@ async def test_a_film_puts_the_lamps_and_the_ambient_lights_out(house_at):
 
 
 async def test_a_film_keeps_the_accents_low_and_one_that_cant_dim_off(house_at):
-    # the printers' lights are the film's accents at 25%, and an on-off chamber light at "25%" is
-    # one at full, so that one stays off. Evening (70%) has both on
+    # the printers' lights are the film's accents at 25%, and an on-off chamber light at "25%" is full, so it stays off. Evening (70%) has both on
     house = await house_at(f"{TUESDAY} 20:30", {"input_select.house_mode": "Evening"})
     await house.run("lights_look", look="evening")
     await house.advance(seconds=10)
@@ -235,8 +232,8 @@ def lamp_steps(house, since):
 
 
 async def test_calm_comes_the_hour_before_bed_and_blends_in(house_at):
-    # Calm is an hour before the plan's bedtime (9:40, so 8:40), not a fixed time, on the curve, and
-    # the printer's light steps down from Evening's 70 to Calm's 50 instead of jumping
+    # Calm is an hour before the plan's bedtime (9:40, so 8:40), on the curve, and the printer's
+    # light steps down from Evening's 70 to Calm's 50 instead of jumping
     house = await house_at(f"{TUESDAY} 20:30", {"input_select.house_mode": "Evening", "sensor.bedtime_plan": PLAN})
     await house.run("lights_look", look="evening")
     await house.advance(seconds=10)
@@ -298,9 +295,9 @@ def brightness_commands(house, since):
 
 
 async def test_a_lamp_that_cant_fade_gets_its_steps_straight_there(house_at):
-    # a Govee floor lamp asked for a few points more over a minute doesn't move, so the next minute
-    # the same step goes out again, and again. With the no_fade job each step goes straight there,
-    # still no bigger than 5%, and once it's on the curve nothing more goes out
+    # a Govee floor lamp asked for a few points more over a minute doesn't move, so the same step
+    # goes out every minute. With the no_fade job each step goes straight there, no bigger than 5%,
+    # and once it's on the curve nothing more goes out
     sunny = {"input_select.house_mode": "Day", "sensor.bedtime_plan": PLAN,
              "sun.sun": ("above_horizon", {"elevation": 50}), "weather.forecast_home": ("sunny", {"cloud_coverage": 0})}
     house = await house_at(f"{TUESDAY} 15:30", sunny)     # 2700 K since 3, so only the level moves
@@ -331,9 +328,8 @@ async def test_a_lamp_that_cant_fade_gets_its_steps_straight_there(house_at):
 
 
 async def test_a_step_a_lamp_didnt_take_isnt_sent_again(house_at):
-    # the same Govee lands a point under most levels it's asked for, so the last step up, from 77 to
-    # 78, never lands. It goes out once, and after that the lamp sits a point under the curve with
-    # nothing more going out, instead of the same step every minute
+    # the same Govee lands a point under most levels it's asked for, so the last step (77 to 78)
+    # never lands. It goes out once, then the lamp sits a point under the curve with nothing more going out
     sunny = {"input_select.house_mode": "Day", "sensor.bedtime_plan": PLAN,
              "sun.sun": ("above_horizon", {"elevation": 50}), "weather.forecast_home": ("sunny", {"cloud_coverage": 0})}
     house = await house_at(f"{TUESDAY} 15:30", sunny)
@@ -355,7 +351,7 @@ async def test_a_step_a_lamp_didnt_take_isnt_sent_again(house_at):
 
 async def test_a_lamp_that_cant_fade_never_gets_a_fade(house_at):
     # a look you asked for, a routine's own 5-second fade and a film turning it off all go straight
-    # there, and the record says so, so the lamp answering isn't taken for a hand at the switch
+    # there and the record says so, so the lamp answering isn't taken for a hand at the switch
     house = await house_at(f"{TUESDAY} 19:00", {"input_select.house_mode": "Evening", "sensor.bedtime_plan": PLAN})
     house.cant_fade.add(LAMP)
     house.job(LAMP, "no_fade")
@@ -376,8 +372,8 @@ async def test_a_lamp_that_cant_fade_never_gets_a_fade(house_at):
 
 
 async def test_a_hand_on_a_dimmer_mid_fade_is_still_a_hand(house_at):
-    # with a minute-long fade nearly every minute, "anything goes during a fade" would have hidden
-    # every hand on a dimmer. On the way from where it was to where it's going is the house
+    # with a minute-long fade nearly every minute, "anything goes during a fade" would hide every
+    # hand on a dimmer. On the way from where it was to where it's going is the house
     house = await house_at(f"{TUESDAY} 18:00", {"input_select.house_mode": "Day"})
     await house.run("light_set", entity="light.living_room_lamp", level=30, fade=2)
     await house.advance(seconds=20)
@@ -406,8 +402,8 @@ async def test_the_bedroom_overhead_stands_in_for_a_dead_lamp(house_at):
 
 
 async def test_a_lamp_that_restarted_goes_straight_back(house_at):
-    # a colour lamp back from a restart at its own 4000 K with nothing having asked: the timing gives
-    # it away, so it jumps back instead of blending for 40 minutes
+    # a colour lamp back from a restart at its own 4000 K with nothing having asked: the timing
+    # gives it away, so it jumps back instead of blending for 40 minutes
     house = await house_at(f"{TUESDAY} 20:30", {"input_select.house_mode": "Evening", "sensor.bedtime_plan": PLAN})
     await house.run("lights_look", look="evening")
     await house.advance(minutes=3)
@@ -421,8 +417,7 @@ async def test_a_lamp_that_restarted_goes_straight_back(house_at):
 
 
 async def test_a_colour_never_goes_without_its_brightness(house_at):
-    # a colour on its own gets Home Assistant's Matter light to send an On right after it, and an On
-    # a few milliseconds after a colour change can reboot a lamp
+    # a colour on its own gets Home Assistant's Matter light to send an On right after, which a few ms after a colour change can reboot a lamp
     house = await house_at(f"{TUESDAY} 20:30", {"input_select.house_mode": "Evening", "sensor.bedtime_plan": PLAN})
     since = len(house.light_calls)
     await house.run("lights_look", look="evening")
@@ -434,8 +429,7 @@ async def test_a_colour_never_goes_without_its_brightness(house_at):
 
 
 async def test_a_lamp_that_restarts_in_the_middle_of_a_fade_goes_back_too(house_at):
-    # a lamp that drops off Matter in the middle of the house's own blend step toward 2700 K comes
-    # back at its own 4000 K, and with a fade still running it used to be left there
+    # a lamp that drops off Matter mid-blend toward 2700 K comes back at its own 4000 K, and with a fade running it was left there
     house = await house_at(f"{TUESDAY} 20:30", {"input_select.house_mode": "Evening", "sensor.bedtime_plan": PLAN})
     await house.run("lights_look", look="evening")
     await house.advance(minutes=3)

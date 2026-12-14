@@ -1,29 +1,26 @@
-"""Why: what was going on the days before the nights that went differently (hub/hub_journal.py serves it
-inside GET /patterns). Trends say a bedtime moved; this says what moved it, as far as the house saw.
+"""Why: what was going on the days before the nights that went differently (hub/hub_journal.py
+serves it inside GET /patterns). Trends say a bedtime moved; this says what moved it, as far as the
+house saw. Home Assistant sends the nights (POST /nights: fell asleep, how long, HRV, resting heart
+rate, planned bedtime, minutes of TV and computer past it) and the mornings, and this joins each
+night to that day's places and trips (hub_places.py):
 
-Home Assistant sends the nights (the sleep log: when you fell asleep, for how long, HRV, resting heart
-rate, how long it took, the planned bedtime and the minutes of TV and computer past it) and the
-mornings (POST /nights). This joins each night to the places and trips of that day (hub_places.py):
-
-  drivers   for each night, what was true that evening: out after 9 PM, home after 11, a bar, out to
-            eat, a friend's, a coffee shop after 2 PM, a gym or a park, work past 6:30, the TV on or
-            the computer in use past the planned bedtime, away from home, a Friday or Saturday night.
-            In use means real keyboard or mouse input in the last 5 minutes and not input the house
-            caused itself (binary_sensor.computer_in_use): a screen left on or woken by Windows says
-            nothing about you, so it isn't counted
-  effects   what each one tends to do, from your own history: the nights with it against the nights
-            without, compared like with like (weekend nights against weekend nights, weeknights
-            against weeknights, because a Saturday is late for its own reasons) and kept only when
-            there are at least three nights each way and the difference is at least one and a half
-            times its standard error and big enough to matter. Forty nights is a small sample, so it
-            says "tends to", gives the counts, and drops anything it can't stand behind
+  drivers   what was true that evening: out after 9 PM, home after 11, a bar, out to eat, a
+            friend's, a coffee shop after 2 PM, a gym or a park, work past 6:30, TV or computer in
+            use past the planned bedtime, away from home, a Friday or Saturday. In use means real
+            keyboard or mouse input in the last 5 minutes, not input the house caused itself
+            (binary_sensor.computer_in_use)
+  effects   what each tends to do, from your own history: nights with it against without, like
+            with like (weekend against weekend), kept only with at least three nights each way and
+            a difference of at least 1.5 standard errors that's big enough to matter. Forty nights
+            is a small sample, so it says "tends to", gives the counts, and drops what it can't
+            stand behind
   nights    the last seven, each against your usual, with the drivers that were there and point the
             same way, in plain words ("The Local, a bar, until 1:10 AM; home at 1:25 AM")
-  why       for this week's bedtime against a usual week: which drivers happened more often, times
+  why       this week's bedtime against a usual week: which drivers happened more often, times
             what each tends to do, biggest first
 
-It's association, not proof. Nobody's randomly assigning bar nights. But it's the same question you'd
-ask yourself looking back at the week, with the week actually in front of it.
+It's association, not proof, but it's the question you'd ask looking back at the week, with the
+week in front of you.
 """
 import math
 import statistics
@@ -115,12 +112,10 @@ def drivers(n, stays, trips, label, kind):
 
 def effects(rows):
     """rows: (drivers dict, outcomes dict). The difference each driver makes to each outcome, like
-    with like on weekend. Drivers come together (a bar night is also out late, and happens to be a TV
-    night), so it's done one at a time: the strongest driver first, its difference taken out of those
-    nights, then whatever still explains what's left, until nothing does. A driver that only looked
-    like it mattered because it shares nights with a real one drops out that way. Kept only when
-    there are at least three nights each way and the difference is at least one and a half times its
-    standard error and big enough to matter"""
+    with like on weekend. Drivers come together (a bar night is also out late), so it's one at a
+    time: the strongest first, its difference taken out of those nights, then whatever still
+    explains what's left, until nothing does. A driver that only looked like it mattered because
+    it shares nights with a real one drops out. Kept under the thresholds in the file header"""
     out = []
     keys = [k for k in WORDS if k != "weekend"]
     for o, (meaningful, _, _, _) in OUTCOMES.items():
@@ -199,8 +194,8 @@ def why(nights, stays, trips, label, kind, now):
         off = n["bed"] - usual
         said = said_by_night[n["night"]]
         # only a night that moved gets reasons. A late one gets everything that was there and keeps
-        # you up (whether or not the history has proved it yet: one evening out is still the reason
-        # for that evening); an early one gets what's been seen to bring sleep on
+        # you up (proven yet or not: one evening out is still the reason for that evening); an
+        # early one gets what's been seen to bring sleep on
         if abs(off) < 30:
             reasons = []
         elif off > 0:

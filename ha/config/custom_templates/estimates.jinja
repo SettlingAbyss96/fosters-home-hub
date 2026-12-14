@@ -1,34 +1,27 @@
 {#-
-  The house's model of whether anyone's home, the wasp in a box (packages/occupancy.yaml runs it,
-  docs/control.md explains it). The asleep filter that used to be here is the control core's now,
-  custom_components/house_control/asleep.py.
+  The wasp in a box, whether anyone's home (packages/occupancy.yaml runs it, docs/control.md
+  explains it).
 -#}
 
-{#- Someone home, from the front door and what moves inside, phone or no phone: the "wasp in a box".
-    A person can't get in or out without the door, so:
+{#- Someone home, from the front door and what moves inside. A person can't get in or out without it:
       door closes                    -> checking: is anyone still in there?
       anything inside moves after it -> in, and in stays in until the door opens again (sitting
                                         still in the bedroom for an hour doesn't make the house empty)
       nothing inside for N minutes   -> out
-    "Inside" is the Hub seeing someone (not while the robot vacuum's out or just back), a light changed
-    by hand, the TV coming on, typing at the computer, someone talking to Jarvis, "I'm up".
-    kind is what just happened, label says what it was, for the record.
+    "Inside" is the Hub seeing someone (not while the vacuum's out or just back), a light changed by
+    hand, the TV coming on, typing, someone talking to Jarvis, "I'm up". kind is what just happened.
     Returns JSON: phase (in, checking, out, unknown), door_closed_at and last_inside (epoch
     seconds), why -#}
-{#- The Hub's motion sensor going off because of the Hub itself. On a dark alarm morning it "saw
-    someone" seconds after it spoke, three mornings in two weeks, each one a lone blip with nobody
-    there and then nothing for 12 minutes or more. That ended the alarm and played the briefing to an
-    empty room. So motion that starts while the Hub's talking, or in the 30 seconds after, isn't
-    anyone. Someone really there sets it off again a minute later. Returns 'true' or 'false' -#}
+{#- The Hub's motion sensor going off because of the Hub itself: on dark alarm mornings it "saw
+    someone" seconds after it spoke and played the briefing to an empty room. Motion while the Hub's
+    talking, or in the 30 seconds after, isn't anyone. Returns 'true' or 'false' -#}
 {%- macro hub_heard_itself() -%}
 {%- set s = states.assist_satellite.hub_500_voice_assist_satellite -%}
 {{- 'true' if s is not none and (s.state == 'responding' or (s.state == 'idle' and (now() - s.last_changed).total_seconds() < 30)) else 'false' -}}
 {%- endmacro -%}
 
-{#- Whether the front door was opened or closed in the last so many seconds. A restart brings the door
-    back as if it had only just changed, so anything inside the first minute of one doesn't count. The
-    TV coming on ten minutes after a restart, with the house Away, would otherwise have been someone
-    arriving: lights on, no alert. Returns 'true' or 'false' -#}
+{#- Whether the front door was used in the last so many seconds. A restart brings it back as if it
+    had just changed, so the first minute after one doesn't count. Returns 'true' or 'false' -#}
 {%- macro door_used(seconds) -%}
 {%- set d = states.binary_sensor.front_door -%}
 {%- set started = (states('sensor.home_assistant_started') | as_datetime(now() - timedelta(hours=1))) + timedelta(seconds=60) -%}
@@ -44,7 +37,7 @@
 {%- set inside = state_attr(me, 'last_inside') | float(0) -%}
 {%- set why = state_attr(me, 'why') or '' -%}
 {%- set vac = states.vacuum.robot_vacuum -%}
-{#- (just back counts for five minutes, but not a restart making it look just changed) -#}
+{#- just back counts for five minutes, but not a restart making it look just changed -#}
 {%- set started = (states('sensor.home_assistant_started') | as_datetime(now() - timedelta(hours=1))) + timedelta(seconds=60) -%}
 {%- set vacuum_about = vac is not none and (vac.state in ['cleaning', 'returning', 'paused']
                        or ((now() - vac.last_changed).total_seconds() < 300 and vac.last_changed > started)) -%}

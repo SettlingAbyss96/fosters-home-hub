@@ -1,13 +1,11 @@
 """Asleep, one minute of the filter: a two-state hidden Markov model run forward (docs/control.md,
 "Estimating asleep").
 
-The clock and the context don't count as evidence each minute, they set the chance of falling
-asleep in this minute (the hazard). Evidence that repeats every minute (the phone on the charger,
-the house in Night) would otherwise add up minute after minute and get very sure of itself, which is
-the naive Bayes trap the first version fell into. The only per-minute evidence is something
-happening: a sign of life since the last update is twenty times likelier awake, typing at the
-computer a thousand times. "Since the last update" rather than "in the last 60 seconds", so one
-landing exactly on a tick, or a late tick, still counts once.
+The clock and the context set the chance of falling asleep this minute (the hazard), not evidence:
+evidence that repeats every minute (phone on the charger, house in Night) would add up and get too
+sure of itself. The only per-minute evidence is something happening: a sign of life since the last
+update is twenty times likelier awake, typing a thousand times. "Since the last update" rather than
+"in the last 60 seconds", so one landing on a tick, or a late tick, still counts once.
 """
 
 from __future__ import annotations

@@ -1,15 +1,7 @@
-# An LG washer (or washer-dryer), through LG's ThinQ cloud (Home Assistant's own LG ThinQ
-# integration, with a personal access token from LG's developer site). Name the device "Washer" in
-# Home Assistant so its entities are sensor.washer_... and the rest (docs/devices.md). LG tells Home
-# Assistant when a load is done and when something's wrong, it doesn't have to be guessed from the
-# power draw.
-#   - done: "The washing's done" through script.tell_resident (out loud at home, the phone if away,
-#     quietly on the phone overnight and in the morning briefing)
-#   - a problem (out of balance, water supply, the door): the same, but urgent
-#   - binary_sensor.washer_running and the finish time for the dashboard and for Jarvis
-#   - left in the machine: LG keeps saying "end" until the door's opened or it powers itself off, so
-#     still "end" 45 minutes after it finished, with you home and awake, gets one reminder, and
-#     another 45 minutes later. Then it's left alone
+# An LG washer through LG's ThinQ cloud (Home Assistant's own LG ThinQ integration, personal access token from LG's
+# developer site). Name the device "Washer" so its entities are sensor.washer_... (docs/devices.md). Done or a problem
+# (out of balance, water, door; urgent) go through script.tell_resident. A load left in the machine (LG keeps saying
+# "end" until the door opens) gets one reminder 45 minutes after it finished, with you home and awake, and another 45 later.
 template:
   - binary_sensor:
       - name: "Washer running"

@@ -1,12 +1,6 @@
-# The digest on the Hub (hub/hub_digest.py, installed by host/58-digest.sh): what Jarvis talks about
-# in the welcome home and the morning briefing. It reads the sources in hub/digest.toml on its own
-# schedule and hands over a kit of things nobody's said yet (script.welcome_home_prepare,
-# script.morning_briefing_prepare). Once you've heard it, the kit goes back and everything in it is
-# retired for good, so nothing comes up twice, morning or evening.
-#
-# The Hub's address from house.toml (input_text.hub_address) rather than its name, for the reason
-# the speech engines use it: mDNS lookups fail now and then. Port 10230 only answers the Home
-# Assistant VM
+# The digest on the Hub (hub/hub_digest.py, host/58-digest.sh): what Jarvis talks about in the welcome home and
+# morning briefing. Once heard, everything in the kit is retired for good. Uses the Hub's address from house.toml
+# (input_text.hub_address), not its name, since mDNS fails now and then. Port 10230 only answers the Home Assistant VM
 rest_command:
   digest_kit:
     url: >-
@@ -28,9 +22,7 @@ rest_command:
     timeout: 8
 
 script:
-  # Both briefings (script.morning_briefing_prepare, script.welcome_home_prepare) get their words here:
-  # a kit from the digest written up by the AI task, or the cloud agent looking the news up when
-  # there's no kit or nothing came of it. LENGTH in the opening is how long the kit says to go on
+  # words for both briefings: a kit from the digest written up by the AI task, or the cloud agent looking the news up
   jarvis_writes:
     alias: "Jarvis writes"
     description: "Writes what Jarvis says in a briefing. Plumbing for the morning briefing and the welcome home."

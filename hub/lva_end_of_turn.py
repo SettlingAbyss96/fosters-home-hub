@@ -1,20 +1,16 @@
 """Knowing when I've finished talking, for Linux Voice Assistant (host/patches/lva-endofturn.patch).
 
-Home Assistant ends a turn after a fixed stretch of silence, which is too long after "turn off the
-lamp" and too short when I stop to think of a name. This listens to the turn as it streams: Silero
-VAD finds the pauses, and at a pause Smart Turn v3.2 (pipecat-ai/smart-turn, BSD 2-clause) hears
-the last 8 s and says how sure it is that the sentence is finished. Sure enough for how long the
-pause has lasted, and the satellite ends the turn itself. Not sure, and Home Assistant's own
-silence timer (set to "relaxed", 1.25 s) still ends it.
+Home Assistant ends a turn after a fixed silence, which is too long after "turn off the lamp" and
+too short when I stop to think of a name. This listens as the turn streams: Silero VAD finds the
+pauses, and at a pause Smart Turn v3.2 (pipecat-ai/smart-turn, BSD 2-clause) hears the last 8 s
+and says how sure it is the sentence is finished. Sure enough for the pause so far, and the
+satellite ends the turn itself; if not, Home Assistant's silence timer (relaxed, 1.25 s) does.
 
-The checks, how long the pause has gone on and how sure Smart Turn has to be, come from replaying
-108 real turns (docs/voice.md): early and very sure, or later and a bit less sure. Every check goes
-in the journal, so the numbers can be tuned on what actually happens:
-  journalctl --user -u linux-voice-assistant | grep "end of turn"
+The checks (pause length, how sure) come from replaying 108 real turns (docs/voice.md). Every one
+goes in the journal: journalctl --user -u linux-voice-assistant | grep "end of turn"
 
-Smart Turn runs on its own thread (about 0.1 s a check on one core) so the mic, and the wake word
-with it, never wait for it. Anything wrong with the models and this switches itself off, and the
-turn ends the way it always did.
+Smart Turn runs on its own thread (about 0.1 s a check) so the mic and wake word never wait for
+it. Anything wrong with the models and this switches itself off.
 """
 import logging
 import os

@@ -1,15 +1,13 @@
 #!/usr/bin/env bash
-# The scenario tests (tests/), on the test bench on the Hub (host/90-test-env.sh): the real packages
-# in Home Assistant 2026.10.0 with a frozen clock. Extra arguments go to pytest, so
+# The scenario tests (tests/), on the Hub's test bench (host/90-test-env.sh): the real packages in
+# Home Assistant 2026.10.0 with a frozen clock. Extra arguments go to pytest, so
 #   tools/test.sh -k wake -x
 # runs just the wake-up tests and stops at the first failure. tools/ha-apps.sh runs it before every
 # deploy and stops if it fails.
-# A full run that passed is remembered (.tmp-bench/passed), by what was in every file that went into
-# it. The clock's frozen and nothing comes off the network, so the same files can only pass again, and
-# the deploy right after a test run doesn't sit through it twice. TEST_FRESH=1 runs it anyway.
-# Four at a time (TEST_WORKERS), at the lowest priority and under a memory cap (TEST_MEMORY): the Hub
-# is the box Home Assistant itself runs on, and a test run that ate all 8 GB once took the whole house
-# down with it for 23 minutes. Over the cap only the tests die.
+# A full pass is remembered (.tmp-bench/passed) by what was in every file that went into it, so the
+# deploy right after a test run doesn't sit through it twice. TEST_FRESH=1 runs it anyway.
+# Four at a time (TEST_WORKERS), at the lowest priority under a memory cap (TEST_MEMORY): the Hub
+# runs Home Assistant itself, and an uncapped run once took the house down for 23 minutes.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 files=(tests tools/setup_ha.py tools/house.py tools/build.py tools/sound_check.py tools/room_bass.py

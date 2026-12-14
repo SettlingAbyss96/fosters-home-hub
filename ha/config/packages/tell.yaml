@@ -1,13 +1,7 @@
-# Telling you something: one script so every alert picks the right place the same way, instead of
-# each automation deciding for itself. The washer, the doorbell, the printers and the reminders use it.
-#   - home and awake: Jarvis says it on the Hub. At the computer with a headset on (its name in
-#     input_text.headset, from house.toml), he says it in the headset instead, the Hub won't get
-#     through that
-#   - movie night: not out loud unless it's urgent (the doorbell is, the washer isn't), the phone
-#     gets it instead
-#   - Night (asleep) or away: the phone. Quietly at night unless it's urgent
-# phone: true sends it to the phone as well, wherever you are (the doorbell, with a picture), and
-# image attaches one to the phone notification
+# Telling you something: one script so every alert picks the right place the same way. Home and
+# awake: Jarvis on the Hub, or in the headset (input_text.headset, from house.toml) if you're wearing
+# one. Movie night: not out loud unless urgent, the phone instead. Night or away: the phone, quietly
+# at night unless urgent. phone: true sends it to the phone as well, image attaches a picture.
 script:
   tell_resident:
     alias: "Tell the resident"
@@ -39,9 +33,7 @@ script:
     sequence:
       - variables:
           urgent: "{{ urgent | default(false) | bool }}"
-          # home: the phone says so, or the house can tell someone's in without it (the door and
-          # what moved inside since, packages/occupancy.yaml): a phone left somewhere else shouldn't
-          # make the house go quiet
+          # home: the phone says so, or the house can tell someone's in without it (packages/occupancy.yaml)
           home: "{{ is_state('person.resident', 'home') or is_state('binary_sensor.someone_home', 'on') }}"
           mode: "{{ states('input_select.house_mode') }}"
           headset: >-
@@ -57,8 +49,7 @@ script:
             continue_on_error: true
       - if: "{{ aloud and not headset }}"
         then:
-          # one thing at a time: talking over an announcement that's still going errors (a doorbell
-          # alert landing on top of the welcome home, say)
+          # one at a time: talking over an announcement that's still going errors
           - wait_template: "{{ states('assist_satellite.hub_500_voice_assist_satellite') in ['idle', 'unavailable', 'unknown'] }}"
             timeout: "00:00:30"
           - action: assist_satellite.announce

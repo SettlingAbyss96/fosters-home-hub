@@ -1,17 +1,8 @@
-# A Bambu Lab printer (ha-bambulab, from tools/ha-extras.sh). tools/ha-apps.sh renames its entities
-# from the integration's model-and-serial names to sensor.bambu_... (docs/devices.md). Through the
-# Bambu account or straight to the printer, either works: Bambu only allows pause, stop and the rest
-# from outside its own apps when the printer is in LAN-only developer mode, which turns off Bambu
-# Handy, so with Handy on, Home Assistant watches it (progress, temps, the AMS, the camera) and
-# switches the chamber light, and that's about it.
-#
-# Both kinds of printer, here so they're in one place:
-#   - a print finishing or failing gets said through script.tell_resident (out loud at home, the
-#     phone when away or asleep). Failing is urgent
-#   - the Bambu's own health messages (HMS: "threaded rods need lubrication") go the same way when a
-#     new one shows up, urgent only if Bambu calls it serious or fatal
-#   - by voice: "how's the Bambu doing?", and "how are the printers?" (or "how's the print going?")
-#     for both at once. Sentences: custom_sentences/en/bambu.yaml
+# A Bambu Lab printer (ha-bambulab, from tools/ha-extras.sh), entities renamed to sensor.bambu_...
+# by tools/ha-apps.sh (docs/devices.md). Bambu only allows pause, stop and the rest from outside its
+# apps in LAN-only developer mode, which turns off Bambu Handy, so with Handy on HA just watches it
+# and switches the chamber light. Print finished or failed (failed is urgent) and new HMS messages
+# go through script.tell_resident. Voice sentences: custom_sentences/en/bambu.yaml
 template:
   - sensor:
       - name: "Bambu summary"

@@ -2,11 +2,10 @@
 # Home Assistant OS as a KVM guest on br0, so it gets its own IP on the LAN.
 # Pulls the latest haos_ova qcow2 from the official GitHub release and checks it against the
 # sha256 GitHub publishes for the asset. Does nothing if the VM already exists.
-# Sizing is for the Hub's stock 8 GB: 3 GB in use out of 4, the rest kept back by the balloon so it
-# can go back without a reboot (virsh setmem haos 4G --live). With all 4 the guest fills 2 GB of it
-# with its own disk cache while the Hub pushes Kokoro and Parakeet out to swap, and Jarvis's first
-# sentence after a quiet spell takes more than twice as long to start. Rerunning this on an
-# existing VM sets just that. With 16 GB in it: HAOS_MEM=8192 HAOS_MAX=8192.
+# Sizing for the Hub's stock 8 GB: 3 GB in use out of 4, the rest held back by the balloon (virsh
+# setmem haos 4G --live). With all 4 the guest fills 2 GB with disk cache while Kokoro and Parakeet
+# swap out, and Jarvis's first sentence after a quiet spell takes twice as long. Rerunning sets
+# just that. With 16 GB in it: HAOS_MEM=8192 HAOS_MAX=8192.
 # From the PC: ssh hub@ha-hub.local 'sudo bash -s' < host/30-haos-vm.sh
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive

@@ -2,16 +2,13 @@
 the day instead of a number per mode, so the light moves with the daylight and with the bedtime
 rather than in steps when the mode changes. docs/lighting.md has where each part comes from.
 
-    daylight D, 0 to 1: the sun's height, counted as full from 35 degrees up, times Kasten and
-      Czeplak's cloud factor 1 - 0.75 c^3.4 (c the cloud cover, 0 to 1). With decent windows,
-      daylight is most of the light by day, so the lamps can sit lower
-    wind-down w, 0 to 1: nothing until an hour before (bedtime - H), all of it from there until the
-      planned wake time, a smoothstep in between. H is input_number.wind_down_hours, 3 to start: the
-      2022 consensus (Brown et al.) puts evening light at its lowest from three hours before bed
+    daylight D, 0 to 1: the sun's height, full from 35 degrees up, times Kasten and Czeplak's cloud
+      factor 1 - 0.75 c^3.4 (c the cloud cover, 0 to 1)
+    wind-down w, 0 to 1: nothing until H before bedtime, all of it from there until the planned wake
+      time, a smoothstep in between. H is input_number.wind_down_hours, 3 to start (Brown et al. 2022)
     level  = dark - (dark - daylight) * D, then toward the wind-down level by w
     kelvin = 4000 K in the morning, easing to 2700 K between 1 and 3 PM (and by w, if the wind-down
       starts earlier), never below the floor: under 2700 K a lot of colour lamps get much dimmer
-      (probably mixing the warmth from their red LEDs), so a warmer white is a much dimmer lamp
 """
 
 from __future__ import annotations
@@ -24,8 +21,7 @@ from .blocks import smoothstep
 
 def bed_and_wake(now: datetime, bed: datetime | None, wake: datetime | None, p: dict) -> tuple[datetime, datetime]:
     """Tonight's planned bedtime and wake time (sensor.bedtime_plan), or the bedtime_without_plan
-    and wake_without_plan settings without a plan. Before noon the plan is still last night's, so
-    "bed" is in the past and "wake" is this morning. now is local and aware"""
+    and wake_without_plan settings. Before noon the plan is still last night's. now is local and aware"""
     if bed is not None and wake is not None:
         return bed, wake
     day = now.date()

@@ -45,9 +45,9 @@ async def test_leaving_without_the_phone_goes_away(house_at):
 
 
 async def test_a_phone_that_stopped_reporting_doesnt_keep_the_house_home(house_at):
-    """18 to 29 November 2026: the phone only ever reported from home, so person.resident and the home
-    Wi-Fi both sat on "home" while I was out, and the house never went Away. Out of the door, the
-    house empty, and nothing from the phone for two hours is gone"""
+    """The phone only ever reported from home, so person.resident and the home Wi-Fi both sat on
+    "home" while I was out, and the house never went Away. Out of the door, the house empty, and
+    nothing from the phone for two hours is gone"""
     house = await house_at(f"{TUESDAY} 08:00", {"input_select.house_mode": "Day", "binary_sensor.front_door": "off",
                                                 "person.resident": "home", "sensor.phone_ssid": HOME_WIFI})
     house.set("sensor.phone_last_update_trigger", "Background Fetch")      # its last word, from home
@@ -73,8 +73,8 @@ async def test_coming_in_without_the_phone(house_at):
 
 
 async def test_a_restart_while_im_out_isnt_the_front_door(house_at):
-    # Home Assistant restarts and the door comes back as if it had only just shut. Something moving in
-    # the next ten minutes is someone in, not someone who came in by the door
+    # Home Assistant restarts and the door comes back as if it had just shut: motion in the next ten
+    # minutes is someone in, not someone who came in by the door
     house = await house_at(f"{TUESDAY} 17:30", {"input_select.house_mode": "Away", "sun.sun": DUSK,
                                                 "binary_sensor.front_door": "off", **OUT})
     house.set("binary_sensor.front_door", "unavailable")
@@ -141,8 +141,7 @@ async def test_a_light_switched_at_the_wall_after_i_leave_is_someone_in(house_at
 
 
 async def test_leaving_after_the_alarm_switches_the_bedroom_off(house_at):
-    # the alarm at 5:25 holds the bedroom light and lamp on (priority 1), and leaving an hour later
-    # the Away look couldn't touch them
+    # the alarm at 5:25 holds the bedroom light and lamp on (priority 1), and the Away look an hour later couldn't touch them
     house = await house_at(f"{TUESDAY} 04:50", {"input_select.house_mode": "Night", "binary_sensor.front_door": "off"})
     await house.advance(minutes=40)
     assert house.level("light.bedroom_light") == 100
@@ -439,8 +438,8 @@ async def test_the_welcome_in_calm_is_a_warm_white(house_at):
 
 
 async def test_picking_away_by_hand_is_leaving(house_at):
-    # Away from the app on the way to the car: the wake-up's hold kept the bedroom lamp on, and with the
-    # house already Away when the phone left, nothing asked about the vacuum. Now it's the whole routine
+    # Away from the app on the way to the car: the wake-up's hold kept the bedroom lamp on, and with
+    # the house already Away nothing asked about the vacuum. Now it's the whole routine
     from homeassistant.core import Context
     house = await house_at(f"{TUESDAY} 04:50", {"input_select.house_mode": "Night", "binary_sensor.front_door": "off",
                                                 "sensor.robot_vacuum_battery": "100"})
@@ -474,8 +473,7 @@ async def test_away_by_hand_then_out_of_the_door_stays_away(house_at):
 
 
 async def test_home_by_the_gps_alone_isnt_home(house_at):
-    # the GPS saying home from just outside, with no Wi-Fi and no door: the old fallback lit the empty
-    # flat after 15 minutes. Nothing now until the door
+    # the GPS saying home from just outside, with no Wi-Fi and no door: the old fallback lit the empty flat. Now nothing until the door
     house = await house_at(f"{TUESDAY} 21:00", {"input_select.house_mode": "Away", "binary_sensor.front_door": "off", **OUT})
     house.set("person.resident", "home")
     await house.advance(minutes=20)

@@ -1,26 +1,11 @@
-# House mode: what the house is doing right now, in one place. Morning, Day, Evening, Movie, Calm,
-# Night or Away. Changing it applies the look of the same name (packages/lights.yaml), and the
-# quiet ones (Calm, Movie, Night) also turn Jarvis's voice down, and back up after.
-#
-# Who changes it: routines (packages/routines.yaml, packages/presence.yaml) through
-# script.house_mode_set, which also re-applies the look if the mode is already the asked one
-# ("evening lights" when it's already Evening still sets the lights), and the clock:
-#   - Evening when the sun gets low (3 degrees), from Day or Morning, if someone's home
-#   - Calm the hour before tonight's planned bedtime (sensor.bedtime_plan), from Evening. A fixed
-#     9:30 PM is ten minutes before bed on an early workday and three hours before it on a Saturday
-#   - Morning when the Hub sees someone up during Night, from 45 minutes before the planned wake
-#     time (the Morning look lights the bedroom, a 3 AM trip to the bathroom shouldn't). On a
-#     morning with the wake-up planned, not before the wake time: the wake-up does Morning itself,
-#     and a trip past the Hub half an hour early would otherwise set Morning, light the house up,
-#     and leave the wake-up thinking you're already up, so no alarm
-#   - Calm by the clock only dims what's already on: lights you turned off stay off (asking for
-#     Calm still sets the whole look)
-#   - Day at sunrise, from Morning, and from Night by 11:00 at the latest
-# The clock's moves between Morning, Day, Evening and Calm blend the lights (packages/lights.yaml): a
-# small step a minute for the next 45 minutes instead of the new look at once. You asking, a
-# routine, or anything out of Night goes straight there
-# sensor.natural_house_mode is what the clock alone would say, for routines that end (the movie's
-# over, you're home again) to go back to
+# House mode: Morning, Day, Evening, Movie, Calm, Night or Away. Changing it applies the look of the same name
+# (packages/lights.yaml), and the quiet ones (Calm, Movie, Night) turn Jarvis's voice down and back up after.
+# Routines change it through script.house_mode_set (which re-applies the look even if the mode is already it),
+# and the clock does: Evening at sunset (3 degrees) if someone's home, Calm the hour before the planned bedtime
+# (sensor.bedtime_plan, a fixed time is wrong on a Saturday), Morning when the Hub sees someone up during Night from
+# 45 minutes before the wake time (not before it on a planned morning, or the wake-up thinks you're already up),
+# Day at sunrise and by 11:00 from Night. The clock's moves blend the lights over 45 minutes and Calm only dims
+# what's on. sensor.natural_house_mode is what the clock alone would say, for routines to go back to
 input_select:
   house_mode:
     name: "House mode"
@@ -29,9 +14,7 @@ input_select:
     options: [Day, Morning, Evening, Movie, Calm, Night, Away]
 
 input_text:
-  # who changed the mode last: me (the default: the dashboard, Jarvis), a routine, or the clock. A
-  # change by the clock leaves lights switched by hand alone (the arbiter, custom_components/house_control), and the
-  # clock's Calm only dims what's on
+  # who changed the mode last: me (dashboard, Jarvis), a routine, or the clock. The clock leaves lights switched by hand alone (the arbiter, custom_components/house_control)
   house_mode_by:
     name: "House mode changed by"
     icon: mdi:account-question-outline
@@ -52,11 +35,8 @@ input_number:
     step: 0.01
 
 template:
-  # When the Hub last saw someone, kept through restarts. The motion sensor's own last_changed is
-  # useless for that: a restart resets it, so right after one it looks like someone was just in
-  # front of the Hub (which can send a bedtime nudge to an empty room instead of the phone). Only
-  # real off/on changes count, the unavailable in between doesn't. last_on is when movement started,
-  # last_off when the room went quiet
+  # When the Hub last saw someone, kept through restarts (the motion sensor's last_changed resets on a restart). Only
+  # real off/on changes count. last_on is when movement started, last_off when the room went quiet
   - trigger:
       - trigger: state
         entity_id: binary_sensor.hub_500_motion
@@ -145,9 +125,7 @@ automation:
           quiet: [Calm, Movie, Night]
           was_quiet: "{{ trigger.from_state.state in quiet }}"
           now_quiet: "{{ trigger.to_state.state in quiet }}"
-      # the clock going to Calm only dims what's on, and leaves lights switched by hand alone. You
-      # asking for a mode, by button or by voice, gets the whole look. The clock moving between the
-      # day's own looks blends: one step now, and the tick keeps every layer stepping for 45 minutes
+      # the clock going to Calm only dims what's on, you asking gets the whole look, and the clock between the day's looks blends
       - variables:
           # (a mode picked straight on the select, the dashboard or the app, is you whatever
           # house_mode_by still says from the last change)
@@ -169,8 +147,7 @@ automation:
           only_on: "{{ trigger.to_state.state == 'Calm' and clock }}"
           override: "{{ not clock }}"
           blend: "{{ blend }}"
-      # Jarvis speaks softer in the quiet modes. The normal level is saved on the way in, so a
-      # volume you picked comes back, not a fixed one
+      # Jarvis speaks softer in the quiet modes; the normal level is saved on the way in
       - choose:
           - conditions: "{{ now_quiet and not was_quiet }}"
             sequence:
@@ -216,8 +193,7 @@ automation:
           mode: Evening
           by: clock
 
-  # the hour before bed. Before noon the plan is still last night's, so the six hours keep a
-  # morning from counting
+  # the hour before bed. Before noon the plan is still last night's, so six hours keep a morning from counting
   - id: house_mode_wind_down
     alias: "Calm the hour before bed"
     triggers:

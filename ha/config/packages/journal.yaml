@@ -1,29 +1,18 @@
-# How did it go? The journal on the Hub (hub/hub_journal.py, installed by host/59-journal.sh, the
-# math in docs/journal.md) gets every position the phone reports (the automation at the bottom), with
-# what the phone was doing and which Wi-Fi it was on, and works out where you stayed and what kind of
-# place it was, and the trips between. Once the welcome home's been said, Jarvis
-# asks about the trip: work once a day (a zone called Work in Home Assistant), anywhere new,
-# somewhere familiar only after a while, and never a doctor's, a petrol station or anywhere with no
-# name on the map, which is mostly other people's houses.
+# How did it go? The journal on the Hub (hub/hub_journal.py, host/59-journal.sh, math in docs/journal.md) gets every
+# position the phone reports (automation at the bottom), works out where you stayed and the trips between, and after the
+# welcome home Jarvis asks about the trip: work once a day, anywhere new, somewhere familiar only after a while, never a
+# doctor's, a petrol station or an unnamed place.
 #
-# Then the Hub listens, itself (POST /listen): Home Assistant's voice pipeline ends a turn after 1.25
-# seconds of silence and 15 in all, which cuts a journal answer off mid-thought. The journal's
-# listener waits out pauses (3.5 s of quiet ends it) for up to 3 minutes, and Parakeet writes it
-# down on the Hub, so what you say goes nowhere near the cloud agent. The TV goes quiet while it
-# listens (script.tv_duck). Then "Anything else?" once, and it's kept twice: in the Hub's database,
-# and as a line in /config/journal/journal.md (notify.journal_log, added by tools/setup_ha.py), which
-# goes with the backups.
+# Then the Hub listens itself (POST /listen), because the voice pipeline cuts a turn off after 1.25 s of silence. The
+# journal's listener waits out pauses (3.5 s ends it, 3 minutes at most), Parakeet transcribes on the Hub, so nothing
+# goes to the cloud agent. The TV ducks (script.tv_duck). Kept in the Hub's database and in /config/journal/journal.md
+# (notify.journal_log, tools/setup_ha.py), which goes with the backups.
 #
-# "Not now" is an answer too, and so is saying nothing: that trip doesn't come round again. Not with
-# guests in (guest mode), not at night, not while Jarvis is muted. "Jarvis, note ..." adds a line any
-# time, "ask me about my day" asks now, and "what's in my journal today" reads today's back.
-# "Jarvis asks how it went" (packages/controls.yaml) switches the asking off
-# The places and trips the journal finds in those positions, and the patterns in them (hub/hub_places.py):
-# new places, ones you've stopped going to, how far you range, driving, the commute and its route,
-# evenings out. Every ten minutes; packages/lately.yaml puts its lines with the rest
+# "Not now" and silence are answers: that trip doesn't come round again. Not with guests in, at night or while Jarvis is
+# muted. "Jarvis asks how it went" (packages/controls.yaml) switches the asking off. Places and patterns in the
+# positions (hub/hub_places.py) are refreshed every ten minutes; packages/lately.yaml shows them
 rest:
-  # (Home Assistant asks once before the address is there, and looking up a host called "unknown"
-  # held its start up for 5 seconds. This box answers no straight away, and the next try has it)
+  # (HA asks once before the address is there, and a host called "unknown" held its start up for 5 seconds)
   - resource_template: "http://{{ states('input_text.hub_address') | replace('unknown', '127.0.0.1') }}:10231/patterns"
     scan_interval: 600
     timeout: 60
@@ -35,8 +24,7 @@ rest:
         json_attributes: [facts, today, places, usual_weeks, away_days, why]
 
 rest_command:
-  # the sleep and morning logs (packages/health.yaml, patterns.yaml), so the Hub can say why a night
-  # went the way it did (hub/hub_why.py)
+  # the sleep and morning logs (packages/health.yaml, patterns.yaml), so the Hub can say why a night went the way it did (hub/hub_why.py)
   journal_nights:
     url: "http://{{ states('input_text.hub_address') }}:10231/nights"
     method: post
@@ -53,9 +41,7 @@ rest_command:
     url: "http://{{ states('input_text.hub_address') }}:10231/ask"
     method: get
     timeout: 10
-  # blocks until the answer's over and written down: up to `longest` seconds of listening, then
-  # Parakeet. Not "max": with nothing passed that's Jinja's own max(), which isn't JSON, so the call
-  # never goes out
+  # blocks until the answer's written down: up to `longest` seconds of listening, then Parakeet. Not "max": with nothing passed that's Jinja's own max() and the call never goes out
   journal_listen:
     url: "http://{{ states('input_text.hub_address') }}:10231/listen"
     method: post
@@ -316,8 +302,7 @@ intent_script:
       text: "{{ action_response.text if action_response is defined else 'Nothing in the journal today yet«, sir».' }}"
 
 automation:
-  # the nights to the Hub whenever the logs change (a state trigger without to: fires on attribute
-  # changes too, which is how a night gets rewritten), at startup, and hourly in case one went missing
+  # the nights to the Hub whenever the logs change (a state trigger without to: fires on attributes too), at startup, hourly
   - id: journal_nights
     alias: "The nights to the journal"
     mode: queued
@@ -335,9 +320,7 @@ automation:
       - action: rest_command.journal_nights
         continue_on_error: true
 
-  # Every new position the phone reports, to the journal on the Hub, with the area of interest
-  # Apple's or Google's maps put it in (a market, a park, a campus) when the companion app says
-  # there is one, the street, what the phone was doing and which Wi-Fi it was on
+  # Every new position the phone reports, to the journal on the Hub, with the area of interest the maps put it in, the street, what the phone was doing and its Wi-Fi
   - id: journal_positions
     alias: "Every position to the journal"
     mode: queued

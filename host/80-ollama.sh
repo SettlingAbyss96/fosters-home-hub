@@ -1,14 +1,11 @@
 #!/usr/bin/env bash
-# Ollama with a small model, as the fallback brain behind Home Assistant's built-in intents.
-# Exact phrases still go through Home Assistant's own matcher and stay instant. Whatever it
-# doesn't understand comes here.
-#
-# Pinned to a release that's had a couple of weeks to settle, checked against the sha256 GitHub
-# publishes for the asset. The tarball carries CUDA and ROCm libraries this box has no use for,
-# so those go straight in the bin.
-#
-# The model stays loaded (keep alive -1): reloading 1.4 GB on every question costs seconds.
-# Qwen3 1.7B is what fits next to the VM in 8 GB. After the RAM upgrade: MODEL=qwen3:4b-instruct
+# Ollama with a small model, the fallback brain behind Home Assistant's built-in intents. Exact
+# phrases still go through Home Assistant's matcher and stay instant; whatever it doesn't
+# understand comes here.
+# Pinned to a release a couple of weeks old, checked against GitHub's sha256. The tarball's CUDA
+# and ROCm libraries are no use here, so those go straight in the bin.
+# The model stays loaded (keep alive -1): reloading 1.4 GB per question costs seconds. Qwen3 1.7B
+# is what fits next to the VM in 8 GB. After the RAM upgrade: MODEL=qwen3:4b-instruct
 # From the PC: tools/push.sh host/80-ollama.sh
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
@@ -37,8 +34,7 @@ fi
 id ollama >/dev/null 2>&1 || useradd -r -s /bin/false -U -m -d /usr/share/ollama ollama
 
 # Listens on the LAN because Home Assistant is a separate machine (the VM) on br0. Ollama has no
-# auth, so anything on the home network can use it. Fine at home, worth fencing to the VM's IP
-# once it has a DHCP reservation.
+# auth, so anything on the home network can use it: see 81-ollama-fence.sh
 cat >/etc/systemd/system/ollama.service <<'EOF'
 [Unit]
 Description=Ollama (local model for Home Assistant)

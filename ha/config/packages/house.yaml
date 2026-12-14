@@ -1,15 +1,12 @@
-# The few things the packages need to know about your house that aren't devices. They come from
-# house.toml, and tools/ha-apps.sh sets them on every deploy, so change them there rather than here
-# or in the UI (a deploy puts them back). None of it is a secret, but your Wi-Fi's name is yours,
-# which is why it lives in a helper instead of being written into the YAML.
+# The few things the packages need to know that aren't devices. They come from house.toml and tools/ha-apps.sh sets
+# them on every deploy, so change them there. A helper, so your Wi-Fi's name isn't written into the YAML
 input_text:
   # the phone on this network means the phone's home, whatever the GPS says
   home_wifi:
     name: "Home Wi-Fi name"
     icon: mdi:wifi
     max: 64
-  # what the welcome home and the morning briefing look up, in plain words ("the day's top story
-  # and how the markets did"). Empty: they stick to what's going on at home
+  # what the welcome home and morning briefing look up, in plain words. Empty: they stick to what's going on at home
   news:
     name: "News for the welcome and the briefing"
     icon: mdi:newspaper-variant-outline
@@ -19,8 +16,7 @@ input_text:
     name: "Things you're into"
     icon: mdi:star-outline
     max: 255
-  # the Hub's address (hub.address), for the digest behind the welcome home (packages/digest.yaml).
-  # Empty: the welcome looks its news up the old way
+  # the Hub's address (hub.address), for the digest (packages/digest.yaml). Empty: the welcome looks its news up the old way
   hub_address:
     name: "The Hub's address"
     icon: mdi:ip-network
@@ -39,8 +35,7 @@ input_text:
     max: 64
 
 template:
-  # When Home Assistant last started. Every sensor looks freshly changed right after a restart, so
-  # anything asking "did this just happen?" ignores the first minute after one
+  # When Home Assistant last started: every sensor looks freshly changed after a restart, so "did this just happen?" ignores the first minute
   - trigger:
       - trigger: homeassistant
         event: start
@@ -52,9 +47,7 @@ template:
         state: "{{ now().isoformat() }}"
 
   - binary_sensor:
-      # the phone on the home Wi-Fi, one place instead of every automation comparing names. The
-      # companion app's SSID sensor only updates when the phone lets the app wake up, so it can be
-      # minutes late: the Shortcuts in packages/inference.yaml and packages/presence.yaml are quicker
+      # the phone on the home Wi-Fi. The companion app's SSID sensor can be minutes late: the Shortcuts in packages/inference.yaml and presence.yaml are quicker
       - name: "Phone on the home Wi-Fi"
         unique_id: phone_on_home_wifi
         # the name alone would make it binary_sensor.phone_on_the_home_wi_fi

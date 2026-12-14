@@ -1,37 +1,7 @@
-# The morning, going off what actually happened instead of a clock.
-#
-# Usual wake time: with an Oura ring, every night it reports when you actually got up
-# (sensor.oura_ring_bedtime_end), and this keeps the last six weeks of those, split into workdays
-# and weekends, and takes the middle one of each. The Oura integration's history import has the
-# sleep durations but not the times, so the log starts from scratch; until a kind of day has three
-# real mornings it uses a starting guess (7:00 on workdays, 9:00 at weekends). The bedtime nudge
-# plans from these (packages/bedtime.yaml). Without a ring it stays on the guesses, which the
-# bedtime settings make right for workdays anyway.
-#
-# Morning briefing: the first time the Hub sees someone after sleeping (the house in Night, or
-# nobody in front of the Hub for four hours), between 4 and 1, once a day, Jarvis says good
-# morning. It's the welcome home's morning twin (packages/presence.yaml): the day ahead (the
-# weather, the calendar, last night's sleep), what came through overnight (packages/house_log.yaml:
-# every notification the phone got, the doorbell, the front door, a print finishing or stopping,
-# the vacuum, the backup), then something nobody's said yet from the digest on the Hub, from the
-# same pool as the welcome so the two never repeat each other, the news told straight and no
-# maintenance or chores. Without the
-# digest or a writer it's the news you asked for in house.toml, looked up by the cloud agent. A
-# briefing that ends on the needs-attention list is a nag, so it doesn't. Last night's sleep is in
-# it, good night or bad, once the ring's night has actually ended this morning: the ring has to sync
-# before Oura knows, and a briefing quoting the night before would be worse than none. Against your
-# own month it says how far off it was only past a deadband (5 points, half an hour), and the week
-# against the month only when they've drifted 4 points apart, so an ordinary night is just its
-# numbers. If the night lands after the briefing, the numbers come to the phone instead.
-#
-# The words are written ahead (script.morning_briefing_prepare), when the sunrise starts or the
-# house sees you're up, and written again at the briefing when they've gone stale: older than 90
-# minutes, older than something in the overnight log, or without a sleep Oura has since synced. A
-# false wake (a laptop waking itself, the asleep filter letting go for an hour) otherwise gets you
-# words from hours before you got up. The briefing waits up to 25 seconds for them. "Good morning",
-# "brief me" or "what's my morning brief" by voice gets the same words, and once they've been said,
-# asking again repeats them in full rather than the house's short version. Without a cloud agent or
-# a writer it's always the house's own version.
+# The morning, going off what actually happened instead of a clock: the usual wake time (middle of
+# the last six weeks of Oura wake times, workdays and weekends apart; guesses of 7:00 and 9:00 until
+# a kind of day has three real mornings), then the morning briefing, the welcome home's twin
+# (packages/presence.yaml). The words are written ahead and again if stale.
 input_datetime:
   last_morning_briefing:
     name: "Last morning briefing"
@@ -45,9 +15,8 @@ input_boolean:
     icon: mdi:sleep-off
 
 template:
-  # The briefing's words, written ahead by script.morning_briefing_prepare. "ready" is words nobody's
-  # heard yet. kit is the digest's kit they came from, said_text and said_at the last briefing heard,
-  # for "again"
+  # The briefing's words, written ahead. "ready" is words nobody's heard yet. kit is the digest's kit
+  # they came from, said_text and said_at the last briefing heard, for "again"
   - trigger:
       - trigger: event
         event_type: morning_briefing_words
@@ -76,8 +45,8 @@ template:
             {{ now().timestamp() | round(0) if trigger.id == 'spoken'
                else (this.attributes.said_at | default(0)) }}
 
-  # Whether the waiting words are still good to say: from the last 90 minutes, newer than anything in
-  # the overnight log, and with last night's sleep if Oura has it by now
+  # Whether the waiting words are still good to say: under 90 minutes old, newer than the overnight
+  # log, and with last night's sleep if Oura has it by now
   - binary_sensor:
       - name: "Morning briefing words fresh"
         unique_id: morning_briefing_words_fresh
@@ -155,8 +124,7 @@ script:
             {% set end = states('sensor.oura_ring_bedtime_end') | as_datetime(none) %}
             {{ end is not none and as_local(end).date() == now().date()
                and state_attr('sensor.oura_ring_sleep_score', 'data_date') == now().date() | string }}
-          # last night, good or bad, against your own month (packages/health.yaml), the comparison only
-          # past a deadband so an ordinary night is just its numbers
+          # against your own month (packages/health.yaml), only past a deadband
           sleep: >-
             {% if fresh %}
               {% set score = states('sensor.oura_ring_sleep_score') | int(0) %}
@@ -190,10 +158,8 @@ script:
           laundry: >-
             {% set w = states('input_datetime.washer_done_at') | as_datetime(none) %}
             {% if w is not none and (now() - as_local(w)).total_seconds() < 10 * 3600 and as_local(w).hour < 6 or (w is not none and (now() - as_local(w)).total_seconds() < 10 * 3600 and as_local(w).hour >= 21) %}The washing finished at {{ as_local(w).strftime('%-I:%M') }}, it's waiting for you.{% endif %}
-          # what came through overnight (packages/house_log.yaml): everything after the house last
-          # went to Night, or the last ten hours when there's no Night in the last sixteen, less the
-          # alarm's own nudges, which are this morning rather than news. Dozing off with the lights
-          # on used to be here too, and it's a nag, so it isn't logged
+          # since the house last went to Night, or the last ten hours with no Night in sixteen, less
+          # the alarm's own nudges, which are this morning rather than news
           overnight: >-
             {% set log = state_attr('sensor.house_log', 'entries') %}
             {% set log = log if log is list else [] %}
@@ -227,8 +193,8 @@ script:
     icon: mdi:weather-sunset-up
     mode: single
     sequence:
-      # stale words (binary_sensor.morning_briefing_words_fresh) get written again, and they get
-      # twenty-five seconds. Only from agents that are up: a dead API key leaves them unavailable
+      # stale words get written again, and get 25 seconds. Only from agents that are up: a dead API
+      # key leaves them unavailable
       - if: >-
           {{ not is_state('binary_sensor.morning_briefing_words_fresh', 'on')
              and (states.conversation.jarvis_cloud is not none and not is_state('conversation.jarvis_cloud', 'unavailable')
@@ -245,8 +211,7 @@ script:
                 force: true
           - wait_template: "{{ state_attr('sensor.morning_briefing_words', 'written_at') | float(0) > before }}"
             timeout: 25
-      # the house's own short version, for when there are no words. Today's older words beat it, if
-      # writing them again didn't work
+      # the house's own short version, for when there are no words (today's older words beat it)
       - action: script.morning_briefing_text
         response_variable: house
       - variables:
@@ -276,10 +241,9 @@ script:
         target:
           entity_id: input_boolean.briefing_missing_sleep
 
-  # The briefing's words. What to talk about comes from the digest on the Hub, like the welcome home
-  # (packages/digest.yaml), written up by the AI task (voice.writer in house.toml), which has no tools.
-  # The day ahead and the night come from the house. Without the digest or the writer, or nothing
-  # written from them, it's the cloud agent looking up input_text.news
+  # The briefing's words: the digest on the Hub decides what to talk about (packages/digest.yaml),
+  # the AI task (voice.writer in house.toml, no tools) writes it up. Without either, it's the cloud
+  # agent looking up input_text.news
   morning_briefing_prepare:
     alias: "Morning briefing, the words"
     description: "Jarvis writes the morning briefing ahead of time: the day ahead, what came through overnight, then something nobody's said yet from the digest, or the news from input_text.news without it."
@@ -292,8 +256,7 @@ script:
         selector:
           boolean:
     sequence:
-      # once a morning, until it's been said: not while there are words from the last 90 minutes,
-      # unless the briefing asks for them again (force)
+      # once a morning, until said: not while there are words under 90 minutes old, unless force
       - condition: >-
           {% set w = state_attr('sensor.morning_briefing_words', 'written_at') | float(0) %}
           {% set said = states('input_datetime.last_morning_briefing') | as_datetime(none) %}
@@ -361,8 +324,7 @@ script:
           kit: "{{ kit }}"
 
 automation:
-  # the words, ahead of time: when the sunrise starts, or on a day without one, the moment the house
-  # sees I'm up (the asleep estimate letting go, or Night ending)
+  # the words, ahead of time: sunrise start, or the moment the house sees I'm up
   - id: morning_briefing_written_ahead
     alias: "Morning briefing, written ahead"
     triggers:
@@ -389,12 +351,8 @@ automation:
         target:
           entity_id: script.morning_briefing_prepare
 
-  # Up is the house's own call (packages/house_mode.yaml): out of Night, which the wake-up does at
-  # the wake time and the Hub seeing someone does from 45 minutes before the plan's wake on a day
-  # off. Going by the first movement after 4 AM, a few minutes up at 4:00, an hour and a half before
-  # the alarm, gets the whole briefing in an empty room and nothing when you're really up, since
-  # it's once a day. The Hub seeing someone and Night ending come in either order, so either one
-  # can start it
+  # Up is the house's own call (packages/house_mode.yaml): out of Night. Going by first movement
+  # after 4 AM played the whole briefing to an empty room, so either trigger can start it
   - id: morning_briefing_when_up
     alias: "Morning briefing when I'm up"
     triggers:
@@ -411,8 +369,7 @@ automation:
       - condition: state
         entity_id: input_boolean.auto_briefing
         state: "on"
-      # not the Hub seeing itself talk, which on one alarm morning played the whole briefing to an
-      # empty room (estimates.jinja)
+      # not the Hub hearing itself talk (estimates.jinja)
       - "{% from 'estimates.jinja' import hub_heard_itself %}{{ trigger.id != 'hub' or hub_heard_itself() == 'false' }}"
       - condition: time
         after: "04:00:00"
@@ -421,9 +378,8 @@ automation:
         entity_id: person.resident
         state: home
       - "{{ (states('input_datetime.last_morning_briefing') | as_datetime(none)) is none or (states('input_datetime.last_morning_briefing') | as_datetime | as_local).date() < now().date() }}"
-      # out of Night and up: Night ended today (the wake-up, or seen in the morning window), or no
-      # Night at all and nobody moved in front of the Hub for four hours. Night ending counts when
-      # the Hub has just seen someone, since the wake-up ends it while you're still in bed
+      # out of Night and up. Night ending counts when the Hub has just seen someone, since the
+      # wake-up ends it while you're still in bed
       - >-
         {% set quiet = state_attr('sensor.hub_last_saw_someone', 'last_off') | as_datetime(none) %}
         {% set mode = states.input_select.house_mode %}
@@ -436,7 +392,7 @@ automation:
       - action: script.morning_briefing
         continue_on_error: true
 
-  # heard, so the digest retires everything in the kit (the same pool as the welcome home's)
+  # heard, so the digest retires everything in the kit
   - id: morning_briefing_told
     alias: "Morning briefing heard, the digest retires it"
     triggers:
@@ -482,7 +438,7 @@ intent_script:
   MorningBriefing:
     description: "The morning briefing: the day ahead, what came through overnight and a little news. Asked again, today's briefing again."
     action:
-      # saying good morning at the Hub means you're up: the wake-up alarm stops, Night ends
+      # saying good morning at the Hub means you're up
       - event: wake_up_confirmed
       - if: "{{ is_state('input_select.house_mode', 'Night') }}"
         then:
@@ -490,15 +446,14 @@ intent_script:
             continue_on_error: true
             data:
               mode: Morning
-      # already said today: the same briefing again, in full, rather than the house's short version
+      # already said today: the same briefing again, in full
       - variables:
           said_today: >-
             {% set at = state_attr('sensor.morning_briefing_words', 'said_at') | float(0) %}
             {{ at > 0 and as_local(as_datetime(at)).date() == now().date()
                and (state_attr('sensor.morning_briefing_words', 'said_text') or '') | length > 20 }}
-      # not yet: the words if they're fresh, otherwise written now. The AI task takes about three
-      # seconds, and after twelve it's the house's own short version, since a long silence is no
-      # answer to "good morning"
+      # not yet: the words if fresh, otherwise written now. Past twelve seconds it's the short
+      # version, since a long silence is no answer to "good morning"
       - if: >-
           {{ not said_today and not is_state('binary_sensor.morning_briefing_words_fresh', 'on')
              and (states.conversation.jarvis_cloud is not none and not is_state('conversation.jarvis_cloud', 'unavailable')
@@ -525,7 +480,7 @@ intent_script:
             text: >-
               {{ state_attr('sensor.morning_briefing_words', 'said_text') if said_today
                  else (state_attr('sensor.morning_briefing_words', 'text') if ready else house.text) }}
-      # said is said: the Hub doesn't give it again when it next sees me
+      # said is said
       - if: "{{ not said_today }}"
         then:
           - event: morning_briefing_spoken

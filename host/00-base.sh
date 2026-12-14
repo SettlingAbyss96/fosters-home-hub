@@ -8,9 +8,8 @@ apt-get update -qq
 apt-get full-upgrade -y -qq
 apt-get install -y -qq curl git jq htop alsa-utils pciutils usbutils intel-microcode avahi-daemon unattended-upgrades
 
-# Debian's security fixes install themselves. I went from October to December without this and found
-# 93 updates waiting, 75 of them security ones, because Home Assistant only lists its own and nothing
-# else here was looking. Security only, the rest can wait for a rerun of this script. It never
+# Security fixes install themselves: Home Assistant only lists its own updates, and 75 security
+# ones once sat waiting for two months. The rest waits for a rerun of this script. It never
 # restarts the box, so a new kernel sits there until something else does
 cat >/etc/apt/apt.conf.d/52ha-hub-updates <<'EOF'
 APT::Periodic::Update-Package-Lists "1";
@@ -19,8 +18,8 @@ APT::Periodic::Unattended-Upgrade "1";
 Unattended-Upgrade::Origins-Pattern { "origin=Debian,codename=${distro_codename}-security,label=Debian-Security"; };
 Unattended-Upgrade::Automatic-Reboot "false";
 EOF
-# Debian's own time is between 6 and 7 in the morning, which is right on top of the wake-up. Late
-# morning instead, and not caught up at boot if it was missed
+# Debian's own timer runs 6 to 7 in the morning, on top of the wake-up. Late morning instead, and
+# not caught up at boot if missed
 for t in apt-daily:10:30 apt-daily-upgrade:11:00; do
   install -d "/etc/systemd/system/${t%%:*}.timer.d"
   cat >"/etc/systemd/system/${t%%:*}.timer.d/ha-hub.conf" <<EOF

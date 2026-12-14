@@ -12,9 +12,7 @@ intents:
           - "(perfect|great|awesome|cheers|got it|sounds good) [thanks|thank you] [jarvis|sir]"
           - "no thanks [jarvis|sir]"
   # "Hey Jarvis, stop" over something Jarvis is saying: the wake word cuts it off, and this ends it
-  # without a word, like Home Assistant's own "never mind". On its own "stop" went to the media
-  # player or the cloud agent. An announcement doesn't listen for the bare stop word any more
-  # (host/patches/lva-announce.patch), so this is how one gets stopped
+  # without a word. Announcements don't listen for the bare stop word (host/patches/lva-announce.patch)
   HassNevermind:
     data:
       - sentences:

@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# Turns Wi-Fi off once br0 has proven itself on Ethernet. Two interfaces on one subnet only buys
-# two default routes and the odd ARP surprise. The stanza gets commented out rather than deleted,
-# so getting Wi-Fi back is just uncommenting it.
-# Run it over the Ethernet address, not the Wi-Fi one, or it cuts off its own session.
+# Turns Wi-Fi off once br0 has proven itself on Ethernet: two interfaces on one subnet only buys
+# two default routes and ARP surprises. The stanza is commented out, not deleted, so getting
+# Wi-Fi back is uncommenting it. Run it over the Ethernet address or it cuts off its own session.
 # From the PC: ssh hub@ha-hub.local 'sudo bash -s' < host/21-wifi-off.sh
 set -euo pipefail
 

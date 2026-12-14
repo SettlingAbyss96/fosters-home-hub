@@ -1,6 +1,4 @@
-# How conversations with Jarvis end. The phrases are in custom_sentences/en/closing.yaml; these
-# answer them straight away, in the same voice as the rest of Jarvis, without a trip to the cloud.
-# Never-mind is already built in and ends silently
+# How conversations with Jarvis end (phrases in custom_sentences/en/closing.yaml), answered here without the cloud
 intent_script:
   JarvisDone:
     speech:
@@ -13,8 +11,7 @@ intent_script:
         continue_on_error: true
     speech:
       text: "Good night«, sir»."
-  # The running joke (custom_sentences/en/banter.yaml). Answered here so it's instant and comes out
-  # exactly right every time: through the cloud agent it sometimes comes out paraphrased
+  # The running joke (custom_sentences/en/banter.yaml), here so it comes out exactly right every time
   WhoAmI:
     speech:
       text: "Genius, billionaire, playboy, philanthropist«, sir»."

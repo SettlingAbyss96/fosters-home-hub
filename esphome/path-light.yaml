@@ -1,15 +1,12 @@
-# The way to the bathroom at night: a short strip of addressable LEDs low along the wall between the
-# bed and the bathroom door, and a little PIR (an AM312) looking along the floor. Getting up in the
-# night it comes on amber and very dim, about as little light as walking needs, and goes off a
-# minute and a half after the movement stops. Never bright, never white: the 2022 consensus wants
-# the sleep environment under 1 lux and under 10 when something needs seeing (docs/lighting.md).
-# A small study of older adults found they walked better with lines of light along the floor than
-# with a night light alone, so the floor is where this goes.
-#
-# It decides on the chip, not in Home Assistant, so it works with Home Assistant down. It asks Home
-# Assistant whether the house is in Night, and if it can't, it goes by the clock (10 PM to 7 AM).
-# About $10: the board, the PIR and half a metre of WS2812B. 5 V for the strip from the same USB
-# supply, its data on D2 (GPIO2) through a 330 ohm resistor, the PIR's output on D1 (GPIO1)
+# The way to the bathroom at night: a short strip of addressable LEDs low along the wall between
+# the bed and the bathroom door, and a PIR (AM312) looking along the floor. It comes on amber and
+# very dim when you get up and goes off 1.5 minutes after the movement stops. Never bright, never
+# white: the 2022 consensus wants the sleep environment under 1 lux, under 10 when something needs
+# seeing (docs/lighting.md). Older adults walked better with lines of light along the floor.
+# It decides on the chip, so it works with Home Assistant down: it asks whether the house is in
+# Night, and if it can't, goes by the clock (10 PM to 7 AM).
+# About $10: board, PIR and half a metre of WS2812B. 5 V for the strip from the same USB supply,
+# data on D2 (GPIO2) through 330 ohm, the PIR's output on D1 (GPIO1)
 substitutions:
   name: path-light
   friendly_name: "Path light"

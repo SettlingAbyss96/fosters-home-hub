@@ -1,75 +1,40 @@
-# Looks: how the lights should be for a moment of the day, described by layer instead of by light.
-# Every light has a room and a layer, the lighting designer's classification (docs/lighting.md):
-#   - ambient (light_ambient): the soft light a room lives in, eye level or bounced off a wall. Floor
-#     lamps, a strip behind the couch, a bedside lamp. On whenever someone's home and awake
-#   - task (light_task): hard overhead light for doing something. Kitchen and bathroom ceilings, a
-#     bedroom overhead. On when you ask for it or switch it on; a look never switches one on (only
-#     Bright, which is you asking for everything), it only dims it or turns it off
-#   - accent (light_accent): sparkle more than light, a printer's case light, a shelf
-# Then a few jobs a light can have on top of its layer, also labels:
-#   - light_sunrise: the light the wake-up fades up (packages/wake.yaml). Usually the bedroom
-#     overhead. The looks put it at 60% in the morning if it's on and switch it off from Day on
-#   - light_bedside: the bedside lamp. It comes on with the alarm, and Night leaves it on if it's on
-#     (reading in bed), but going to bed never turns it on
-#   - light_no_dim: a dimmer switch driving bulbs that can't dim. It switches instantly and only ever
-#     goes to 100%; an automation puts it back to 100% if something else dims it
-#   - light_no_fade: a lamp whose firmware can't fade. Every command to it goes with no transition,
-#     and the blend still steps it a minute at a time, since 5% at once is well under what anyone
-#     notices. A Govee floor lamp asked for a few points over a minute doesn't move at all
-#   - light_stand_in: a task light that takes over its room's ambient level, scaled into its bottom
-#     15%, when every ambient light in the room is dead (a plug that dropped leaves a glow, not a
-#     dark room). A layer is what a light is doing, not what it is, and a dimmed overhead is ambient
-#   - light_keep: left alone by every look except Night, Away and lights out. A bathroom light on
-#     the same switch as the fan is the usual one: nobody wants the fan stopped because a film started
-# tools/ha-apps.sh sets all of these from the [[light]] tables in house.toml. So a new light is one
-# table there, and a lamp that gets a dimmer later keeps its entity id and layer and just starts
-# dimming instead of switching.
+# Looks: how the lights should be for a moment of the day, described by layer instead of by light (docs/lighting.md).
+# Every light has a room and a layer:
+#   - ambient (light_ambient): the soft light a room lives in. On whenever someone's home and awake
+#   - task (light_task): hard overhead light. A look never switches one on (only Bright), it only dims or turns it off
+#   - accent (light_accent): sparkle more than light, a case light, a shelf
+# Jobs on top of the layer, also labels:
+#   - light_sunrise: what the wake-up fades up (packages/wake.yaml). Looks put it at 60% in the morning, off from Day
+#   - light_bedside: comes on with the alarm, Night leaves it on if it's on, going to bed never turns it on
+#   - light_no_dim: a dimmer switch driving bulbs that can't dim. Only ever 100%, put back if something dims it
+#   - light_no_fade: firmware can't fade, so no transition; the blend still steps a minute at a time (a Govee floor lamp
+#     asked for a few points over a minute doesn't move)
+#   - light_stand_in: a task light that takes over its room's ambient level, scaled into its bottom 15%, when every
+#     ambient light in the room is dead
+#   - light_keep: left alone by every look except Night, Away and lights out (a bathroom light on the fan's switch)
+# tools/ha-apps.sh sets all of these from the [[light]] tables in house.toml.
 #
-# A layer's level is a percentage. 0 is off. Lights that can't dim go on for anything above 0.
-# curve is the light curve's level for now (custom_components/house_control/curve.py, and
-# sensor.light_curve to read): how bright the ambient layer should be given the daylight and
-# tonight's bedtime. {level: 50, if_on: true} only touches a
-# light that's already on. areas: [tv] limits a look to the TV's room; without it, a look covers
-# the whole house, and entities: overrides single lights, roles: lights by their job.
+# A layer's level is a percentage, 0 is off, lights that can't dim go on for anything above 0. curve is the light curve's
+# level for now (custom_components/house_control/curve.py, sensor.light_curve). {level: 50, if_on: true} only touches a
+# light already on. areas: limits a look to a room, entities: overrides single lights, roles: lights by their job.
 #
-# How fast a look lands depends on who asked. You, a routine you started, or coming home: straight
-# there, with short fades (2 to 5 seconds). Long fades of 20 to 30 seconds look lovely at sunset and
-# like a broken button when you tap one: nothing moves for half a minute. The clock moving between
-# the day's own looks (Evening at dusk, Calm before bed, Day at sunrise) blends instead: blend: true
-# moves each light that's on one step toward the look, a minute's worth, and the one-minute tick
-# below keeps stepping for the next 45 minutes. A step is at most 5% of where the light is (2 points
-# at least) and 3 mired of colour, sent with a 60-second fade, so the lamp never jumps and the change
-# is too slow to see (docs/lighting.md, "Blending, not switching"). A step a light already got, from
-# the level it's still at, isn't sent again, since some lamps land a point short and would get the
-# same step every minute.
+# You, a routine or coming home land straight there with short fades (long ones feel like a broken button). The clock
+# moving between the day's looks blends instead (blend: true): each light that's on takes one step a minute for 45
+# minutes, at most 5% of where it is (2 points at least) and 3 mired, with a 60-second fade (docs/lighting.md, "Blending,
+# not switching"). A step already sent isn't sent again, since some lamps land a point short.
 #
-# kelvin is the colour temperature a look asks for, for the lights that can do it: curve is the light
-# curve's (4000 K in the morning, 2700 K from mid-afternoon), and Bright asks for 4500 K outright.
-# Nothing goes below the floor in control.jinja (kelvin_floor, 2700 K): under that a lot of colour
-# lamps get much dimmer, probably mixing the warmth from their red LEDs, so "warmer" and "a lot
-# dimmer" become the same thing and no two looks compare. hs is a colour (hue 0 to 360, saturation
-# 0 to 100) for lights that do colour, and wins over kelvin; no look uses one by default. Lights that
-# can't do either just ignore them.
+# kelvin is the colour temperature a look asks for (curve: 4000 K morning, 2700 K from mid-afternoon; Bright 4500 K).
+# Nothing goes below kelvin_floor in control.jinja (2700 K): under that colour lamps get much dimmer. hs is hue 0 to 360,
+# saturation 0 to 100 and wins over kelvin. Lights that can't do either ignore them.
 #
-# Accent lights stay on through the evening, dimmer as it gets later, and go off for Night, Away and
-# lights out. Except mid-print: a look never turns a printer's light off while it's printing
-# (binary_sensor.printing, packages/printers.yaml), its camera and timelapse need it, and so does
-# anyone checking on a print.
+# Accent lights stay on through the evening, dimmer as it gets later, and go off for Night, Away and lights out, except
+# mid-print (binary_sensor.printing, packages/printers.yaml): the camera needs them. Through the day the ambient layer
+# follows the curve every minute for lights that are on and not held by hand.
 #
-# Through the day the ambient layer follows the curve the same way: every minute, the ambient
-# lights that are on (and not held by hand) take a blend step toward where the curve is now.
-#
-# The looks are below, under house_control:, and the control core (custom_components/house_control)
-# works out what each one means right now. script.lights_look applies one. dry_run: true answers
-# with the plan instead of doing it. Every real apply except welcome (which goes on top of
-# whatever's there) is written to input_text.lights_look, so the dashboard can show which look is
-# up.
-# House modes pick looks (packages/house_mode.yaml), and nothing else should switch lights for a
-# mode directly, so there's one place to change how a mode looks.
-#
-# Every light command goes through script.light_set, which is also where the arbiter's priorities
-# and holds are checked (custom_components/house_control/arbiter.py): a light switched by hand stays
-# as you left it when the clock changes the mode, and comes along when you ask for a mode yourself
+# The looks are below under house_control:. script.lights_look applies one (dry_run: true answers with the plan). Every
+# real apply except welcome is written to input_text.lights_look. House modes pick looks (packages/house_mode.yaml) and
+# nothing else should switch lights for a mode. Every light command goes through script.light_set and the arbiter
+# (custom_components/house_control/arbiter.py): a light switched by hand stays as left when the clock changes the mode.
 input_number:
   # the curve's wind-down starts this long before the planned bedtime (sensor.bedtime_plan)
   wind_down_hours:
@@ -86,8 +51,7 @@ input_text:
     icon: mdi:lightbulb-group-outline
 
 input_datetime:
-  # the clock's last blended look change keeps every layer blending until this, then it's the
-  # ambient layer and the curve only
+  # the clock's last blended look change keeps every layer blending until this, then ambient and the curve only
   lights_blend_until:
     name: "Lights blending until"
     icon: mdi:transition
@@ -96,17 +60,13 @@ input_datetime:
 
 house_control:
   looks:
-    # most lights on to get going, the sunrise light on but not glaring. Task lights only if
-    # they're on already: a kitchen ceiling at full is a lot first thing
+    # most lights on, the sunrise light on but not glaring. Task lights only if already on
     morning:
       transition: 5
       kelvin: curve
       layers: {ambient: curve, accent: 100}
       roles: {sunrise: 60}
-    # home in the day: the lamps stay on, at a level and colour that follow the daylight (low in
-    # full sun, rising as it fades). Switching them off at 8 in the morning sounds tidy, and in
-    # practice they just get switched back on by hand within the hour. The sunrise light's done
-    # its job by then
+    # home in the day: lamps stay on at a level and colour that follow the daylight. Switching them off at 8 in the morning just gets them switched back on by hand
     day:
       transition: 5
       kelvin: curve
@@ -127,10 +87,7 @@ house_control:
       transition: 3
       kelvin: 2700
       layers: {ambient: 30}
-    # the hour before bed: the lamps on the curve like the rest of the day (by then they're in the
-    # wind-down, dim and warm), the overheads and accents lower. A fixed level at a fixed 9:30 PM
-    # would be a jump in both colour and brightness at a time that has nothing to do with when
-    # you're actually going to bed
+    # the hour before bed: lamps on the curve (dim and warm by then), overheads and accents lower. A fixed 9:30 PM would be a jump with no relation to bedtime
     calm:
       transition: 3
       kelvin: curve
@@ -142,11 +99,8 @@ house_control:
       # the bedside lamp stays on if it's on (reading in bed), but going to bed never turns it on
       roles: {bedside: {level: 20, if_on: true}, sunrise: 0}
       touches_kept: true
-    # coming home, through the door: the lamps on, on top of the mode's own look. Its colour is
-    # the mode's, which is the curve's in every mode but Bright: without one, a colour lamp comes
-    # back at whatever it had last, which on a workday is the morning's 4000 K, and walking in
-    # before Evening means a cold white lamp. Its brightness is the curve's too, so coming home
-    # late is a dim, warm room: eyes that have been in the dark don't want a bright one
+    # coming home: lamps on top of the mode's look, with the mode's colour (the curve's), or a colour lamp comes back at
+    # its last colour, a cold white on a workday. Brightness is the curve's too: a dim, warm room after the dark
     welcome:
       transition: 2
       colour: mode
@@ -167,10 +121,9 @@ house_control:
       touches_kept: true
 
 script:
-  # One light, through the arbiter's gate (custom_components/house_control): it says whether
-  # something stronger is holding the light, remembers what it asked for (so the light reporting
-  # back isn't mistaken for a hand at the wall), and can leave a hold of its own. priority: 1 alarm,
-  # 2 by hand, 3 routines, 4 the mode's look. Every light command in the house comes through here
+  # One light, through the arbiter's gate (custom_components/house_control): says whether something stronger holds it,
+  # remembers what it asked for (so the light reporting back isn't a hand at the wall), can leave a hold. priority: 1 alarm,
+  # 2 by hand, 3 routines, 4 the mode's look
   light_set:
     alias: "Set one light"
     icon: mdi:lightbulb-auto
@@ -261,11 +214,8 @@ script:
         response_variable: result
 
 automation:
-  # The blend tick. Every minute the lights that are on, and not held by hand, take one blend step
-  # toward the look: the ambient layer always (that's the light curve following the day), every
-  # layer for 45 minutes after the clock changed the look. Only in the modes whose look is on the
-  # curve; Movie and Night have their own. Every five minutes, it was a visible jump in colour each
-  # time, which is why it's every minute with smaller steps
+  # The blend tick. Every minute the lights that are on and not held by hand take one step toward the look: ambient always,
+  # every layer for 45 minutes after the clock changed it. Only in modes whose look is on the curve. Every five minutes was a visible jump in colour
   - id: ambient_follows_the_curve
     alias: "Lights blend toward the look"
     mode: single
@@ -289,13 +239,9 @@ automation:
             {{ ['ambient', 'task', 'accent'] if now().timestamp() < state_attr('input_datetime.lights_blend_until', 'timestamp') | float(0)
                else ['ambient'] }}
 
-  # A colour lamp that restarted goes straight back. Some restart now and then, often while their
-  # Matter connection is dropping, and come back at their own default colour with nothing in the
-  # house having asked (a Govee floor lamp comes back at 4000 K). Blending from there is 40 minutes
-  # of a cold lamp. So the timing gives it away: a jump to that colour (restart_kelvin in
-  # control.jinja, 0 switches this off) with no command from the house inside its fade and a few
-  # seconds is a restart, and the lamp gets the look's light at once. Anything else still blends.
-  # Every light in house.toml is watched; only the ones with a colour temperature ever fire
+  # A colour lamp that restarted goes straight back. Some come back at their own default colour (a Govee at 4000 K), and
+  # blending from there is 40 minutes of a cold lamp. A jump to that colour (restart_kelvin in control.jinja, 0 is off) with
+  # no command from the house inside its fade and a few seconds is a restart, so it gets the look's light at once
   - id: lamp_restarted
     alias: "A lamp that restarted goes straight back"
     mode: queued
@@ -318,9 +264,7 @@ automation:
           dry_run: true
       - variables:
           item: "{{ (target.plan | default([])) | selectattr('entity', 'eq', trigger.entity_id) | list | first | default(none) }}"
-      # A jump to the restart colour in the middle of the house's own fade could be the fade, unless
-      # the look it's fading to is nowhere near that colour. A lamp that drops off Matter mid-fade
-      # and comes back at its own default would otherwise be left there, a fade still running
+      # A jump to the restart colour mid-fade could be the fade, unless the look is nowhere near that colour
       - if: >-
           {% from 'control.jinja' import param %}
           {% set c = (state_attr('sensor.light_arbiter', 'commands') or {}).get(trigger.entity_id) %}
@@ -337,10 +281,8 @@ automation:
               fade: 2
               source: restarted
 
-  # Away, and a light that didn't go off (one whose Matter connection had dropped can stay on through
-  # a whole afternoon out). A few more tries and then it's left alone, not a loop: 1, 5, 15 and 60
-  # minutes after the house went Away, each only to the lights still saying they're on, which is
-  # usually none of them, so usually nothing gets sent at all
+  # Away, and a light that didn't go off (a dropped Matter connection can stay on all afternoon). A few tries, not a loop:
+  # 1, 5, 15 and 60 minutes after Away, only to lights still saying on
   - id: away_lights_try_again
     alias: "Away: a light that stayed on gets a few more tries"
     mode: restart
@@ -364,8 +306,7 @@ automation:
                 only_on: true
                 priority: 3
 
-  # the list is every light labelled light_no_dim, written into house/no_dim_lights.yaml by
-  # tools/ha-apps.sh (a state trigger can't follow a label)
+  # every light labelled light_no_dim, written into house/no_dim_lights.yaml by tools/ha-apps.sh (a state trigger can't follow a label)
   - id: no_dim_lights_stay_full
     alias: "Lights that can't dim stay at 100%"
     mode: queued

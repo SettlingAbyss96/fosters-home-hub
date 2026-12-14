@@ -142,8 +142,7 @@ def plan(spec: Mapping, view: View, curve: Mapping, p: Mapping, *, kelvin: Any, 
         on = view.state(e) == "on"
         k_want = int(float(kelvin)) if ct and not nothing(kelvin) and nothing(hs) else None
         # keeping lights where they are (the blend ticks): skip what's already there, a plug that's
-        # on or a lamp within 30 K and 2% (blending: right on it, or the last step could stop a
-        # couple of points short for good)
+        # on or a lamp within 30 K and 2% (blending: right on it, or the last step stops short)
         now_level = level_of(view, e)
         now_k = number(view.attr(e, "color_temp_kelvin")) if on and view.attr(e, "color_mode") == "color_temp" else 0
         there = on and level > 0 and (not can_dim or (abs(now_level - level) <= (0 if blending else 2)
@@ -162,10 +161,9 @@ def plan(spec: Mapping, view: View, curve: Mapping, p: Mapping, *, kelvin: Any, 
             if k_want is not None and now_k > 0:
                 m_now, m_want, dm = 1e6 / now_k, 1e6 / k_want, p["blend_mired_step"]
                 step_k = int(round(1e6 / min(max(m_want, m_now - dm), m_now + dm)))
-            # the same step from the same level, already sent and not taken, doesn't go out again.
-            # A Govee floor lamp lands a point under most levels it's asked for, so a step of one
-            # point up never lands, and the next minute would ask again for as long as the curve
-            # holds still. The curve moving on makes a new step
+            # the same step from the same level, already sent and not taken, doesn't go out again:
+            # a Govee lamp lands a point under most levels, so a one-point step never lands and would
+            # be asked again every minute. The curve moving on makes a new step
             last = (sent or {}).get(e)
             # against the target, not this minute's step, or a slow curve drifts off 30 K at a time
             colour_there = k_want is None or (now_k > 0 and abs(now_k - k_want) <= 30)

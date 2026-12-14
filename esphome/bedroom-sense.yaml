@@ -2,10 +2,9 @@
 # where you sleep. The radar on the wall at the foot of the bed, the light sensor at pillow height
 # facing the room
 #
-# The desk is in here too, so the radar also answers "at the desk" by distance: someone there with
-# the target between "Desk from" and "Desk to". Both start at 0, which means off, and get set once
-# it's on the wall by sitting at the desk and reading "Detection distance". Home Assistant uses it
-# instead of the desk plug's power when it's there (packages/computer.yaml)
+# The desk is in here too: the radar answers "at the desk" by distance, someone between "Desk from"
+# and "Desk to". Both start at 0 (off); set them on the wall by sitting at the desk and reading
+# "Detection distance". Home Assistant prefers it to the desk plug's power (packages/computer.yaml)
 substitutions:
   name: bedroom-sense
   friendly_name: "Bedroom sense"

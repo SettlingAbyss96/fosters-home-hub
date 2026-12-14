@@ -1,42 +1,20 @@
-# A Windows computer, through HASS.Agent (pc/install-hass-agent.ps1 puts its sensors and commands
-# in place; its own setup, the MQTT login and the token, is typed in on the computer). Call the
-# device "Computer" in HASS.Agent and every entity here lines up (sensor.computer_session_state and
-# so on, docs/devices.md). Without one, everything below just never fires. What the house gets out
-# of it:
-#   - binary_sensor.at_the_desk: someone at the desk is someone out of bed, so it counts as up for
-#     the wake-up and as a sign of life, and the bedtime nudge pops up on the screen too. It's on
-#     when any of these is true:
-#       - the computer's unlocked and was touched in the last 5 minutes
-#       - the desk is drawing real power (sensor.desk_power, a measuring plug the desk runs from,
-#         over input_number.desk_in_use_watts), the computer's unlocked with its screen on, and it
-#         was touched in the last 30 minutes: watching something without touching anything
-#     It used to count the desk drawing real power while HASS.Agent wasn't answering too, for an agent
-#     that crashed with someone at the desk. Six weeks of the record said otherwise: 86 hours of
-#     that, at every hour of the night, at 53 to 140 W, and almost none of it with anyone there. A
-#     computer that's restarted for an update sits at the sign-in screen drawing real power, and the
-#     agent doesn't start until someone signs in, so the asleep filter was reading 3 AM as typing.
-#     With the agent down, power says nothing about a person now
-#     The line starts at 50 W, which fits a laptop on a dock with a monitor: in use that kind of
-#     desk draws 55 to 95 W, locked and charging 35 to 40, asleep 15 to 20. Put yours a little over
-#     what it draws locked. With the line too close to the locked draw, a locked laptop whose agent
-#     has dropped out can flip this thousands of times a day, and the asleep filter takes every flip
-#     as typing, so the house never decides you've gone to sleep. Once on, it stays on down to 5 W
-#     under the line, so a desk hovering at it can't chatter. No measuring plug: only the first rule
-#     Power is a guess at a person from what's plugged in. The bedroom radar node (esphome/
-#     bedroom-sense.yaml, docs/esp32.md) can see someone sitting at the desk, and once
-#     binary_sensor.bedroom_sense_at_the_desk exists it replaces the power: at the desk is the radar
-#     saying so, or the computer just touched
-#   - lock, sleep and screen off by voice, and goodnight and leaving lock it
-#   - media_player.computer and notify.computer come from the HASS.Agent integration
-#     (tools/ha-extras.sh), and script.computer_say has Jarvis talk out of the computer in his own
-#     voice, on whatever Windows has as the default output
-# Left on while you're out: 30 minutes into Away with the desk still drawing more than the in-use
-# line, the phone asks, with buttons to lock or sleep the computer from wherever
-# Shut down and restart are buttons on the dashboard only, Jarvis can't press those. Mishearing
-# "lock" is fine, mishearing "shut down" with something unsaved isn't
+# A Windows computer, through HASS.Agent (pc/install-hass-agent.ps1; call the device "Computer" there and the
+# entities line up, docs/devices.md). Without one nothing below fires.
+#
+# binary_sensor.at_the_desk counts as up for the wake-up and as a sign of life. On when the computer's unlocked and
+# touched in the last 5 minutes, or the desk draws real power (sensor.desk_power over input_number.desk_in_use_watts)
+# with it unlocked, screen on and touched in the last 30. With the agent down, power says nothing about a person:
+# a computer sitting at the sign-in screen after an update drew 53 to 140 W all night. Set the line a little over
+# the locked draw, or a locked laptop can flip it thousands of times a day and the asleep filter reads that as
+# typing. Once on, it stays on down to 5 W under the line. With no measuring plug only the first rule counts, and
+# once binary_sensor.bedroom_sense_at_the_desk exists (esphome/bedroom-sense.yaml) the radar replaces the power.
+#
+# Lock, sleep and screen off by voice. media_player.computer and notify.computer come from the HASS.Agent
+# integration (tools/ha-extras.sh), script.computer_say has Jarvis talk out of the computer. 30 minutes into Away
+# with the desk still drawing, the phone asks. Shut down and restart are dashboard buttons only: mishearing
+# "lock" is fine, mishearing "shut down" with something unsaved isn't.
 input_number:
-  # the computer's volume from before the alarm turned it all the way up, so it can go back. Below
-  # zero means nothing's saved
+  # the volume from before the alarm turned it up, so it can go back. Below zero means nothing's saved
   computer_volume_before:
     name: "Computer volume before the alarm"
     icon: mdi:volume-high
@@ -53,15 +31,9 @@ input_number:
 
 template:
   - binary_sensor:
-      # Someone actually on the computer, as strictly as the computer can say it. Of everything it
-      # reports, the time of the last keyboard or mouse input (HASS.Agent reads it every 15 seconds)
-      # is the only thing a person has to do. The screen being on isn't: Windows wakes itself for
-      # updates, a video or a game keeps the display up with nobody there, and a laptop charging
-      # draws as much power as one in use. So this is on only while it's unlocked and there's been
-      # real input in the last 5 minutes, and not input the house caused itself: the 75 seconds after
-      # Jarvis speaks through it or the alarm puts its volume back (the same window as the alarm's
-      # fix, packages/estimates.yaml). The patterns count it after the planned bedtime
-      # (packages/patterns.yaml), and it's what says "the computer kept you up"
+      # Someone actually on the computer: unlocked and real input in the last 5 minutes (HASS.Agent reads it every
+      # 15 s). The screen being on isn't enough, Windows wakes itself for updates. Not input the house caused: the 75
+      # seconds after Jarvis speaks through it or the alarm puts its volume back (packages/estimates.yaml)
       - name: "Computer in use"
         unique_id: computer_in_use
         icon: mdi:keyboard-outline
@@ -122,9 +94,7 @@ script:
               entity_id: media_player.computer
             data:
               volume_level: "{{ volume | float(1) }}"
-      # A laptop on its own speakers with a monitor plugged in is better heard through the monitor's,
-      # which is what the HASS.Agent button "Sound to the monitor" does (pc/hass-agent). Only from
-      # the laptop's own speakers: a headset someone's wearing stays the headset
+      # A laptop's own speakers with a monitor plugged in go to the monitor's (HASS.Agent button "Sound to the monitor"), but a headset stays
       - variables:
           monitor: "{{ states('input_text.monitor') if states('input_text.monitor') not in ['', 'unknown', 'unavailable'] else '' }}"
           headset: "{{ states('input_text.headset') if states('input_text.headset') not in ['', 'unknown', 'unavailable'] else '' }}"

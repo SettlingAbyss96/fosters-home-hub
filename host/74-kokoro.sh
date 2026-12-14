@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
 # kokoro-wyoming: Kokoro text-to-speech for Home Assistant (hub/kokoro_wyoming.py), all local. It
-# replaced Piper as Jarvis's voice: Piper's community Jarvis model is clear enough but a bit robotic,
-# and Kokoro's British voices are in another league next to it, for about a second to the first
-# word. Runs on the Hub rather than in the VM because that's where the spare CPU and memory are.
-# KOKORO_VOICE picks the voice (bm_daniel to start, any of Kokoro's voice names works).
-# Pinned: the Python packages by version, the model files by sha256. Port 10210 is fenced to the
-# Home Assistant VM like Ollama's was. ha-apps.sh adds it to Home Assistant over Wyoming.
+# replaced Piper as Jarvis's voice: Piper's Jarvis model is a bit robotic, Kokoro's British voices
+# are in another league, for about a second to the first word. Runs on the Hub, where the spare
+# CPU and memory are. KOKORO_VOICE picks the voice (bm_daniel to start).
+# Pinned: packages by version, model files by sha256. Port 10210 is fenced to the Home Assistant
+# VM like Ollama's was. ha-apps.sh adds it to Home Assistant over Wyoming.
 # From the PC: tools/push.sh host/74-kokoro.sh
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
@@ -42,8 +41,8 @@ User=hub
 ExecStart=/opt/ha-hub/kokoro/venv/bin/python /usr/local/lib/ha-hub/kokoro_wyoming.py --voice bm_daniel
 Restart=always
 RestartSec=5
-# Never out to swap. After a quiet spell the model was on the disk, and the first thing said to Jarvis
-# waited 3.5 s to be understood instead of 0.4. Out of memory, this goes before the house does
+# Never out to swap: after a quiet spell the first thing said waited 3.5 s to be understood, not 0.4.
+# Out of memory, this goes before the house does
 MemorySwapMax=0
 OOMScoreAdjust=300
 

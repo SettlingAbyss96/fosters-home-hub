@@ -462,9 +462,8 @@ async def test_ask_me_with_nothing_to_ask_says_so(house_at):
 
 
 def test_no_rest_call_names_a_variable_after_a_jinja_builtin():
-    # a variable called "max" with nothing passed is Jinja's own max(), not a number, so the payload
-    # isn't JSON and the call never goes out. The bench fakes rest_command and
-    # never renders its templates, so this reads them instead
+    # a variable called "max" with nothing passed is Jinja's own max(), so the payload isn't JSON
+    # and the call never goes out. The bench never renders rest_command templates, so this reads them
     builtins = {"max", "min", "range", "dict", "namespace", "lipsum", "cycler", "joiner", "zip", "now", "states",
                 "is_state", "state_attr", "float", "int", "bool", "iif", "this"}
     clash = []
@@ -506,8 +505,8 @@ async def test_every_position_goes_to_the_journal(house_at):
 
 
 async def test_without_a_hub_address_the_journal_stays_quiet(house_at):
-    # a house without one, or one whose first deploy hasn't set it yet: nothing to send a position
-    # to, and asking http://unknown:10231 was an error alert on the phone
+    # a house without one, or whose first deploy hasn't set it yet: nothing to send a position to
+    # (asking http://unknown:10231 was an error alert on the phone)
     house = await house_at(f"{TUESDAY} 12:00", {"input_select.house_mode": "Away", "input_text.hub_address": "",
                                                 "person.resident": ("not_home", {"latitude": 40.0, "longitude": -75.0})})
     house.forget()

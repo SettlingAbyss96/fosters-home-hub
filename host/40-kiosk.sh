@@ -1,14 +1,8 @@
 #!/usr/bin/env bash
 # The touchscreen: labwc (a small Wayland compositor) running Chromium maximized in app mode on
-# the Home Assistant dashboard, started on tty1 at boot as user hub, with Squeekboard (the Linux
-# phones' touch keyboard) sliding up whenever a text field gets focus.
-# Log in once on the screen and Chromium keeps the session.
-#
-# This used to be cage, which runs one app and nothing else. Lovely and minimal, but it has no
-# layer-shell or input-method support, so a keyboard has nowhere to draw and no way to know a text
-# field was tapped. labwc has both.
-#
-# Settings live in /etc/default/ha-kiosk, and the script won't overwrite that file on a rerun.
+# the Home Assistant dashboard, started on tty1 at boot as user hub, with Squeekboard (the touch
+# keyboard) sliding up when a text field gets focus. Log in once and Chromium keeps the session.
+# Settings live in /etc/default/ha-kiosk, which a rerun won't overwrite.
 # From the PC: tools/push.sh host/40-kiosk.sh
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
@@ -16,8 +10,8 @@ export DEBIAN_FRONTEND=noninteractive
 user=hub
 home=$(getent passwd "$user" | cut -d: -f6)
 
-# librsvg2-common and adwaita-icon-theme are for Squeekboard: its key icons are SVGs, and without
-# an SVG loader shift, enter and the globe key just say "icon"
+# librsvg2-common and adwaita-icon-theme: Squeekboard's key icons are SVGs, and without a loader
+# shift, enter and the globe key say "icon"
 apt-get install -y -qq --no-install-recommends \
   labwc squeekboard librsvg2-common adwaita-icon-theme chromium wlr-randr grim libnss-mdns \
   fonts-noto-color-emoji intel-media-va-driver mesa-vulkan-drivers libgl1-mesa-dri \
@@ -39,9 +33,8 @@ grep -q '^KIOSK_PATH=' /etc/default/ha-kiosk ||
 grep -q '^KIOSK_GPU=' /etc/default/ha-kiosk ||
   printf '# 1 draws with the GPU, 0 in software. After a freeze the watchdog uses software until the next restart of the box\nKIOSK_GPU=1\n' >>/etc/default/ha-kiosk
 
-# Every window maximized with no decorations at all. Maximized and not fullscreen on purpose:
-# labwc draws a fullscreen window over the layer the keyboard lives on, so in Chromium's --kiosk
-# mode the keyboard pops up behind the page. Maximized, the page shrinks to make room instead.
+# Maximized, not fullscreen: labwc draws a fullscreen window over the keyboard's layer, so in
+# --kiosk mode the keyboard would pop up behind the page
 install -d -o "$user" -g "$user" "$home/.config/labwc"
 cat >"$home/.config/labwc/rc.xml" <<'EOF'
 <?xml version="1.0"?>
@@ -64,9 +57,8 @@ chown "$user:$user" "$home/.config/labwc/rc.xml"
 
 cat >/usr/local/bin/ha-kiosk <<'EOF'
 #!/usr/bin/env bash
-# Runs inside labwc. Waits for Home Assistant, starts the keyboard, then hands the screen to
-# Chromium. labwc runs this with -S, so when Chromium exits the whole session ends and systemd
-# starts a fresh one.
+# Runs inside labwc (-S): waits for Home Assistant, starts the keyboard, then Chromium. When
+# Chromium exits the session ends and systemd starts a fresh one
 set -u
 . /etc/default/ha-kiosk
 export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
@@ -98,25 +90,15 @@ fi
 # restore tabs
 sed -i 's/"exited_cleanly":false/"exited_cleanly":true/; s/"exit_type":"[^"]*"/"exit_type":"Normal"/' "$prefs"
 
-# Hide Home Assistant's sidebar once Chromium is up (see ha-kiosk-page)
 (sleep 15; /usr/local/bin/ha-kiosk-page) >/dev/null 2>&1 &
 
-# App mode (no tabs or address bar), maximized rather than --kiosk fullscreen, see rc.xml.
-# --enable-wayland-ime with text-input v3 is what lets a focused text field ask for the keyboard.
-# The debugging port is what ha-kiosk-page talks to. Chromium binds it to 127.0.0.1 only, and
-# anything already on the Hub could do worse than drive a browser.
-# The GPU. In October the screen froze now and then with it on (labwc stopped presenting frames
-# with "Atomic commit failed: Device or resource busy" on DP-1), so for a while Chromium drew in
-# software. That was slow in a way you could feel: the CPU took 30 to 95 ms to put each frame
-# together at 1920 x 1080, so a tap took 220 to 320 ms to show and a new page stuttered at about
-# 15 frames a second. My best guess is the freezes were labwc handing Chromium's buffers straight
-# to the panel (direct scanout), which WLR_SCENE_DISABLE_DIRECT_SCANOUT in the service has stopped
-# since the same day, and with that set the GPU went ten minutes of the old freeze recipe without
-# a missed frame. I can't prove that's the whole story, hence the fallback. A frame takes
-# 10 ms at worst now. KIOSK_GPU=0 goes back to software for good. The watchdog does it by itself if
-# the screen freezes with the GPU on, with a file in /run, so it only lasts until the box restarts.
-# It used to write the 0 into the settings, and one freeze in ten days bought two and a half days at
-# 9 frames a second, because nothing ever set it back
+# App mode, maximized rather than --kiosk (see rc.xml). --enable-wayland-ime with text-input v3
+# lets a focused text field ask for the keyboard. ha-kiosk-page uses the debugging port, which
+# is bound to 127.0.0.1 only
+# GPU on by default. The freezes were probably direct scanout, which the service now turns off
+# (WLR_SCENE_DISABLE_DIRECT_SCANOUT); can't prove it, hence the fallback. Software is slow (a tap
+# takes 220 to 320 ms). KIOSK_GPU=0 forces it, and the watchdog drops to it with a file in /run,
+# so it only lasts until the box restarts
 [ -e /run/ha-kiosk-software ] && KIOSK_GPU=0
 if [ "${KIOSK_GPU:-1}" = 1 ]; then gpu=--enable-gpu-rasterization; else gpu=--disable-gpu; fi
 exec chromium \
@@ -134,11 +116,9 @@ exec chromium \
 EOF
 chmod 755 /usr/local/bin/ha-kiosk
 
-# Home Assistant's sidebar eats 255 of the screen's 1280 pixels, which leaves the dashboard two
-# columns instead of three. Hiding it is a per-browser setting (Profile, "Always hide the
-# sidebar", which is just dockedSidebar in local storage), so there's nothing on the server side
-# to set. This sets it through Chromium's debugging port and reloads, and does nothing if it's
-# already set. The menu button still opens the sidebar when it's needed.
+# Home Assistant's sidebar eats 255 of 1280 px, leaving two columns instead of three. Hiding it is
+# a per-browser setting (dockedSidebar in local storage), so this sets it over Chromium's debugging
+# port and reloads; a no-op if already set
 #   ha-kiosk-page            hide the sidebar
 #   ha-kiosk-page /some/path also open that page
 cat >/usr/local/bin/ha-kiosk-page <<'EOF'
@@ -176,9 +156,8 @@ asyncio.run(main())
 EOF
 chmod 755 /usr/local/bin/ha-kiosk-page
 
-# The USB audio device's consumer-control HID says it's a pointer, so the compositor draws a cursor
-# in the middle of the screen that touch never moves. Libinput ignores it. Its raw evdev node still
-# works for anything that wants the buttons later.
+# The USB audio device's HID says it's a pointer, so the compositor draws a cursor that touch
+# never moves. Libinput ignores it; the raw evdev node still works
 cat >/etc/udev/rules.d/90-hub-no-fake-pointer.rules <<'EOF'
 SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="Generic USB Audio Consumer Control", ENV{LIBINPUT_IGNORE_DEVICE}="1"
 EOF
@@ -217,7 +196,6 @@ UtmpMode=user
 # No direct scanout: wlroots otherwise puts a window that fills the screen straight onto the
 # panel's plane, skipping its own compositing, which is the path that stalled here (see --disable-gpu)
 Environment=WLR_SCENE_DISABLE_DIRECT_SCANOUT=1
-# -S: run the kiosk script as the session, and end the compositor when it exits
 ExecStart=/usr/bin/labwc -S /usr/local/bin/ha-kiosk
 Restart=always
 TimeoutStopSec=10
@@ -227,10 +205,9 @@ RestartSec=3
 WantedBy=graphical.target
 EOF
 
-# A watchdog. labwc has stopped answering on this box before, after a few hours: the screen froze
-# with everything still "running", nothing in any log, no GPU hang in dmesg, and even grim hung
-# waiting on it. So once a minute, ask the compositor something trivial, and if it can't answer
-# within 10 s twice in a row, restart the kiosk
+# A watchdog: labwc has stopped answering after a few hours (screen frozen, nothing in any log).
+# Once a minute ask the compositor something trivial, and restart the kiosk if it can't answer
+# within 10 s twice in a row
 cat >/usr/local/bin/ha-kiosk-watchdog <<'EOF'
 #!/bin/sh
 state=/run/ha-kiosk-watchdog
@@ -246,13 +223,9 @@ if timeout 10 runuser -u "$u" -- env XDG_RUNTIME_DIR=/run/user/$id WAYLAND_DISPL
 elif [ -f "$state" ]; then
   echo "compositor not answering twice in a row, restarting the kiosk"
   rm -f "$state"
-  # a freeze with the GPU on is the old kind, so come back drawing in software (slower, but it
-  # stays up) until the box restarts, which clears /run and tries the GPU again.
-  # And the whole box wants a restart. The night it froze with the GPU on at 1:50, the next thing
-  # the speaker played, the charger alarm at 3:01 at full volume, came out as loud static in the
-  # rhythm of the words, and a power cycle cleared it. So the GPU going wrong leaves the sound
-  # broken too, I think, and a restart is the only thing known to fix it. hub_screen.py tells Home
-  # Assistant, and Home Assistant picks a quiet moment and presses the Hub's Restart button
+  # a freeze with the GPU on: draw in software until the box restarts (clears /run). The sound can
+  # come out as loud static after one too, only a restart fixed it, so hub_screen.py tells Home
+  # Assistant to restart at a quiet moment
   if grep -q '^KIOSK_GPU=1' /etc/default/ha-kiosk && [ ! -e /run/ha-kiosk-software ]; then
     touch /run/ha-kiosk-software
     echo "it froze with the GPU on, so it's drawing in software until the box restarts"

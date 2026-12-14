@@ -1,9 +1,6 @@
-# The Klipper printer by voice (Moonraker, named "Klipper" in Home Assistant, packages/printers.yaml):
-# one answer that says what it's doing, how far along, and how long is left, instead of four
-# separate questions. States are Moonraker's print_stats: standby, printing, paused, complete,
-# cancelled, error. Temperatures stay in Celsius, because nobody slices in Fahrenheit (a Home
-# Assistant in US units shows the targets in Fahrenheit, so those get converted back).
-# Sentences: custom_sentences/en/klipper.yaml
+# The Klipper printer by voice (Moonraker, named "Klipper", packages/printers.yaml): one answer for what it's doing,
+# how far along and how long is left. States are Moonraker's print_stats. Temperatures stay in Celsius, converted
+# back from a US-unit Home Assistant. Sentences: custom_sentences/en/klipper.yaml
 intent_script:
   KlipperStatus:
     speech:
@@ -46,9 +43,8 @@ intent_script:
           On the «klipper», {{ one('nozzle') }}, {{ one('bed') }}, and {{ one('chamber') }}.
         {% endif %}
 
-# The case light is an output pin in Klipper ([output_pin caselight] in printer.cfg), a number from
-# 0 to 100 in Home Assistant. As a light it dims from the dashboard and the looks like the others
-# (give it the accent layer in house.toml, packages/lights.yaml). No such pin: it's just unavailable
+# The case light is an output pin in Klipper ([output_pin caselight]), 0 to 100 in Home Assistant, so it dims like the
+# others (give it the accent layer in house.toml, packages/lights.yaml). No such pin: unavailable
 template:
   - light:
       - name: "Klipper case light"

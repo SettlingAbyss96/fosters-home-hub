@@ -62,9 +62,8 @@ async def test_a_restart_mid_dawn_carries_on_at_the_right_colour(house_at):
     assert house.is_on("light.bedroom_light")
 
 async def test_sleeping_through_the_whole_alarm_never_puts_the_lamp_back_to_red(house_at):
-    # 14 December: nobody up by the end of the alarm, so the backstop started it over with a
-    # one-minute sunrise. The lamp went back to the first colour of the dawn, the alarm turned that up
-    # to full, and the hold kept it full red for over an hour
+    # nobody up by the end of the alarm, so the backstop restarted it with a one-minute sunrise: the
+    # lamp went back to the dawn's first colour, the alarm turned it up, and the hold kept it full red
     house = await house_at(f"{TUESDAY} 04:50", {"input_select.house_mode": "Night"})
     lamp = "light.living_room_lamp"
     house.job(lamp, "dawn")
@@ -109,9 +108,8 @@ async def test_calling_the_wake_up_off_mid_dawn_doesnt_leave_the_lamp_red(house_
 
 
 async def test_the_sunrise_sum_is_a_number_a_moment_in(house_at):
-    # 30 November: a few milliseconds into the sunrise the sum came out as 1.07e-05, which Home
-    # Assistant keeps as text, and the first dawn step errored. The bench's clock is frozen, so the
-    # real run never sees that moment: this renders the script's own template at it instead
+    # a few ms into the sunrise the sum came out as 1.07e-05, which Home Assistant keeps as text, and
+    # the first dawn step errored. The frozen clock never sees that moment, so this renders the template at it
     import re
     from homeassistant.helpers.template import Template
     house = await house_at(f"{TUESDAY} 04:55", {})
@@ -158,8 +156,7 @@ async def test_seen_up_before_the_wake_time_means_no_alarm(house_at):
     await house.settle()
     house.set("binary_sensor.hub_500_motion", "off")
     await house.advance(minutes=30)  # 5:40
-    # (the morning briefing says good morning when the Hub sees someone, that's right; the alarm's
-    # own good morning is the one with the time in it)
+    # (the morning briefing says good morning when the Hub sees someone, that's right; the alarm's own is the one with the time)
     assert not house.said("Good morning. It's 5:2")
     assert not house.said("Time to get up")
     assert not house.phoned("backup alarm")
@@ -179,8 +176,8 @@ async def test_typing_at_the_computer_stops_the_alarm(house_at):
 
 
 async def test_the_alarms_own_voice_on_the_computer_isnt_me_up(house_at):
-    # 30 November: the computer was unlocked, the alarm said good morning through it, and 19 s
-    # later the computer counted as active. That stopped the alarm with nobody up
+    # the computer was unlocked, the alarm said good morning through it, and 19 s later the computer
+    # counted as active, which stopped the alarm with nobody up
     house = await house_at(f"{TUESDAY} 04:50", {"input_select.house_mode": "Night",
                                                "sensor.computer_session_state": "Unlocked"})
     await house.advance(minutes=36)  # 5:26, good morning on the Hub and the computer
@@ -195,8 +192,7 @@ async def test_the_alarms_own_voice_on_the_computer_isnt_me_up(house_at):
 
 async def test_the_hub_seeing_itself_talk_isnt_me_up(house_at):
     # the Hub said "time to get up" at the 10-minute round and its own motion sensor went off 3 s
-    # later, with nobody there. That ended the alarm, played the briefing to an empty room, and
-    # nothing else moved for 18 minutes
+    # later with nobody there, which ended the alarm and played the briefing to an empty room
     house = await house_at(f"{TUESDAY} 04:50", {"input_select.house_mode": "Night"})
     await house.advance(minutes=44)  # 5:34
     house.forget()
@@ -223,8 +219,8 @@ async def test_the_hub_seeing_itself_talk_isnt_me_up(house_at):
 
 
 async def test_up_at_the_alarm_then_back_to_bed_gets_the_whole_house(house_at):
-    # the rest of 30 November: up at the computer for a minute, back to bed. The nudges were the Hub
-    # alone, in the cafe, at its everyday volume, and they stopped 45 minutes in
+    # up at the computer for a minute, back to bed: the nudges were the Hub alone at its everyday
+    # volume, and they stopped 45 minutes in
     house = await house_at(f"{TUESDAY} 04:50", {"input_select.house_mode": "Night",
                                                "sensor.computer_session_state": "Unlocked"})
     await house.advance(minutes=38)  # 5:28, well clear of the alarm's own voice
@@ -351,8 +347,8 @@ async def test_the_morning_has_the_night_in_it_and_something_new(house_at):
 
 
 async def test_up_at_four_for_a_few_minutes_isnt_the_morning(house_at):
-    # the Hub seeing someone at 4:00, an hour and a half before the alarm, used to be the briefing in
-    # an empty room at 4:01 and nothing when they were really up at 5:55
+    # the Hub seeing someone at 4:00, long before the alarm, used to give an empty-room briefing at
+    # 4:01 and nothing when they were really up at 5:55
     house = await house_at(f"{TUESDAY} 03:50", {"input_select.house_mode": "Night", **DIGEST})
     house.replies["rest_command.digest_kit"] = MORNING_KIT
     house.replies["ai_task.generate_data"] = MORNING_WORDS

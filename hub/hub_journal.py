@@ -72,21 +72,18 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 UA = "hub-journal/1.0 (a home's map of the neighbourhood, once a month)"
 DAY = 86400.0
 LOCK = threading.Lock()
-# where a stay is, unless journal.toml's [stays] says otherwise: shorter than min_minutes is a stop,
-# not a stay; within near_home_m of home is home, because the GPS wanders; points within radius_m
-# of each other are one place; the phone moves at about travel_mps between places, which says when
-# a stay with one position in it ended; back at the same place within merge_minutes is one stay;
-# a position worse than max_acc_m is no position at all
+# where a stay is, unless journal.toml's [stays] says otherwise: under min_minutes is a stop, within
+# near_home_m of home is home (GPS wanders), points within radius_m are one place, travel_mps says
+# when a one-position stay ended, back within merge_minutes is one stay, worse than max_acc_m is no position
 STAYS = {"min_minutes": 8, "near_home_m": 350, "radius_m": 120, "travel_mps": 10, "merge_minutes": 30, "max_acc_m": 150}
 # the map: a box around home at least radius_km out, grown to cover where the phone goes, up to max_km
 MAP = {"radius_km": 20, "max_km": 40, "refresh_days": 30, "url": "https://overpass-api.de/api/interpreter"}
-# Which place on the map a stay was at is a guess, so it's made as one (docs/journal.md): each place
-# within reach gets a likelihood from how far it is, against how blurred the position was and how
-# big the place is (a shop's node sits on its door, a building's centre can be half a supermarket
-# away), and "somewhere not on the map" gets a share of its own. The best one has to be more likely
-# than not, or the stay goes down as somewhere with no name (or the area of interest it's in), which
-# never gets a question. Sizes are the spread of a node and a building in metres, REACH how far to
-# look, UNMAPPED how much weight the unmapped gets
+# Which place on the map a stay was at is a guess (docs/journal.md): each place in reach gets a
+# likelihood from its distance against the position's blur and the place's size (a shop's node sits
+# on its door, a building's centre can be half a supermarket away), and "somewhere not on the map"
+# gets a share too. The best must be more likely than not, or the stay has no name and is never
+# asked about. Sizes are the spread of a node and a building in metres, REACH how far to look,
+# UNMAPPED the weight of the unmapped
 SIZE_NODE, SIZE_WAY = 10, 35
 REACH = 110
 UNMAPPED = 1.0
@@ -94,9 +91,9 @@ SURE = 0.5
 # a visit that ended longer ago than this isn't part of the trip you're just back from
 WINDOW_HOURS = 12
 
-# OpenStreetMap's tags to the kinds of place journal.toml has questions for. Anything not here is
-# "other" and never asked about, and so are errands, health, worship, school, lodging and personal
-# care, which are on the map so a stay at the pharmacy isn't put down to the cafe next door
+# OpenStreetMap's tags to the kinds journal.toml has questions for. Anything not here is "other"
+# and never asked about, as are errands, health, worship, school, lodging and personal care, which
+# are here only so a stay at the pharmacy isn't put down to the cafe next door
 KINDS = {
     "amenity": {"cafe": "cafe", "restaurant": "restaurant", "fast_food": "restaurant", "food_court": "restaurant",
                 "ice_cream": "restaurant", "bbq": "restaurant", "bar": "bar", "pub": "bar", "biergarten": "bar",
@@ -691,24 +688,22 @@ def status(db, cfg, now=None):
 
 
 # -- listening ----------------------------------------------------------------------------------
-# What Jarvis hears after its own question. Home Assistant's voice pipeline ends a turn after 1.25 s
-# of silence at the most relaxed and after 15 s in all, which suits "lights off" and cut a journal
-# answer off mid-thought. So for an answer the Hub listens itself: the echo-cancelled
-# mic (hub_mic, host/60-audio.sh), its own idea of when the answer's over, and Parakeet on the Hub
-# for the words (host/76-parakeet.sh). Nothing here leaves the Hub either.
+# What Jarvis hears after its own question. Home Assistant's pipeline ends a turn after 1.25 s of
+# silence at the most, 15 s in all, which cut journal answers off mid-thought. So for an answer the
+# Hub listens itself: the echo-cancelled mic (hub_mic, host/60-audio.sh), its own idea of when the
+# answer's over, and Parakeet for the words (host/76-parakeet.sh). Nothing leaves the Hub.
 #
-# Over, by default: 3.5 s of quiet after some speech, nothing at all for 10 s, or 3 minutes in all.
-# A frame is speech when it's well over the room's floor, which the quiet frames keep up to date:
-# the echo-cancelled mic sits around 1 to 3 (of 32767) with nobody talking
+# Over, by default: 3.5 s of quiet after some speech, nothing for 10 s, or 3 minutes in all. A
+# frame is speech when it's well over the room's floor, which quiet frames keep up to date (the
+# echo-cancelled mic sits around 1 to 3 of 32767 with nobody talking)
 LISTEN = {"source": "hub_mic", "pause": 3.5, "wait": 10.0, "max": 180.0, "parakeet": "127.0.0.1:10310"}
 RATE = 16000
 FRAME = 480                    # 30 ms
 FRAME_S = FRAME / RATE
 LEVEL_MIN = 40                 # about -58 dBFS: under this is never speech
 OVER_FLOOR = 6                 # about 16 dB over the floor is speech
-ONSET = (5, 7)                 # 5 loud frames out of the last 7 (150 of 210 ms) start the speech:
-                               # a key press or a cough is shorter, and a tenth of a second of
-                               # something once came back from Parakeet as "Mm."
+ONSET = (5, 7)                 # loud frames out of the last 7 that start speech; a cough is shorter,
+                               # and a tenth of a second once came back from Parakeet as "Mm."
 PREROLL = 10                   # frames kept from before the start, so the first word's whole
 SAID_MIN = 0.3                 # less speech than this, in seconds, is nothing said
 SETTLE = 8                     # frames ignored at the start, the tail of Jarvis's own question

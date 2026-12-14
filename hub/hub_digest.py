@@ -53,18 +53,14 @@ DAY = 86400.0
 NS = {"a": "http://www.w3.org/2005/Atom", "c": "http://purl.org/rss/1.0/modules/content/",
       "dc": "http://purl.org/dc/elements/1.1/", "media": "http://search.yahoo.com/mrss/",
       "itunes": "http://www.itunes.com/dtds/podcast-1.0.dtd"}
-# how often each kind is fetched, in minutes, unless the source says otherwise
 EVERY = {"feed": 60, "forum": 240, "podcast": 360, "commits": 180, "releases": 360, "forks": 1440, "search": 1440,
          "context": 60, "recalls": 1440}
-# when something's worth saying again (see "salience" below), unless digest.toml's [moves] says
-# otherwise: the deadband and the lead threshold are in normal days (z), the weight takes a little
-# off a drift since last told against a single day's jump, and a follow-up needs stars at least
-# doubled and up by 150 two days on, or a story two more sources overnight
+# when something's worth saying again, unless digest.toml's [moves] says otherwise: deadband and
+# lead in normal days (z), a follow-up needs stars doubled and up 150, or two more sources overnight
 MOVES = {"deadband": 1.5, "lead": 2.5, "window": 60, "since_weight": 0.9,
          "stars_ratio": 2.0, "stars_min": 150, "sources_min": 2, "followup_after_days": 2, "coverage_after_hours": 12}
-# the care model (see "caring" below), unless digest.toml's [care] says otherwise: the b's in
-# log-odds per unit, habituation's time constant in days, the interest filter's starting variance,
-# drift a day and measurement noise, and the CUSUM's k and h in normal days
+# care model defaults, unless digest.toml's [care] says otherwise: b's in log-odds per unit,
+# habituation tau in days, the interest filter's starting variance, drift and noise, CUSUM k and h
 CARE = {"proximity": 1.5, "social": 0.5, "severity": 2.0, "habituation": 0.7, "habit_days": 1.5,
         "p0": 0.15, "q": 0.01, "r": 1.0, "cusum_k": 0.5, "cusum_h": 4.0}
 # kinds where the source is a stream and telling it moves a cursor
@@ -414,8 +410,7 @@ def ingest(db, src, entries, now, web=None):
             if e.get("metric") is not None:
                 db.execute("UPDATE items SET metric = ? WHERE id = ?", (e["metric"], iid))
             continue
-        # the README says what a new repo actually does, but it's one of GitHub's 60 calls an hour,
-        # so only the first three of a fetch (they come most stars first)
+# a README is one of GitHub's 60 calls an hour, so only the first three of a fetch
         extra = ""
         if e.get("readme") and web is not None and readmes < 3:
             extra, readmes = readme(web, e["readme"]), readmes + 1
@@ -526,7 +521,6 @@ def candidates(db, cfg, now):
             out.append(Cand(src, items[: src.get("bundle", 12)]))
         else:
             out.extend(Cand(src, [i]) for i in items)
-    # how many other sources have the same story in the last two days, then the care features
     recent = [c for c in out if not c.src["cursor"] and now - c.newest < 2 * DAY]
     # how usual each of the [mine] words is for each source, once it has enough items to say
     said = {}
@@ -553,16 +547,12 @@ def history(db, n=8):
 
 
 # -- salience: when something's worth saying, and saying again --------------------------------
-# Event-triggered, the way a networked controller only sends a measurement when it has moved past
-# a deadband from the last one it sent (send-on-delta). Everything that's been told keeps what it
-# was when it was told, and comes back only once it has moved far enough from there: a market
-# series measured in its own normal days, a repo by how much its stars grew, a story by how many
-# more sources picked it up. Nothing that's sitting still gets said twice, and something that got
-# worse overnight comes back as a follow-up.
+# Event-triggered like a send-on-delta controller: what's been told keeps its value from then and
+# comes back only once it has moved far enough from there (a series in its own normal days, a repo
+# by stars, a story by sources).
 #
-# For a series with daily changes x and a normal day sigma (the median absolute deviation over the
-# last 60 sessions, scaled to a standard deviation, so one crash in the window doesn't make every
-# later day look quiet):
+# For a series with daily changes x and a normal day sigma (MAD over the last 60 sessions, scaled,
+# so one crash in the window doesn't make later days look quiet):
 #   z1 = x_today / sigma                       today against a normal day
 #   S  = CUSUM of x / sigma since told         a drift that no single day shows (k 0.5, h 4)
 #   zt = change since told / (sigma * sqrt(n)) n sessions since it was last said
@@ -615,16 +605,14 @@ def moves(db, cfg, now):
             n = sum(1 for d in days if d > t["day"])
             moved = changes([t["value"], vals[-1]], s["unit"])[0]
             since = {"day": t["day"], "change": moved, "sessions": n, "z": moved / (sigma * math.sqrt(n))}
-        # a drift no single day shows: a two-sided CUSUM (Page, 1954) over the standardised changes
-        # since the last telling (the last 20 sessions if never), tuned for a one normal-day shift
-        # (k = 0.5) and signalling at h = 4, which is scaled to land on the deadband
+# a two-sided CUSUM (Page, 1954) on the standardised changes since the last telling (last 20
+# sessions if never), k = 0.5, h = 4, scaled to land on the deadband
         k_, h_ = cfg["care"]["cusum_k"], cfg["care"]["cusum_h"]
         up = down = 0.0
         for x, d in list(zip(ch, days[1:]))[-20:]:
             if t is None or d > t["day"]:
                 up, down = max(0.0, up + x / sigma - k_), max(0.0, down - x / sigma - k_)
-        # a fall says more about what comes next than a rise of the same size (the news impact curve
-        # is asymmetric, Engle and Ng), so a series can weigh its falls a little heavier
+# a fall says more than a rise of the same size (Engle and Ng), so a series can weigh falls heavier
         fall = s.get("downside", 1.0)
         def lean(x):
             return fall if x < 0 else 1.0
@@ -705,9 +693,8 @@ def followups(db, cfg, now, name):
                     "label": f"follow-up: {r['title']}"[:160],
                     "text": (f"{r['title']}. {name} heard about it on {day(r['told'])} at {int(r['told_metric'])} stars, "
                              f"and it's at {int(r['metric'])} now, {growth:.1f} times as many. {r['text'] or ''}")})
-    # a story that kept going: said in the last three weeks, and since then picked up by at least two
-    # more sources. Whatever already covered it when it was said went with it, so this is only what
-    # arrived after
+# a story said in the last three weeks and since picked up by at least two more sources (what
+# already covered it when it was said went with it)
     spoken = set()
     for k in db.execute("SELECT slots FROM kits WHERE told > ?", (now - 21 * DAY,)):
         for slot in json.loads(k["slots"]):
@@ -741,8 +728,8 @@ def priorities(db, cfg, now, name, late):
     the strongest follow-up. Late, only the strongest of them"""
     m = cfg["moves"]
     out = []
-    # a safety recall on your car: said once, ahead of everything, deadband or not. With lead = false
-    # it takes its turn on its shelf instead, as a severe item
+# a safety recall on your car: said once, ahead of everything. With lead = false it takes its turn
+# on its shelf as a severe item
     for name_, src in cfg["sources"].items():
         if src["kind"] != "recalls" or not src.get("lead", True):
             continue
@@ -786,10 +773,9 @@ def priorities(db, cfg, now, name, late):
 #       + b_v * severity                              a recall, a security hole, a breaking change
 #       - ln 2 * age / half-life                      news goes stale
 #       - b_h * habituation                           a lot from here lately already
-# and is picked with weight e^eta. Habituation is a sum of e^(-age/tau) over recent tellings, so it
-# recovers by itself (spontaneous recovery), and anything severe or surprising enough outweighs it
-# (dishabituation). mu is a Kalman filter over the spoken feedback, sampled each draw (Thompson
-# sampling) so a source that's gone quiet still gets the odd chance to win its way back
+# Habituation is a sum of e^(-age/tau) over recent tellings, so it recovers by itself, and anything
+# severe or surprising outweighs it. mu is a Kalman filter over the spoken feedback, sampled each
+# draw (Thompson) so a quiet source still gets the odd chance to win back
 SEVERE = re.compile(r"\b(recalls?|security|vulnerabilit\w*|cve-\d+|exploit\w*|breaking changes?|data loss|fire|burns?|"
                     r"critical|deprecat\w+)\b", re.I)
 MODULE = re.compile(r"^\s*(?:\w+\()?([a-z0-9_]+)\)?!?\s*:", re.I)
@@ -1014,7 +1000,6 @@ def describe_item(n, c, name):
 
 def draw(db, cfg, occasion="welcome", late=False, now=None, rng=None, keep=True, name=None):
     now = time.time() if now is None else now
-    # who it's for, as the writer should call them: Home Assistant's person, or the config's
     name = name or cfg["voice"].get("name") or "the resident"
     rng = rng or random.SystemRandom()
     cands = candidates(db, cfg, now)
@@ -1081,10 +1066,8 @@ def tell(db, cfg, kit, words="", now=None):
             return {"ok": True, "already": True}
         retired = 0
         for slot in json.loads(k["slots"]):
-            # a move in the markets: what each series was when it was said is the new reference
             for sv in slot.get("series", []):
                 db.execute("INSERT INTO series_told VALUES (?, ?, ?, ?)", (sv["id"], sv["day"], sv["value"], now))
-            # a repo that grew: its stars now are the new reference
             if slot.get("kind") == "stars":
                 db.execute("UPDATE items SET told = ?, told_metric = metric WHERE id = ?", (now, slot["item"]))
             ids = slot["ids"]

@@ -1,24 +1,14 @@
-# 3D printers: what the dashboard's printer page and the rest of the house need that the
-# integrations don't give directly. Two kinds are supported, each optional:
-#   - a Klipper printer through Moonraker (tools/ha-extras.sh installs the integration). Name it
-#     "Klipper" when you add it, so its entities are sensor.klipper_... (docs/devices.md). Its case
-#     light, an output pin, becomes light.klipper_case_light in packages/klipper.yaml
-#   - a Bambu Lab printer through ha-bambulab (also tools/ha-extras.sh). tools/ha-apps.sh renames
-#     its entities to sensor.bambu_... from whatever model-and-serial names the integration gives
-# Celsius throughout, nobody slices in Fahrenheit. A Home Assistant set to US units converts the
-# printer's targets to Fahrenheit, so those get converted back here, and the targets have no
-# temperature device class on purpose: with one, Home Assistant turns them straight back again.
-#
-# Power: printers rarely measure their own. A Bambu printer can pull around 1100 W heating, a
-# Klipper printer with an AC bed most of that again, and two heating at once on one 15 A circuit at
-# 120 V is close to what it should carry continuously (1440 W). A measuring plug under each, named
-# so its power is sensor.klipper_power and sensor.bambu_power, fills the meter in; until then the
-# page says "no meter" and the Klipper printer shows how hard its heaters are working instead
-# (Klipper reports each heater's duty)
+# 3D printers: what the dashboard's printer page needs that the integrations don't give directly.
+# A Klipper printer through Moonraker (name it "Klipper", so entities are sensor.klipper_...,
+# docs/devices.md) and a Bambu Lab one through ha-bambulab (renamed to sensor.bambu_... by
+# tools/ha-apps.sh). Celsius throughout: a US-units HA converts the targets to Fahrenheit, so they're
+# converted back here, with no temperature device class on purpose or HA converts them again.
+# Power: a measuring plug under each, named sensor.klipper_power and sensor.bambu_power, fills the
+# meter in (two printers heating on one 15 A circuit at 120 V is close to its 1440 W continuous).
 template:
   - binary_sensor:
-      # any printer mid-print, and the lights that go with them: a look never turns those off while
-      # they print (packages/lights.yaml), the camera and the timelapse need them
+      # any printer mid-print, and the lights that go with them, which a look never turns off
+      # while they print (packages/lights.yaml)
       - name: "Printing"
         unique_id: printing
         icon: mdi:printer-3d-nozzle
@@ -89,7 +79,7 @@ template:
         state: >-
           {% set m = (states('sensor.bambu_remaining_time') | float(0) * 60) | round(0) | int %}
           {{ '%d:%02d' | format(m // 60, m % 60) if states('sensor.bambu_print_status') in ['running', 'pause'] else '-' }}
-      # the heaters' combined effort on the Klipper printer, a stand-in for its power until there's a meter
+      # the heaters' combined effort, a stand-in for power until there's a meter
       - name: "Klipper heater duty"
         unique_id: klipper_heater_duty
         icon: mdi:radiator

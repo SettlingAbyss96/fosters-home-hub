@@ -1,12 +1,9 @@
 # The living room TV (a Fire TV, over ADB): power, volume, playback, apps. Intents in packages/tv.yaml.
-# Whisper tends to hear "turn off my TV", and the built-in sentences only know "the TV", so the
-# request fell through to the local model, which went looking for a TV in the hallway.
-# "Off" means ambient mode, like the remote's short press. All the way off has to be asked for.
+# Whisper hears "turn off my TV" and the built-in sentences only know "the TV". "Off" means ambient
+# mode, like the remote's short press; all the way off has to be asked for.
 #
-# One intent per direction (on and off, up and down, mute and unmute), not one intent with a slot
-# for which way. Two reasons, both found by testing: fuzzy matching kept landing loose requests
-# ("bring the TV back up") on the slot version with the slot empty, and the cloud agent can call
-# these intents as tools but can't fill a slot, so "a bit quieter" turned it up
+# One intent per direction, not one with a slot: fuzzy matching landed loose requests on the slot
+# version with it empty, and the cloud agent can't fill a slot, so "a bit quieter" turned it up
 language: "en"
 intents:
   TvOn:
@@ -30,7 +27,7 @@ intents:
           - "(turn|switch|shut|power) (all the way|completely|fully) off [the|my] (TV|television)"
           - "power down [the|my] (TV|television)"
   # The built-in volume, mute and pause sentences ignored "TV" and went for the room Jarvis was
-  # asked in, which put the Hub's own speaker at 1%
+  # asked in (the Hub's own speaker went to 1%)
   TvVolumeUp:
     data:
       - sentences:

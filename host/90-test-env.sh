@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# A test bench for the house's logic: Home Assistant itself (2026.10.0, the newest the test package supports)
-# in a virtual environment on the Hub, so tests/ can load the real packages, freeze the clock at
-# 4:55 on a Tuesday and watch what the automations actually do. Not a copy of the template engine,
-# the real one. tools/test.sh runs it, and tools/ha-apps.sh won't deploy if it fails.
-# Home Assistant 2026.10 wants Python 3.14 and Debian has 3.13, so uv brings its own 3.14 along.
+# A test bench for the house's logic: Home Assistant itself (2026.10.0, the newest the test
+# package supports) in a venv on the Hub, so tests/ can load the real packages, freeze the clock
+# at 4:55 on a Tuesday and watch what the automations do. tools/test.sh runs it, and
+# tools/ha-apps.sh won't deploy if it fails.
+# HA 2026.10 wants Python 3.14 and Debian has 3.13, so uv brings its own.
 # Pinned: uv by version, the test package by version (it pins Home Assistant exactly).
 # From the PC: tools/push.sh host/90-test-env.sh
 set -euo pipefail

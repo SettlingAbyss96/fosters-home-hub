@@ -1,9 +1,7 @@
 {#-
-  When Calm starts, for the templates that need it (sensor.natural_house_mode and the clock's move to
-  Calm, packages/house_mode.yaml): the hour before tonight's planned bedtime. The light curve works
-  it out with the bedtime it uses (custom_components/house_control/curve.py) and keeps it on
-  sensor.light_curve. Until that's up after a restart, it's the hour before the bedtime the house
-  goes by without a plan (bedtime_without_plan in control.jinja)
+  When Calm starts (packages/house_mode.yaml): the hour before tonight's planned bedtime, from
+  sensor.light_curve (custom_components/house_control/curve.py). Until that's up after a restart,
+  the hour before bedtime_without_plan in control.jinja
 -#}
 {%- macro calm_from() -%}
 {%- from 'control.jinja' import param -%}

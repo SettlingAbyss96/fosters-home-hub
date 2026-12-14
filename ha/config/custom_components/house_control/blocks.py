@@ -1,8 +1,7 @@
 """The control blocks: plain arithmetic, nothing about the house (docs/control.md, "The blocks").
 
-They take their state in and hand it back out, so one function serves any number of loops, and each
-is tested on its own in tests/test_blocks.py before anything depends on it. No Home Assistant in
-here, so the tests run in a blink.
+They take their state in and hand it back out, so one function serves any number of loops. No Home
+Assistant in here (tests/test_blocks.py).
 """
 
 from __future__ import annotations
@@ -16,9 +15,8 @@ def bayes_step(b: float, stay: float, enter: float, ratio: float) -> float:
         b'    = prior * ratio / (prior * ratio + (1 - prior))
 
     stay is the chance of staying in the state one more step, enter the chance of going into it
-    from the other one, and ratio is P(what was seen | on) / P(what was seen | off). A ratio of 1
-    is "saw nothing useful", and then it's pure prediction. Kept off 0 and 1, where it would never
-    move again."""
+    from the other one, ratio is P(seen | on) / P(seen | off), 1 being "saw nothing useful". Kept
+    off 0 and 1, where it would never move again."""
     prior = b * stay + (1 - b) * enter
     num = prior * ratio
     den = num + (1 - prior)

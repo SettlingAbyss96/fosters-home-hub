@@ -1,24 +1,22 @@
-"""The car, kept on the Hub next to the journal (hub/hub_journal.py serves it as POST /car and
-GET /car). Home Assistant sends a snapshot whenever the car's data changes (packages/car.yaml): the
-battery, the plug, the charging, the odometer, the locks, the outside temperature and the car's last
-trip. The car's own cloud only ever says what it is right now, so the history is kept here, and the
-journal's own trips from the phone say where each drive went.
+"""The car, kept on the Hub next to the journal (hub/hub_journal.py serves it as POST /car and GET
+/car). Home Assistant sends a snapshot whenever the car's data changes (packages/car.yaml). The
+car's cloud only says what it is right now, so the history is kept here, and the journal's phone
+trips say where each drive went.
 
-  snapshots   one row each time something about the car changed, or once an hour if nothing did
-  journeys    the car's short-term trip memory, one row per trip id. The car keeps adding to the same
-              trip until it's been parked a couple of hours, so a run to the shop and back with a stop
-              in between is one journey and the numbers on it grow as it goes
-  charges     a plug in to a plug out, out of the snapshots: from what to what, when it finished, how
-              long it sat there after that (the idle fees), how fast it went, and where
-  drives      a journey with the legs the phone saw in it (hub_places.segments), so it gets a from and
-              a to. A drive in the phone with no journey in the car was somebody else's car
-  usual       driving a day, by weekday, from the odometer, and from the phone's drives for the days
-              before the car's data started
-  battery     the efficiency lately and in the cold, the range that makes at today's temperature, and
-              how much the battery really holds, from each drive's energy against the charge it took
+  snapshots   one row per change, or once an hour if nothing did
+  journeys    the car's trip memory, one row per trip id. It keeps adding to a trip until it's been
+              parked a couple of hours, so a run to the shop and back is one journey that grows
+  charges     plug in to plug out, from the snapshots: from what to what, when it finished, how long
+              it sat there after (idle fees), how fast, and where
+  drives      a journey with the legs the phone saw in it (hub_places.segments), so it gets a from
+              and a to. A phone drive with no journey in the car was somebody else's car
+  usual       driving a day by weekday, from the odometer, and from the phone's drives before the
+              car's data started
+  battery     efficiency lately and in the cold, the range that makes today, and what the battery
+              really holds, from each drive's energy against the charge it took
 
-Everything is kept in km and kWh, the way the car reports it, and turned into the house's units on
-the way out. docs/car.md has the reasoning.
+Everything is kept in km and kWh, as the car reports it, and turned into the house's units on the
+way out. docs/car.md has the reasoning.
 """
 import json
 import statistics
@@ -29,9 +27,8 @@ import hub_places
 
 DAY = 86400.0
 KM_PER_MI = 1.609344
-# the defaults for journal.toml's [car]: usable_kwh is what the battery holds new (leave it out and
-# charges come out in % only), the reserve is what you'd never want to arrive with, and the margin
-# covers a day that's longer than usual
+# defaults for journal.toml's [car]: usable_kwh is what the battery holds new (without it charges
+# come out in % only), the reserve is what you'd never arrive with, the margin covers a long day
 CAR = {"usable_kwh": None, "reserve_km": 25.0, "margin": 1.3}
 # a stop the phone saw in the middle of one of the car's trips that's this long or more splits it in two
 SPLIT_MIN = 15
@@ -155,11 +152,10 @@ def charges(rows, usable_kwh=None):
 
 # -- drives -----------------------------------------------------------------------------------------
 def anchor(journeys, rows):
-    """The car stamps a trip when it reports it, and that can be hours after the drive (a car that's
-    been asleep, the integration reloaded), so the odometer says when it really was. The trip ends at
-    start_km + km, so it ended between the last snapshot short of that and the first one at it, and
-    started after the last snapshot at or below its start. `win` is that window, with None for an end
-    the snapshots don't reach, and the trip's end moves back to the odometer's if that's earlier"""
+    """The car stamps a trip when it reports it, which can be hours after the drive, so the odometer
+    says when it really was. The trip ends at start_km + km: between the last snapshot short of that
+    and the first at it, and it started after the last snapshot at or below its start. `win` is that
+    window, None for an end the snapshots don't reach; the end moves back to the odometer's if earlier"""
     odo = [(r["t"], r["odo_km"]) for r in rows if r.get("odo_km") is not None]
     out = []
     for j in journeys:
@@ -186,12 +182,10 @@ def window(j):
 
 
 def drives(journeys, segs):
-    """Each journey with the phone's legs in it: a leg belongs to the first journey that ended
-    after it (give or take a fetch), and not to the one before. The car keeps one trip going until
-    it's been parked a couple of hours, so a run to the shop and back is one trip to the car, and
-    wherever the phone stopped for SPLIT_MIN or more in the middle of one it's split into drives
-    there, the distance and the minutes shared out by the phone's legs and the kWh per 100 km the
-    trip's average for each"""
+    """Each journey with the phone's legs in it: a leg belongs to the first journey that ended after
+    it (give or take a fetch). Wherever the phone stopped for SPLIT_MIN or more mid-journey it's
+    split into drives there, distance and minutes shared out by the phone's legs, the kWh per
+    100 km the journey's average for each"""
     legs = [s for s in segs if s["kind"] == "trip" and s["mode"] == "car"]
     stays = [s for s in segs if s["kind"] == "stay"]
     out, prev_end = [], 0.0
@@ -325,11 +319,10 @@ def cold_model(journeys):
 
 def capacity(journeys, rows):
     """What the battery holds: the energy the car says its drives took between one charge and the
-    next, over the charge that came off in that time. A single commute takes a few percent and the
-    charge is in whole percent, so it's whole stretches between charges, 15% or more of them, with
-    the car's trips accounting for nearly all the odometer. Anything drawn while parked (the cabin
-    warmed from the app, the battery keeping itself warm) counts against the drives, so it comes out
-    a little low if anything. Two stretches make an estimate, the median of the last six is it"""
+    next, over the charge that came off. A commute takes a few percent and the charge is in whole
+    percent, so it's whole stretches between charges, 15% or more, with the car's trips accounting
+    for nearly all the odometer. Anything drawn while parked counts against the drives, so it comes
+    out a little low if anything. Two stretches make an estimate, the median of the last six is it"""
     stretches, cur = [], []
     for r in rows:
         if r["plug"]:

@@ -1,14 +1,8 @@
-# Routines: the things you ask the house for by name. Each one sets the house mode (which does
-# the lights, packages/house_mode.yaml) and whatever else belongs to it. Voice, the dashboard and
-# the cloud agent all run the same scripts. Sentences: custom_sentences/en/routines.yaml
-#
-# Movie night: the movie look (dark but for the printers' lights), the TV on, and Jarvis muted
-# so the film can't wake him (input_boolean.movie_mutes_jarvis). Pausing for more than a few
-# seconds brings the lamps up a little, playing again puts them back down. It ends by itself when
-# the TV goes off or into ambient mode for a minute, or with "the movie's over", and Jarvis gets
-# his ears back only if it was the movie that muted him.
-# Goodnight: Night (everything off but the bedside lamp, if it's on), the TV all the way off, the
-# computer locked
+# Routines: the things you ask the house for by name. Each sets the house mode (which does the
+# lights, packages/house_mode.yaml) and whatever else belongs to it. Sentences:
+# custom_sentences/en/routines.yaml. Movie night mutes Jarvis (input_boolean.movie_mutes_jarvis) and
+# ends when the TV goes off or into ambient for a minute; he gets his ears back only if the movie
+# muted him. Goodnight is Night, the TV all the way off, the computer locked.
 input_boolean:
   movie_mutes_jarvis:
     name: "Movies mute Jarvis"
@@ -30,7 +24,7 @@ script:
           mode: Movie
       - if: "{{ states('sensor.tv_status') in ['Off', 'Ambient mode', 'Unreachable'] }}"
         then:
-          # started and not waited for, so a slow TV holds up nothing after it
+          # not waited for, so a slow TV holds up nothing
           - action: script.turn_on
             continue_on_error: true
             target:
@@ -178,7 +172,7 @@ automation:
       - action: script.movie_end
         continue_on_error: true
 
-  # Whatever ends Movie (the movie's over, leaving, goodnight), the mute the movie added comes off
+  # Whatever ends Movie, the mute the movie added comes off
   - id: movie_unmutes_jarvis
     alias: "Jarvis listens again after the movie"
     triggers:

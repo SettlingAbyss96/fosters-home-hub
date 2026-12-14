@@ -82,9 +82,9 @@ async def test_dozing_off_with_the_lamp_on_turns_it_off(house_at):
 
 
 async def test_power_with_the_agent_down_isnt_anyone_at_the_desk(house_at):
-    # six weeks of the record: 86 hours of the desk drawing 53 to 140 W with HASS.Agent not
-    # answering, at every hour of the night. A computer restarted for an update waits at the sign-in
-    # screen, drawing real power, and the agent only starts when someone signs in
+    # six weeks of the record: 86 hours of the desk drawing 53 to 140 W with HASS.Agent not answering.
+    # A computer restarted for an update waits at the sign-in screen drawing real power, and the
+    # agent only starts when someone signs in
     house = await house_at(f"{TUESDAY} 21:00", {"sensor.computer_session_state": "unavailable", "sensor.desk_power": "18"})
     for watts in (38, 68, 140, 52):
         house.set("sensor.desk_power", str(watts))
@@ -105,10 +105,9 @@ async def test_the_desk_counts_when_its_in_use_and_doesnt_chatter(house_at):
 
 
 async def test_a_computer_charging_on_the_desk_isnt_typing(house_at):
-    # home late to the Calm look, straight to bed without goodnight, the laptop locked and charging
-    # with its agent gone, the desk wobbling around 35 to 40 W. With the line too low it reads as
-    # typing every few seconds, the house never decides anyone's asleep, and the lights burn until
-    # morning. With it right, it says asleep in a couple of hours
+    # home late to the Calm look, straight to bed, the laptop locked and charging with its agent
+    # gone, the desk wobbling around 35 to 40 W. With the line too low it reads as typing, the house
+    # never decides anyone's asleep and the lights burn until morning. Right, it says asleep in a couple of hours
     house = await house_at("2026-10-14 00:53", {"input_select.house_mode": "Calm",
                                                 "sensor.computer_session_state": "unavailable", "sensor.desk_power": "38"})
     await house.run("lights_look", look="calm")

@@ -1,17 +1,7 @@
-# Alarm times. The wake-up (packages/wake.yaml) goes off at the wake time in the bedtime plan
-# (packages/bedtime.yaml), and on its own that's a sum: on a workday, when you need to be at work
-# worked backwards, on a day off, your usual time from the ring. That's the right answer most
-# mornings, and the wrong one for the gym on a Wednesday, an early flight, or a lie-in you've earned.
-# So on top of the sum:
-#   - each day of the week is Planned (the sum), Set time (input_datetime.wake_<day>_at, every week)
-#     or No alarm
-#   - one morning can have a time of its own, just this once (input_datetime.wake_once_at, through
-#     script.wake_once_set, the nudges or voice), and that beats the week
-#   - "Don't wake me tomorrow" (input_boolean.skip_wake_up) still skips the next one
-# The plan does the choosing, so the wake-up, the backstop and everything else that asks about the
-# morning get the same answer. A time set on purpose is an alarm even on a day that's set to Off.
-# sensor.wake_ups_this_week lays the next seven mornings out for the Alarms page of the dashboard, and
-# script.wake_up_preview runs the sunrise in a few minutes to see what it looks like.
+# Alarm times. On top of the plan's sum (packages/bedtime.yaml), each weekday can be Planned,
+# Set time (input_datetime.wake_<day>_at) or No alarm, and one morning can have a time of its own
+# (input_datetime.wake_once_at), which beats the week. A time set on purpose is an alarm even on a
+# day set to Off. Explained in docs/routines.md.
 input_select:
   wake_monday:
     name: "Monday"
@@ -93,8 +83,7 @@ template:
         icon: mdi:alarm-plus
         state: "{{ state_attr('sensor.bedtime_plan', 'source') == 'once' }}"
 
-  # The next seven mornings, from the one the plan's on. The first is the plan's own (it knows
-  # tomorrow's meetings), the rest are the same sum without them
+  # The next seven mornings. The first is the plan's own (it knows tomorrow's meetings)
   - sensor:
       - name: "Wake-ups this week"
         unique_id: wake_ups_this_week
@@ -227,8 +216,7 @@ script:
         target:
           entity_id: input_boolean.skip_wake_up
 
-  # The sunrise squeezed into a few minutes, the same curves as the real one (packages/wake.yaml),
-  # then the bedroom back the way it was, holds and all. No voice and no Morning, it's just the light
+  # The sunrise squeezed into a few minutes, same curves as packages/wake.yaml, then the bedroom put back
   wake_up_preview:
     alias: "Preview the sunrise"
     description: "Runs the wake-up's sunrise in a few minutes to see it, then puts the bedroom back."
@@ -262,7 +250,7 @@ script:
                 fade: 0
                 hold: "{{ gap / 60 + 2 }}"
                 source: preview
-            # the sunrise lights: off while a dawn lamp has the room, then 28% to full, squared
+            # off while a dawn lamp has the room, then 28% to full, squared
             - variables:
                 start: "{{ 0.4 if dawn | count > 0 else 0 }}"
             - if: "{{ p >= start or repeat.index == 1 }}"

@@ -1,25 +1,7 @@
-# Patterns: the parts of a day that are hardest to see from inside it, and the screen turned to show
-# them at the moment they matter. The two that go missing most are time in the evening and time in
-# the morning. A bedtime plan built from the alarm backwards can sit hours earlier than when sleep
-# really comes, night after night, with the TV or the computer in a good part of the gap, and a
-# nudge to be in bed by a time that never happens just gets ignored, which is what nudges that don't
-# match reality are for. Mornings go the same way from the other end: the alarm, then a long stretch before anyone's
-# seen up, then out of the door whenever.
-#
-# So three things here:
-#   - a record of each night against its plan: the plan, and the minutes of TV and of the computer
-#     in use after it (real input, packages/computer.yaml), written into the sleep log
-#     (packages/health.yaml), and each morning: the alarm, first seen up, first out of the door
-#     (sensor.morning_log)
-#   - a bedtime target that steps from where you are rather than where the plan says: 15 minutes
-#     earlier than the last week's average, never earlier than the plan, so it's a night you can
-#     actually have and then a little better (sensor.bedtime_target)
-#   - two runways the dashboard shows only when they matter: the evening one from three hours before
-#     the target until you're asleep, with what falling asleep right now would leave before the
-#     alarm, and the morning one from the alarm to the door, counting down to when you need to leave
-#
-# None of this decides anything. The house doesn't diagnose and doesn't nag harder; it puts the time
-# where it can be seen, which is the part that goes missing
+# Patterns: the parts of a day that are hardest to see from inside it, shown when they matter. A log
+# of each night against its plan (TV and computer minutes after it) and each morning (alarm, first
+# up, first out), a bedtime target that steps from where you are, and two runways on the dashboard.
+# None of it decides anything or nags.
 input_datetime:
   tonight_plan:
     name: "Tonight's planned bedtime"
@@ -44,8 +26,8 @@ input_number:
     mode: box
 
 automation:
-  # a new evening at 6 PM: tonight's plan written down, the counts back to 0. The plan can still move
-  # in the evening (a meeting tomorrow), so it follows the sensor until the plan's own time comes
+  # a new evening at 6 PM: tonight's plan written down, counts back to 0. The plan can still move in
+  # the evening, so it follows the sensor until the plan's own time comes
   - id: patterns_evening
     alias: "Patterns: tonight's plan"
     mode: queued
@@ -66,9 +48,8 @@ automation:
               entity_id: [input_number.tonight_tv_minutes, input_number.tonight_screen_minutes]
             data:
               value: 0
-      # the plan as a number: a time put in a variable comes out the other side as text, and text
-      # against now() was a TypeError every evening from 30 November to 3 December, which left
-      # tonight's plan, and the bedtime target built on it, on the 30th
+      # the plan as a number: a time in a variable comes out as text, and text against now() was a
+      # TypeError every evening for four days
       - variables:
           p: >-
             {% set d = states('sensor.bedtime_plan') | as_datetime(none) %}
@@ -81,11 +62,8 @@ automation:
             data:
               timestamp: "{{ p }}"
 
-  # noon: last night closed in the sleep log (packages/health.yaml) with its plan and screens, ring or
-  # no ring. Without this a night the ring never has (no sleep, or a ring left on the charger) had no
-  # line, and by the time anything noticed, 6 PM had moved the plan on to the next night. Before
-  # noon because the plan can move to tonight's from 12. Again at startup, if Home Assistant was down
-  # at noon and last night still has no line
+  # noon: last night closed in the sleep log (packages/health.yaml), ring or no ring. Before noon
+  # because the plan can move to tonight's from 12. Again at startup if HA was down at noon
   - id: patterns_close_night
     alias: "Patterns: last night closed"
     mode: queued
@@ -109,17 +87,14 @@ automation:
           plan: >-
             {% set ts = state_attr('input_datetime.tonight_plan', 'timestamp') %}
             {% set p = as_local(ts | as_datetime) if ts else none %}
-            {# minutes after 6 PM, and only an evening plan: a plan before 6 PM (a 2 AM calendar event taken
-               for the first meeting once made it 4:47 PM) would wrap round to 1367 #}
+            {# minutes after 6 PM, and only an evening plan: a 2 AM calendar event once made it 4:47 PM and wrapped to 1367 #}
             {% set m = (p.hour * 60 + p.minute - 1080) % 1440 if p is not none else none %}
             {{ m if m is not none and m < 720 and (p - timedelta(hours=12)).date() == now().date() - timedelta(days=1) else none }}
           tv: "{{ states('input_number.tonight_tv_minutes') | int(0) }}"
           pc: "{{ states('input_number.tonight_screen_minutes') | int(0) }}"
-          # how long the house itself had you asleep last night, so a night the ring wasn't worn isn't
-          # filed as a night without sleep (packages/health.yaml)
+          # how long the house had you asleep, so a night without the ring isn't filed as no sleep
           house_h: "{{ states('sensor.asleep_last_night') | float(0) | round(2) }}"
 
-  # a minute past the plan, awake: which screen was on
   - id: patterns_night_minute
     alias: "Patterns: a minute past the planned bedtime"
     mode: single
@@ -137,8 +112,7 @@ automation:
           - action: input_number.increment
             target:
               entity_id: input_number.tonight_tv_minutes
-      # in use, not merely on (binary_sensor.computer_in_use, packages/computer.yaml): a screen
-      # left on or woken by Windows isn't you up on it
+      # in use, not merely on: a screen woken by Windows isn't you up on it
       - if: "{{ is_state('binary_sensor.computer_in_use', 'on') }}"
         then:
           - action: input_number.increment
@@ -146,13 +120,10 @@ automation:
               entity_id: input_number.tonight_screen_minutes
 
 template:
-  # each morning: when the alarm started, when you were first seen up after it, when you first left
-  # and when you got to work (minutes after midnight). Work is whatever zone.work is called, so the
-  # person's state matching its name, and only the first time before noon: popping out for lunch and
-  # coming back isn't arriving. Nor is the GPS stepping outside the zone for a few minutes, which on
-  # 5 December put an arrival at 5:45 in the middle of a night at work, so it only counts half an
-  # hour or more after last leaving work (left_work). How long the state before it lasted doesn't
-  # work for that: on 27 October a restart on the drive in reset it six minutes before a real 6:55. The last 60; earlier ones from the recorder through morning_log_seed
+  # each morning: alarm start, first seen up after it, first out, and at work (minutes after
+  # midnight). Work only counts the first time before noon, and only half an hour or more after
+  # last leaving (left_work), since GPS stepping out of the zone once faked a 5:45 arrival. The
+  # last 60; earlier ones from the recorder through morning_log_seed
   - triggers:
       - trigger: state
         entity_id: input_boolean.waking_up
@@ -210,8 +181,7 @@ template:
                else this.attributes.left_work | default(none) }}
 
   - sensor:
-      # 15 minutes earlier than the last week's usual bedtime (the median, so one night at work until
-      # dawn doesn't drag it hours later), rounded to 5 minutes, never earlier than tonight's plan
+      # 15 minutes earlier than the last week's median bedtime, rounded to 5, never earlier than the plan
       - name: "Bedtime target"
         unique_id: bedtime_target
         icon: mdi:bed-clock
@@ -235,14 +205,12 @@ template:
           falling_asleep_minutes: "{{ state_attr('sensor.bedtime_plan', 'falling_asleep_minutes') or 15 }}"
 
   - binary_sensor:
-      # three hours before the target until asleep (or 6 AM)
       - name: "Evening runway"
         unique_id: evening_runway
         icon: mdi:bed-clock
         state: >-
           {% set t = states('sensor.bedtime_target') | as_datetime(none) %}
           {{ t is not none and t - timedelta(hours=3) <= now() < t + timedelta(hours=8) and not is_state('binary_sensor.asleep', 'on') }}
-      # from the alarm until out of the door, on a workday, or two hours past when you needed to go
       - name: "Morning runway"
         unique_id: morning_runway
         icon: mdi:door-open

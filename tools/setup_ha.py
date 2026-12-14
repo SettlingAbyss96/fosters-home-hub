@@ -1,19 +1,15 @@
 #!/usr/bin/env python3
 """The Home Assistant side of house.toml, every step in order. tools/ha-apps.sh runs it after the
-scenario tests pass; run it by hand only when you know the tests don't matter for what changed.
-
-Safe to rerun, and meant to be: each step looks at what's there and only changes what doesn't match.
-Steps that need a device or an integration you haven't added yet say so and move on, so the first
-run gets what it can and a rerun after adding things picks up the rest.
+scenario tests pass. Safe to rerun: each step only changes what doesn't match, and a step that
+needs a device or integration you haven't added yet says so and moves on.
 
   python tools/setup_ha.py              everything
   python tools/setup_ha.py lights tv    just those steps (names below, in STEPS)
-  python tools/setup_ha.py --plan       ask Home Assistant everything and change nothing: each
-                                        change a step would make gets printed instead, and only
-                                        when it really is a change (PLAN=1 does the same)
+  python tools/setup_ha.py --plan       ask Home Assistant everything and change nothing: print
+                                        each real change a step would make (PLAN=1 does the same)
 
-Needs the token in ~/.config/ha-hub/token, the Hub's host scripts run (50-screen.sh writes the
-broker login, 70-voice.sh starts the satellite), and SSH to the Hub. Standard library only.
+Needs the token in ~/.config/ha-hub/token, the Hub's host scripts run and SSH to the Hub.
+Standard library only.
 """
 import difflib
 import hashlib
@@ -45,10 +41,9 @@ HA_HOST = os.environ.get("HA_HOST") or H["home_assistant"]["host"]
 _ws = None
 _read = {}      # what a plan has read already
 
-# The helpers' starting values, set once each (the first time the helper exists) and yours after
-# that: /config/.ha-hub-defaults on Home Assistant remembers which are done. Neutral numbers, not
-# anyone's routine; the Routines page of the dashboard is where they become yours. tests/house.py
-# reads this list too, so the bench starts where a fresh house does
+# The helpers' starting values, set once each (the first time the helper exists) and yours after:
+# /config/.ha-hub-defaults remembers which are done. Neutral numbers, not anyone's routine. The
+# bench (tests/house.py) reads this list too
 DEFAULTS = [
     ("input_boolean.greet_on_arrival", "input_boolean/turn_on", {}),
     ("input_boolean.vacuum_docks_on_arrival", "input_boolean/turn_on", {}),
@@ -63,8 +58,6 @@ DEFAULTS = [
     ("input_number.wind_down_hours", "input_number/set_value", {"value": 3}),
     ("input_number.arrive_early_minutes", "input_number/set_value", {"value": 10}),
     ("input_datetime.work_arrival", "input_datetime/set_datetime", {"time": "09:00:00"}),
-    # a new date-and-time helper starts at midnight today, which reads as "already happened today"
-    # (a load done, a ring tonight). Long ago means never
     ("input_datetime.lights_blend_until", "input_datetime/set_datetime", {"datetime": "2000-01-01 00:00:00"}),
     ("input_datetime.washer_done_at", "input_datetime/set_datetime", {"datetime": "2000-01-01 00:00:00"}),
     ("input_datetime.car_plugged_in_at", "input_datetime/set_datetime", {"datetime": "2000-01-01 00:00:00"}),
@@ -74,7 +67,6 @@ DEFAULTS = [
     ("input_datetime.probably_asleep_since", "input_datetime/set_datetime", {"datetime": "2000-01-01 00:00:00"}),
     ("input_datetime.dozed_off_at", "input_datetime/set_datetime", {"datetime": "2000-01-01 00:00:00"}),
     ("input_datetime.vacuum_asked_at", "input_datetime/set_datetime", {"datetime": "2000-01-01 00:00:00"}),
-    # mop pads and dust bag never recorded as changed (packages/vacuum.yaml), not changed today
     ("input_datetime.vacuum_mop_pads_changed", "input_datetime/set_datetime", {"date": "2000-01-01"}),
     ("input_datetime.vacuum_dust_bag_changed", "input_datetime/set_datetime", {"date": "2000-01-01"}),
     # no plan written down yet (packages/patterns.yaml); 6 PM writes tonight's
@@ -122,8 +114,8 @@ def ws(cmd, strict=False):
         _ws = hapi.WS()
     if not PLAN:
         return _ws.call(cmd, strict=strict)
-    # a plan changes nothing, so the registry read for the first step is good for the other 45 (kept
-    # as text, so a step that edits what it got doesn't edit what the next one gets)
+    # a plan changes nothing, so the registry read for the first step serves the other 45 (kept as
+    # text, so a step that edits it doesn't edit the next one's)
     key = json.dumps(cmd, sort_keys=True)
     if key not in _read:
         _read[key] = json.dumps(_ws.call(cmd, strict=strict))
@@ -166,8 +158,8 @@ def ssh_ha(cmd, data=None):
 
 
 # -- plan mode: the change, printed instead of made ---------------------------------------------
-# Later steps see the house as it was, so one that needs an earlier step's change (a rename, a new
-# entry) can say it's missing something that a real run would have made.
+# Later steps see the house as it was, so one that needs an earlier step's change can say it's
+# missing something a real run would have made.
 
 def would(what):
     say("  would " + what)
@@ -361,8 +353,6 @@ def rename(entity_id, new_id):
         return False
     if update_entity(entity_id, new_entity_id=new_id) is None:
         return False
-    # a person follows its trackers by entity id and isn't told about a rename, so without this
-    # it's unknown from then on (the recorder and Proximity do follow)
     if entity_id.startswith("device_tracker."):
         for p in (ws({"type": "person/list"}) or {}).get("storage", []):
             if entity_id in p.get("device_trackers", []):
@@ -383,9 +373,8 @@ def common_prefix(ids):
 
 
 def rename_device(entity_id, new_prefix):
-    """Every entity on entity_id's device that shares its name moves to the new prefix:
-    device_tracker.alexs_iphone and sensor.alexs_iphone_ssid become device_tracker.phone and
-    sensor.phone_ssid. Entities already on the new prefix are left alone"""
+    """Every entity on entity_id's device that shares its name moves to the new prefix
+    (device_tracker.alexs_iphone_ssid becomes sensor.phone_ssid). Entities already there are left alone"""
     reg = registry()
     e = next((x for x in reg if x["entity_id"] == entity_id), None)
     if e is None:
@@ -462,9 +451,9 @@ def step_apps():
         app("core_mosquitto", lambda o: o.update(logins=[{"username": kv["MQTT_USER"], "password": kv["MQTT_PASS"]}]))
     else:
         say("couldn't read /etc/ha-hub/mqtt.env on the Hub: run host/50-screen.sh first")
-    # Whisper as the fallback speech to text, small with the house's words as its prompt and its
-    # own speech filter (vad_clip, which also stops it inventing "Thanks for watching!" from
-    # background noise). Parakeet on the Hub is the main one (host/76-parakeet.sh)
+    # Whisper as the fallback speech to text, with the house's words as its prompt and its own
+    # speech filter (vad_clip, which stops it inventing "Thanks for watching!" from noise).
+    # Parakeet on the Hub is the main one (host/76-parakeet.sh)
     vocab = ", ".join(words()) + "."
     app("core_whisper", lambda o: o.update(model="small-int8", language="en", vad_clip=True, initial_prompt=vocab))
     app("core_piper", lambda o: o.update(voice="en_US-lessac-medium"))
@@ -527,9 +516,8 @@ def step_system_monitor():
 
 def step_tv():
     """The Fire TV over ADB, from fire_tv.address. The first connection pops up "Allow USB
-    debugging?" on the TV, which someone has to accept there. The integration can't change a TV's
-    address and has no reconfigure, so a TV that moved gets its entry removed and added again (the
-    ADB key stays in /config/.storage, so the TV doesn't ask again)"""
+    debugging?" on the TV, which someone has to accept. The integration has no reconfigure, so a TV
+    that moved gets its entry removed and added again (the ADB key stays in /config/.storage)"""
     tv_ip = H["fire_tv"]["address"]
     if not tv_ip:
         return
@@ -564,9 +552,9 @@ def step_tv():
                         "area_id": areas().get(H["fire_tv"]["area"].lower())})
             elif e["entity_id"].startswith("remote."):
                 rename(e["entity_id"], "remote.fire_tv_remote")
-    # every run: off is the remote's short press (ambient mode) and only from awake, on is the same
-    # press from ambient or fully off, so neither one ever flips the TV the wrong way. A screenshot a
-    # minute for the dashboard (refused under Netflix and the other DRM apps)
+    # every run: off is the remote's short press (ambient mode) and only from awake, on the same
+    # press from ambient or fully off, so neither flips the TV the wrong way. A screenshot a minute
+    # for the dashboard (refused under Netflix and other DRM apps)
     f = rest("POST", "api/config/config_entries/options/flow", {"handler": entry["entry_id"]})
     if f and "flow_id" in f:
         rest("POST", f"api/config/config_entries/options/flow/{f['flow_id']}", {
@@ -576,12 +564,11 @@ def step_tv():
 
 
 def step_cloud_agent():
-    """The cloud agent behind "Hey Jarvis": whichever conversation agent voice.cloud_agent names,
-    renamed conversation.jarvis_cloud, with ha/context/about.md as its prompt and Home Assistant's
-    Assist tools on. The provider's own settings (model, thinking, web search) are left as they are:
-    every provider asks for different ones, so they're set in its options, once, by you. The prompt
-    goes in through the agent's reconfigure flow, filled from its own form, so any provider whose
-    form has a prompt field works the same way"""
+    """The cloud agent behind "Hey Jarvis": the conversation agent voice.cloud_agent names, renamed
+    conversation.jarvis_cloud, with ha/context/about.md as its prompt and Assist tools on. The
+    provider's own settings (model, thinking, web search) are left for you to set once. The prompt
+    goes in through the reconfigure flow, filled from its own form, so any provider with a prompt
+    field works"""
     agent = H["voice"]["cloud_agent"]
     if not agent:
         return
@@ -619,10 +606,9 @@ def step_cloud_agent():
 
 
 def step_writer():
-    """The AI task that writes the welcome home from the digest's kit (hub/hub_digest.py): whichever
-    one voice.writer names, renamed ai_task.jarvis_writer. The kit is text off the internet, and an
-    AI task never gets the house's tools, which is the point. Its web search is the provider's own
-    setting and is best off, so the words come from the kit and nothing else"""
+    """The AI task that writes the welcome home from the digest's kit (hub/hub_digest.py): the one
+    voice.writer names, renamed ai_task.jarvis_writer. The kit is text off the internet, so the
+    task never gets the house's tools. Its web search is best off, so the words come from the kit"""
     task = H["voice"]["writer"]
     if not task:
         return
@@ -638,9 +624,8 @@ def step_writer():
 
 
 def step_speech():
-    """Kokoro and Parakeet on the Hub as Wyoming engines, by the Hub's address (mDNS lookups fail
-    now and then, and every one of those is a deaf or a mute assistant). The ports are fenced to
-    the VM (host/74-kokoro.sh, host/76-parakeet.sh), which is where these connections come from"""
+    """Kokoro and Parakeet on the Hub as Wyoming engines, by the Hub's address (mDNS lookups fail now
+    and then, and each is a deaf or mute assistant). Ports are fenced to the VM (host/74, host/76)"""
     address = H["hub"]["address"]
     if not address:
         say("hub.address is empty, skipping Kokoro and Parakeet")
@@ -680,12 +665,11 @@ def step_pipelines():
         ws({"type": "assist_pipeline/pipeline/set_preferred", "pipeline_id": pid})
     wake = H["voice"]["wake_word"]
     selects = [("select.hub_500_voice_wake_word", WAKE_NAMES.get(wake, wake)), ("select.hub_500_voice_assistant", "Jarvis"),
-               # 1.25 s of silence: Smart Turn on the satellite ends a finished sentence much sooner
-               # (host/70-voice.sh), so this only has to wait out a pause mid-thought
+               # Smart Turn on the satellite ends a finished sentence sooner (host/70-voice.sh), so
+               # this only waits out a pause mid-thought
                ("select.hub_500_voice_finished_speaking_detection", "relaxed")]
-    # Two "Hey Jarvis" detectors at once: microWakeWord at 90% and openWakeWord's own model at its
-    # default 50%. They miss different utterances, which is the whole point (docs/voice.md). Only
-    # Hey Jarvis has both
+    # Two "Hey Jarvis" detectors at once: microWakeWord at 90% and openWakeWord at its default 50%.
+    # They miss different utterances (docs/voice.md). Only Hey Jarvis has both
     if wake == "hey_jarvis":
         selects += [("select.hub_500_voice_wake_word_2", "Hey Jarvis (OWW)"), ("select.hub_500_voice_assistant_2", "Jarvis")]
     for entity, option in selects:
@@ -758,10 +742,9 @@ def step_renames():
 
 
 def step_lights():
-    """Every [[light]]: a plug wrapped as a light if it's a switch, the entity id it should have,
-    its name and the names people say, its room, its layer and jobs as labels, and Jarvis can use
-    it. The light's own name goes in its aliases too: "dim the bedroom light to 10%" doesn't match
-    the name alone, only an alias"""
+    """Every [[light]]: a plug wrapped as a light if it's a switch, its entity id, name and aliases,
+    room, layer and jobs as labels, and Jarvis can use it. The name goes in its aliases too: "dim
+    the bedroom light to 10%" doesn't match the name alone"""
     room = areas()
     for l in H["light"]:
         reg = {e["entity_id"]: e for e in registry()}
@@ -795,8 +778,8 @@ def step_lights():
             kw["aliases"] = list(dict.fromkeys([l["name"].lower()] + [a.lower() for a in l["aliases"]]))
         if l["area"]:
             kw["area_id"] = room.get(l["area"].lower())
-        # since 2026.11 a light made after the update shows as device name + its own name, so a new
-        # one on its own device gets its name, and then its room, through the device. Older ones kept theirs
+        # since 2026.11 a new light shows as device name + its own name, so a new one on its own
+        # device gets its name, then its room, through the device. Older ones kept theirs
         shown = (states().get(want) or {}).get("attributes", {}).get("friendly_name")
         if l["name"] and e.get("device_id") and e["platform"] != "switch_as_x" and (e.get("name") is None or shown != l["name"]):
             ws({"type": "config/device_registry/update", "device_id": e["device_id"], "name_by_user": l["name"],
@@ -822,12 +805,10 @@ def version(repo):
 
 
 def step_config():
-    """The build (tools/build.py: ha/config with the house filled in and laid over) into /config.
-    A file that changed gets copied, a file the last deploy put there and this one doesn't gets
-    removed (/config/.ha-hub-files remembers which, so an old package can't linger and fight a new
-    one), and Home Assistant restarts only when something changed, after a config check. Every
-    deploy that changed something leaves a line in /config/.ha-hub-deploys: which version of this
-    repo and of the house went in, so a backup says what made it"""
+    """The build (tools/build.py) into /config. A changed file gets copied, a file the last deploy
+    put there and this one doesn't gets removed (/config/.ha-hub-files remembers which, so an old
+    package can't fight a new one), and Home Assistant restarts only when something changed, after a
+    config check. Each changing deploy leaves a line in /config/.ha-hub-deploys saying what went in"""
     changed = copy_config(copy=not PLAN)
     if PLAN:
         if changed:
@@ -949,13 +930,13 @@ def step_journal_log():
 
 
 def step_vacuum():
-    """The robot vacuum's own rooms tied to the areas of the same name, which is what "clean the
-    kitchen" and vacuum.clean_area use, and those areas labelled vacuum_room (packages/vacuum.yaml)"""
+    """The robot vacuum's rooms tied to the areas of the same name (what "clean the kitchen" and
+    vacuum.clean_area use), those areas labelled vacuum_room (packages/vacuum.yaml)"""
     vac = next((e for e in registry() if e["entity_id"] == "vacuum.robot_vacuum"), None)
     if vac is None:
         return
-    # its name is the one the house calls it ([names] vacuum), which is also what "send the vacuum
-    # home" hands the built-in intent (custom_sentences/en/vacuum.yaml)
+    # named as the house calls it ([names] vacuum), which "send the vacuum home" hands the built-in
+    # intent (custom_sentences/en/vacuum.yaml)
     called = NAMES["vacuum"]
     update_entity("vacuum.robot_vacuum", name=called[:1].upper() + called[1:],
                   aliases=list(dict.fromkeys(["vacuum", "robot vacuum", "robot", called.lower()])))
@@ -1041,10 +1022,10 @@ def step_doorbell():
 
 
 def step_printers():
-    """Printer temperatures and heater duty in whole numbers: Klipper reports 22.68 °C, which on the
-    printer page is just noise. And the house's own entities about a printer carry the printer's
-    name ([names] in house.toml): "Klipper summary" is "Voron summary" in a house that calls it
-    that, for the dashboard and for Jarvis. Only the name changes, never the entity id"""
+    """Printer temperatures and heater duty in whole numbers (Klipper reports 22.68 °C, which is
+    noise on the printer page). The house's entities about a printer carry its name ([names] in
+    house.toml): "Klipper summary" is "Voron summary" in a house that calls it that. Name only,
+    never the entity id"""
     for e in registry():
         for kind, default in (("klipper", "Klipper"), ("bambu", "Bambu")):
             called = NAMES[kind]
@@ -1193,8 +1174,8 @@ def step_exposure():
             "button.computer_screen_off", "media_player.computer", "sensor.desk_power"]
            + [f"input_boolean.auto_{x}" for x in ("vacuum", "clock_modes", "welcome", "bedtime_nudge", "asleep", "briefing",
                                                    "security", "doorbell", "laundry", "printers", "desk", "journal")]
-           # the ring's main readings, by name: the integration has a contribution, a percentage and a
-           # day-on-day change for most of them too, and those only make the prompt longer
+           # the ring's main readings, by name: the integration has more for most of them, which
+           # only make the prompt longer
            + [f"sensor.oura_ring_{k}" for k in ("sleep_score", "total_sleep_duration", "deep_sleep_duration",
                                                 "rem_sleep_duration", "readiness_score", "average_sleep_hrv",
                                                 "lowest_sleep_heart_rate", "steps", "activity_score", "bedtime_start",
@@ -1248,8 +1229,8 @@ def step_calendar():
 
 def step_dashboards():
     """The home dashboard is made from house.toml and what's in Home Assistant (tools/dashboard.py),
-    then every dashboard in ha/dashboards/ is saved over whatever's there, so edits belong in the
-    generator or the file. A house can make its own too, with an ha/dashboards/build.py of its own"""
+    then every dashboard in ha/dashboards/ is saved over what's there, so edit the generator or the
+    file. A house can add its own ha/dashboards/build.py"""
     out = housefile.build_dir() / "dashboards"
     subprocess.run([sys.executable, str(HERE / "dashboard.py"), "--out", str(out)], check=True, stdout=subprocess.DEVNULL)
     own = housefile.home() / "ha" / "dashboards" / "build.py"
@@ -1272,12 +1253,11 @@ def step_dashboards():
 
 def step_fingerprint():
     """Last, because everything above can change it: what the agents' system prompt is built from
-    (about.md and about.local.md, the rooms, every exposed entity with its name, aliases and area).
-    The satellite keeps one conversation going across wake words for up to 5 minutes, and some
-    providers tie a model's reasoning from earlier turns to the exact system prompt it was made
-    under: change the prompt mid-conversation and every later request in it fails, and each retry
-    keeps the broken conversation alive. Home Assistant has no way to drop one conversation, so
-    when the fingerprint changes, it restarts and drops them all"""
+    (about.md, about.local.md, the rooms, every exposed entity). The satellite keeps one
+    conversation going across wake words for up to 5 minutes, and some providers tie earlier
+    reasoning to the exact system prompt: change it mid-conversation and every later request fails,
+    and retries keep it alive. Home Assistant can't drop one conversation, so when the fingerprint
+    changes it restarts and drops them all"""
     exposed = sorted(k for k, v in ((ws({"type": "homeassistant/expose_entity/list"}) or {}).get("exposed_entities") or {}).items()
                      if v.get("conversation"))
     reg = {e["entity_id"]: e for e in registry()}

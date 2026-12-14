@@ -1,5 +1,4 @@
-{#- One line of "lately" (packages/lately.yaml): what it is now, how far that is from your own usual,
-    and whether that's good, bad or just different.
+{#- One line of "lately" (packages/lately.yaml): what it is now against your own usual.
       key, pages   what it is and which dashboard pages show it
       what         the line itself, with the number in it
       now, before  the number and the usual it's compared with
@@ -13,7 +12,7 @@
       scale        how big a change counts as a lot, for ranking (a bedtime an hour off is a lot
                    whatever the clock says); the usual itself, by default
     Returns JSON: key, pages, icon, text, vs, dir (up, down, same), tone (good, bad, neutral) and
-    score, which is how far it moved for its kind, what Home uses to pick the biggest changes -#}
+    score, how far it moved for its kind, which Home uses to pick the biggest changes -#}
 {%- macro fact(key, pages, icon, what, now, before, unit='', digits=0, tol=1, better='', than='your usual lately',
                more='more', less='less', as_time=false, scale=none) -%}
 {%- set n = now | float(0) -%}
@@ -36,32 +35,30 @@
      'score': (score * (1.5 if tone == 'bad' else 1)) | round(2)} | to_json -}}
 {%- endmacro -%}
 
-{#- hours as people say them: 0.4 h, 6.5 h, 31 h -#}
+{#- 0.4 h, 6.5 h, 31 h -#}
 {%- macro hours(h) -%}
 {%- set h = h | float(0) -%}{{ (h | round(1)) if h < 10 else (h | round(0) | int) }}
 {%- endmacro -%}
 
-{#- a clock time from minutes after midnight: 151 is 2:31 AM -#}
+{#- minutes after midnight to a clock time: 151 is 2:31 AM -#}
 {%- macro clock(m) -%}
 {%- set m = (m | float(0) | round(0) | int) % 1440 -%}
 {%- set h = m // 60 -%}{{ (h % 12 or 12) ~ ':' ~ '%02d' | format(m % 60) ~ (' AM' if h < 12 else ' PM') }}
 {%- endmacro -%}
 
-{#- a length of time from minutes: 41 min, 1 h 20 min -#}
+{#- 41 min, 1 h 20 min -#}
 {%- macro dur(m) -%}
 {%- set m = m | float(0) | abs | round(0) | int -%}
 {{- (m ~ ' min') if m < 60 else ((m // 60) ~ ' h' ~ (' ' ~ (m % 60) ~ ' min' if m % 60 else '')) -}}
 {%- endmacro -%}
 
-{#- the mean, spread and weekly drift of one thing in a list of nights: JSON {mean, sd, week},
-    week being how much it moved a week over those nights (a least-squares line through them) -#}
+{#- mean, spread and weekly drift (least-squares line) of one thing over a list of nights: JSON {mean, sd, week} -#}
 {%- macro stats(nights, k) -%}
 {%- set xs = nights | map(attribute=k) | map('float', 0) | list -%}
 {%- set n = xs | count -%}
 {%- if n == 0 -%}{{ {'mean': 0, 'median': 0, 'sd': 0, 'week': 0} | to_json }}{%- else -%}
 {%- set m = xs | sum / n -%}
-{#- the median as well, for anything one odd night shouldn't move: a night at work until 5:41 AM took the
-    week's mean bedtime 43 minutes later on its own, and the median 14 -#}
+{#- the median too, so one odd night doesn't move it: a night at work until 5:41 AM shifted the mean bedtime 43 minutes, the median 14 -#}
 {%- set s = xs | sort -%}
 {%- set med = (s[(n - 1) // 2] + s[n // 2]) / 2 -%}
 {%- set v = namespace(ss=0, sxy=0, sxx=0, sx=0) -%}

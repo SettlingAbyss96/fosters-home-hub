@@ -1,23 +1,21 @@
 #!/usr/bin/env python3
 """Parakeet speech-to-text as a Wyoming server, so Home Assistant can use it in place of Whisper.
 
-Whisper small took 2.9 s after I stopped talking, every time, however short the question: it
-always works on a 30-second window, padded with silence. NVIDIA's Parakeet TDT 0.6B v2 (the int8
-export, through sherpa-onnx) takes about 0.37 s on the Hub's CPU for the same clips, and on my own
-calibration recordings it got 11.2% of words wrong to Whisper's 12.8% (docs/voice.md has the whole
-comparison). Two things make that work, and without them it was worse than Whisper:
+Whisper small took 2.9 s after I stopped talking however short the question (a 30-second window,
+padded with silence). NVIDIA's Parakeet TDT 0.6B v2 (int8, through sherpa-onnx) takes about 0.37 s
+on the Hub's CPU, and got 11.2% of words wrong on my calibration recordings to Whisper's 12.8%
+(docs/voice.md). Two things make that work, and without them it was worse than Whisper:
 
-  - the house's own words (Jarvis, Roborock, the printer's name, the people you talk about) get a
-    boost while it decodes, the way Whisper had them in its prompt. The list is parakeet-words.txt,
-    one word or phrase a line (host/76-parakeet.sh merges in parakeet-words.local.txt)
-  - the level gets turned up first. The Hub's mics are quiet, my voice peaks around -42 dBFS from
-    across the room, and Parakeet cares about that more than Whisper does. Peak at -6 dBFS
+  - the house's own words (Jarvis, Roborock, the printer's name, people you talk about) get a boost
+    while it decodes. The list is parakeet-words.txt, one word or phrase a line (host/76-parakeet.sh
+    merges in parakeet-words.local.txt)
+  - the level gets turned up first: the Hub's mics are quiet (my voice peaks around -42 dBFS from
+    across the room). Peak at -6 dBFS
 
-The two of them together have a nasty side. Turn a silent room up to full volume, push the model
-towards a handful of words, and it hears one: 50 of 307 old recordings of mine came out as
-"Spotify." or "Disney Plus." with nobody saying either, and the TV kept opening by itself at night.
-So an answer that's nothing but house words gets heard a second time without the push, and only
-stands if that sounds like the same thing (see `settle`).
+Together they have a nasty side: a silent room turned up and pushed towards a few words hears one.
+50 of 307 old recordings came out as "Spotify." or "Disney Plus." and the TV kept opening by
+itself at night. So an answer that's nothing but house words is heard a second time without the
+push, and stands only if that sounds like the same thing (see `settle`).
 
   --uri         where to listen (default tcp://0.0.0.0:10310; fenced to the VM by host/76-parakeet.sh)
   --model       the model folder (encoder, decoder, joiner, tokens.txt)
@@ -90,9 +88,8 @@ class Listener:
         self.words = []
         if words and Path(words).is_file():
             self.words = [w for w in map(str.strip, open(words, encoding="utf-8")) if w and not w.startswith("#")]
-            # sherpa-onnx turns the words into the model's own word pieces with a sentencepiece-style
-            # vocabulary. The model ships its pieces in id order, which is the merge order, so the
-            # vocabulary is just those with descending scores
+            # sherpa-onnx turns the words into word pieces with a sentencepiece-style vocabulary.
+            # The model ships its pieces in merge order, so the vocabulary is those with descending scores
             vocab = Path(tempfile.mkdtemp(prefix="parakeet-")) / "bpe.vocab"
             with open(vocab, "w", encoding="utf-8") as out:
                 for line in open(m / "tokens.txt", encoding="utf-8"):

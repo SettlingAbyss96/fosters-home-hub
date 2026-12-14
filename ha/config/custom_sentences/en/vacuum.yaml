@@ -1,8 +1,7 @@
-# The robot vacuum. Cleaning a room ("clean the kitchen", "vacuum the bathroom") is built in, and works
-# off the vacuum's rooms being tied to areas (tools/ha-apps.sh does that). "Start the vacuum" and
-# "vacuum the house" are ours, so a shut door keeps it out of that room (packages/vacuum.yaml), and
-# so is "start the vacuum in 15 minutes". Sending it back is built in too, just not the way anyone
-# says it, so those sentences feed the built-in intent.
+# The robot vacuum. Cleaning a room is built in, and works off the vacuum's rooms being tied to areas
+# (tools/ha-apps.sh). "Start the vacuum", "vacuum the house" and "start the vacuum in 15 minutes" are
+# ours, so a shut door keeps it out of that room (packages/vacuum.yaml). Sending it back is built in
+# too, just not the way anyone says it, so those sentences feed the built-in intent.
 language: "en"
 expansion_rules:
   bot: "[the] (vacuum|robot|roborock|roborock vacuum|robot vacuum)"

@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
-# ESPHome on the Hub: the tool that builds the ESP32 sensor nodes in esphome/ and updates them over
-# Wi-Fi, so nothing needs installing on the PC. The Hub does the compiling (a few minutes the first
-# time, while it fetches the toolchain, seconds after). tools/esphome.sh drives it.
-# The secrets (the Wi-Fi, the key Home Assistant talks to the nodes with, the update password) live
-# in /opt/ha-hub/esphome/secrets.yaml, never in the repo. The two keys and the timezone (the
-# Hub's own) get made here the first time; the Wi-Fi name and password are yours to type in.
+# ESPHome on the Hub: builds the ESP32 sensor nodes in esphome/ and updates them over Wi-Fi, so
+# nothing needs installing on the PC (a few minutes the first time, while it fetches the
+# toolchain). tools/esphome.sh drives it.
+# Secrets live in /opt/ha-hub/esphome/secrets.yaml, never in the repo. The two keys and the
+# timezone get made here the first time; the Wi-Fi name and password are yours to type in.
 # Pinned: ESPHome by version. The hub user goes in dialout, for flashing a node plugged into the Hub.
 # From the PC: tools/push.sh host/78-esphome.sh
 set -euo pipefail

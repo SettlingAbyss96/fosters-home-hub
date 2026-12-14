@@ -1,17 +1,15 @@
 #!/usr/bin/env python3
 """The home dashboard, made from house.toml: home-hub.json in the house folder's .build/dashboards,
-which tools/setup_ha.py then saves into Home Assistant. Made rather than written by hand, because
-the rooms and the lights in them are yours and the rest is the same in every house.
+which tools/setup_ha.py saves into Home Assistant. Made rather than written because the rooms and
+lights are yours and the rest is the same in every house.
 
   python tools/dashboard.py              write it
   python tools/dashboard.py --out DIR    write it somewhere else
 
-The pages: Home (the mode buttons, the at-a-glance row, one section per room with its lights), and
-Routines and Hub always. TV, Printers and Appliances only when house.toml has one of those. The
-fixed parts are in ha/dashboards/parts/ and use the standard names (docs/devices.md); edit those,
-or this, never the generated file, which the next deploy writes over. It's built
-for the Hub's screen at a scale of 1.5 (1280 x 720 CSS pixels, three columns with the sidebar
-hidden, host/40-kiosk.sh), and works on a phone too, a column at a time.
+Pages: Home (mode buttons, at-a-glance row, a section per room), Routines and Hub always, TV,
+Printers and Appliances only when house.toml has one. The fixed parts are in ha/dashboards/parts/
+(standard names, docs/devices.md): edit those or this, never the generated file. Built for the
+Hub's screen at scale 1.5 (1280 x 720 CSS px, host/40-kiosk.sh), and works on a phone.
 """
 import json
 import pathlib

@@ -10,10 +10,8 @@ the clock moving the house to Evening doesn't undo it. Picking a mode yourself g
 hand at the switch and below (the override), never past the alarm's.
 
 The arbiter also remembers what it last asked of each light, so a light reporting back isn't taken
-for a person at the switch. It used to be a template sensor folding events into its own
-attributes, which runs as a task: every command had to wait up to two seconds for its own record
-before going out, or the light's answer could beat it there and look exactly like a hand. Here the
-record is written before the command is sent, in the same step, so there's nothing to wait for.
+for a person at the switch. The record is written before the command is sent, in the same step, or
+the light's answer could beat it there and look like a hand.
 """
 
 from __future__ import annotations
@@ -82,10 +80,9 @@ class Arbiter:
         """Whether a change with no automation's fingerprint on it is just the light reporting back
         what the house asked for: inside the fade plus a few seconds, somewhere on the way from where
         it was to where it was asked to go, or inside two minutes once it's settled, about the level
-        asked for. "On the way" matters because of the blending: with a fade running nearly every
-        minute, "anything goes during a fade" would stop the house ever seeing a hand on a dimmer.
-        From off there's no knowing the way: a light switched on comes up at whatever it had last,
-        then fades. brightness is 0 to 255, None for a light that doesn't say"""
+        asked for. "On the way" matters since a fade runs nearly every minute, or a hand on a dimmer
+        would never be seen. From off there's no knowing the way (it comes up at whatever it had
+        last, then fades). brightness is 0 to 255, None for a light that doesn't say"""
         c = self.commands.get(entity)
         if c is None:
             return False
@@ -120,7 +117,7 @@ def colour_change(was: dict, now: dict) -> bool:
 
 
 def real_change(was_on: bool, was_brightness: int | None, on: bool, brightness: int | None) -> bool:
-    """On to off or back, or more than 8 of 255 in brightness. A colour lamp also reports its colour
-    and effect all the time, and a lamp whose firmware never finishes a fade can report 202, 203, 202
-    a few times a second, and none of that is a person"""
+    """On to off or back, or more than 8 of 255 in brightness. A colour lamp also reports colour and
+    effect all the time, and a fade that never finishes can report 202, 203, 202 a few times a
+    second, none of it a person"""
     return was_on != on or abs((was_brightness or 0) - (brightness or 0)) > 8

@@ -1,10 +1,8 @@
 #!/usr/bin/env bash
-# What the Hub needs to build the TV's keeper app (tv/keeper), so nothing gets installed on the PC.
-# Debian's own packages for the JDK, aapt, zipalign, apksigner and Android's framework resources,
-# and Google's R8 (Apache 2.0, from Google's Maven repository) for its D8 dex compiler, which Debian
-# doesn't package. Pinned by version and sha256 like everything else. No Android SDK, so no SDK
-# licence to accept: the app compiles against a few stand-in classes in tv/keeper/stubs instead of
-# android.jar.
+# What the Hub needs to build the TV's keeper app (tv/keeper), so nothing gets installed on the PC:
+# Debian's JDK, aapt, zipalign, apksigner and framework resources, and Google's R8 (Apache 2.0)
+# for its D8 dex compiler, which Debian doesn't package. Pinned by version and sha256. No Android
+# SDK, so no licence to accept: the app compiles against stand-in classes in tv/keeper/stubs.
 # The signing key is made here the first time and stays on the Hub, in /opt/ha-hub/android, never
 # in the repo. Keep it: an update signed with a different key won't install over the old app.
 # From the PC: tools/push.sh host/79-android.sh

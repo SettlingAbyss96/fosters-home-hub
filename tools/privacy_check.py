@@ -10,21 +10,17 @@
 
 What's yours comes from the house folder (tools/house.py), never from this repo, so the list of
 things to stop on is never itself something to leak:
-  - every value in house.toml longer than a few letters that isn't one of house.example.toml's:
-    your Wi-Fi's name, your addresses, your entity ids, the calendar address
-  - private-words.txt, one thing a line, matched without caring about case: people's names,
-    the street, the building, where you work, a serial number. A line starting with ! is the
-    opposite, a word that's fine in public even though it's in house.toml (a vacuum's brand, say)
+  - every value in house.toml longer than a few letters that isn't one of house.example.toml's
+  - private-words.txt, one thing a line, case-insensitive: names, the street, where you work. A
+    line starting with ! is a word that's fine in public even though it's in house.toml
   - house.toml and your other files themselves being committed at all
-Then, whoever's house it is: anything shaped like a token or a private key, private network
-addresses, MAC addresses and email addresses. In the hooks those stop the commit too, because a
-real one in a public repo is never fine; the plain scan only lists them, since a README can
-mention a router's usual address.
+Then, for any house: anything shaped like a token or private key, private network addresses, MAC
+addresses and emails. In the hooks those stop the commit; the plain scan only lists them, since a
+README can mention a router's usual address.
 
-A commit is checked line by line as it was written, and a push commit by commit, message and
-author included, because something added and taken out again two commits later is still in the
-history for anyone to read. Exit status 1 when there's a problem. It's a net, not a guarantee: it
-can't know a story about your week is private. Read your diff.
+A commit is checked line by line and a push commit by commit, message and author included, because
+something added and removed two commits later is still in the history. Exit status 1 on a problem.
+It's a net, not a guarantee: it can't know a story about your week is private. Read your diff.
 """
 import ipaddress
 import pathlib
@@ -87,8 +83,7 @@ def yours():
                 examples = set(strings(tomllib.load(f)))
         with open(house, "rb") as f:
             mine = set(strings(tomllib.load(f)))
-        # entity ids are left to private-words.txt: once a house is on the standard names they're
-        # this repo's own words (person.resident), and the ones that give a house away are its old ones
+        # entity ids are left to private-words.txt: on the standard names they're this repo's own words
         stop |= {v for v in mine - examples - COMMON if len(v) >= 6 and not re.fullmatch(r"[a-z_]+\.[a-z0-9_]+", v)}
     words = housefile.file("private_words")
     if words.is_file():

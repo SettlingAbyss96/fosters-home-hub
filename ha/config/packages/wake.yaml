@@ -1,60 +1,8 @@
-# Waking up: a sunrise in the bedroom, then the house starts the morning, then it makes sure you
-# actually stay up. Built for a deep sleeper, so the light alone won't do it and isn't meant to.
-# The phone alarm stays, and this is the part around it.
-#
-# When: the wake time in tonight's plan (sensor.bedtime_plan, packages/bedtime.yaml), so on workdays
-# it's the time you need to be at work worked backwards, at weekends your usual wake time. A day
-# of the week can have a set time instead, or no alarm at all, and one morning can have a time of
-# its own (packages/alarms.yaml).
-# What happens on each kind of day is a setting (input_select.wake_up_workdays and
-# wake_up_weekends): "Sunrise and alarm", "Sunrise only" or "Off". Workdays start on the first,
-# weekends on Off. A time set on purpose is an alarm even on an Off day. The plan works out which
-# one a morning gets (its setting attribute). "Don't wake me tomorrow" skips one morning.
-#
-# The research it's built on, in short (more in docs/routines.md):
-#   - a dawn simulation (light rising over the last 30 minutes) makes waking up less groggy and
-#     the first half hour sharper, even though it rarely wakes anyone by itself
-#   - grogginess (sleep inertia) is worst right after waking and wears off over 15 to 30 minutes,
-#     longer after short sleep or waking out of deep sleep. That's the window where people go back
-#     to bed, so it's the window this watches
-#   - bright light and getting up and moving are the things that actually clear it. Lying there
-#     with a phone doesn't
-#   - a voice saying your name and a rising, melodic sound wake people better than a flat beep
-#
-# The steps:
-#   1. 30 minutes out: the sunrise lights (labelled light_sunrise, usually the bedroom overhead)
-#      fade up from 28% to 100% on a curve (slow at first, the way eyes see it). 28% because plenty
-#      of dimmable bulbs don't glow at all below about that, so a sunrise from 2% spends its first
-#      half in the dark. Switching it off by hand stops the fade, not the rest. With a colour lamp
-#      labelled light_dawn, the first 12 minutes are that lamp alone, deep red at 2% going to amber,
-#      and the sunrise lights start after it, over the last 18, while it goes to a warm white
-#   2. wake time: Morning (most lights on, packages/lights.yaml), the sunrise lights full and the
-#      bedside lamp (light_bedside) on, and Jarvis says good morning on the Hub. If the computer's
-#      awake, Jarvis says it out of the computer too (best effort: one that's asleep or has its lid
-#      shut just gets skipped), handy when the Hub isn't in the bedroom
-#   3. "Sunrise and alarm" only: until the Hub sees you, someone types or moves the mouse on the
-#      computer, or the Hub hears "I'm up" or "good morning", it gets louder. 10 minutes: Jarvis
-#      again at full volume and a time-sensitive notification. 20: a critical alert on the phone,
-#      which rings through silent and Focus. 30: another, at full volume
-#   Hard to break on purpose: a Home Assistant restart in the middle picks the morning up where it
-#   was (input_boolean.waking_up survives a restart, the script doesn't), being home goes by the
-#   house not being Away rather than the phone's GPS alone, and the computer only counts as up when
-#   it's unlocked and someone touched it in the last minute and a half, so nothing it does by itself
-#   in the night can switch the alarm off
-#   4. staying up: until the morning's over (an hour after the wake time), if there's been no sign
-#      of life for 12 minutes (Hub motion, lights switched, the phone coming off the charger, the
-#      TV, the computer) and the bathroom isn't occupied (a shower is fine), Jarvis asks if you're
-#      still with him, on the Hub and the computer, nearly as loud as the alarm, and the bedroom
-#      goes full again. Every five quiet minutes after that it's again, at full volume, with a
-#      critical alert. The alarm talking out of the computer never counts as you touching it
-#
-# And a backstop that shares nothing with all of the above but the plan. A start automation that
-# errors every minute from its first tick is all it takes for nothing to happen at all, and you wake
-# up by yourself hours later. So: 3 minutes past an alarm morning's wake time, if the wake-up isn't
-# running and nothing says you're up, it's straight to a critical alert on the phone, Jarvis at full
-# volume and the bedroom lights, then it tries the normal alarm too. Its own few lines, no script, so
-# whatever broke the wake-up can't break this as well. An error from any wake-up automation in the
-# morning is also a critical alert by itself (packages/controls.yaml)
+# Waking up: a sunrise in the bedroom, the morning starting, then making sure you stay up. Built for
+# a deep sleeper, around the phone alarm rather than replacing it. The wake time comes from
+# sensor.bedtime_plan (packages/bedtime.yaml, alarms.yaml); the research and the steps (sunrise,
+# louder until seen up, the stay-up nudges) are in docs/routines.md. The backstop near the bottom
+# shares nothing with the rest but the plan, so whatever breaks the wake-up can't break it too.
 input_select:
   wake_up_workdays:
     name: "Waking up on workdays"
@@ -83,8 +31,7 @@ input_boolean:
     icon: mdi:alarm
 
 input_datetime:
-  # when this morning's wake-up started, the wake time it was going for, when you were first seen
-  # up, and when the last stay-up nudge went out
+  # when this morning's wake-up started, its wake time, when you were first seen up, and the last nudge
   wake_up_started:
     name: "Wake-up started"
     has_date: true
@@ -108,10 +55,9 @@ input_datetime:
 
 template:
   # The last sign you're awake and moving. Only real changes count (not the unavailable a restart
-  # puts in between), so it survives restarts too. And only a person's: a light counts when the
-  # arbiter says a person changed it (light_manual, custom_components/house_control), never because a look or
-  # a fade moved it. The TV counts going on, not off, and the phone's battery going to full is the
-  # charger finishing, not anyone (iPhones say Full, Android full)
+  # puts in between). A light counts only when a person changed it (light_manual,
+  # custom_components/house_control), the TV going on not off, and the phone's battery going to full
+  # is the charger finishing (iPhones say Full, Android full)
   - trigger:
       - trigger: state
         entity_id: binary_sensor.hub_500_motion
@@ -129,8 +75,7 @@ template:
         to: ["on", "off"]
       - trigger: event
         event_type: wake_up_confirmed
-      # the phone's own moments, from phone Shortcuts (packages/inference.yaml). The ones a person
-      # does, not the sleep schedule's
+      # the phone's own moments, from phone Shortcuts (packages/inference.yaml), not the sleep schedule's
       - trigger: event
         event_type: phone_signal
         event_data: {what: off_charger}
@@ -157,14 +102,12 @@ template:
               {% if t is not none and c is not none and c - timedelta(seconds=2) <= t <= c + timedelta(seconds=75) %}{% set ours.v = true %}{% endif %}
             {% endfor %}
           {% endif %}
-          {# the house talking out of the computer isn't you (packages/estimates.yaml, seen_up), and nor is
-             the Hub seeing itself talk (estimates.jinja) #}
+          {# the house talking out of the computer isn't you (packages/estimates.yaml, seen_up), nor is the Hub hearing itself (estimates.jinja) #}
           {% from 'estimates.jinja' import hub_heard_itself %}
           {% set nobody = ours.v or trigger.platform == 'state' and (
                (trigger.entity_id == 'binary_sensor.hub_500_motion' and hub_heard_itself() == 'true') or
                (trigger.entity_id == 'binary_sensor.tv_picture' and trigger.to_state.state == 'off')
                or (trigger.entity_id == 'sensor.phone_battery_state' and trigger.to_state.state | lower == 'full')) %}
-          {# nobody keeps the last one, if there is one: a fresh house has none yet #}
           {{ (this.state if this is defined and this.state | as_datetime(none) is not none else none) if nobody else now().isoformat() }}
         attributes:
           what: >-
@@ -193,12 +136,10 @@ script:
     description: "The wake-up: a sunrise in the bedroom, then Morning, then (with alarm) louder until someone's seen up."
     icon: mdi:weather-sunset-up
     mode: single
-    # The computer counts as up only by its last input changing: real hands on the keyboard. Not "at
-    # the desk", which also turns on from the desk's power draw and could go on with you asleep.
-    # test: true runs it without touching the house mode or this morning's bookkeeping (so a test
-    # the night before can't stop the real one), and only "I'm up" or "stop" ends it early, so a
-    # test can be watched all the way through from the desk. step is the minutes between the
-    # alarm's steps, 10 for real, 1 for a test
+    # The computer counts as up only by its last input changing: real hands on the keyboard, not "at
+    # the desk". test: true runs it without touching the house mode or the morning's bookkeeping,
+    # and only "I'm up" or "stop" ends it early. step is the minutes between steps, 10 for real, 1
+    # for a test
     fields:
       minutes:
         description: "How long the sunrise takes (the setting if left out)"
@@ -229,9 +170,8 @@ script:
         selector:
           boolean:
     sequence:
-      # how long the sunrise is. Worked out here, in one template each, never handed over through a
-      # variable: a time put in a variable comes out the other side as text, and an automation doing
-      # the sum itself is exactly the kind of thing that fails on a real morning
+      # how long the sunrise is. Worked out in one template each, never through a variable: a time in
+      # a variable comes out as text, and that's the kind of thing that fails on a real morning
       - variables:
           n: >-
             {% set plan = state_attr('sensor.bedtime_plan', 'wake') | as_datetime(none) %}
@@ -252,8 +192,8 @@ script:
           gap: "{{ step | default(10) | int(10) }}"
           testing: "{{ test | default(false) | bool }}"
           sunrise: "{{ label_entities('light_sunrise') | select('match', 'light[.]') | list }}"
-      # wake_up_at always (the end-of-morning check goes by it), wake_up_started only for real: it's
-      # what stops a second run the same day
+      # wake_up_at always (the end-of-morning check goes by it), wake_up_started only for real: it
+      # stops a second run the same day
       - if: "{{ not testing and not resuming }}"
         then:
           - action: input_datetime.set_datetime
@@ -269,9 +209,8 @@ script:
       - action: input_boolean.turn_on
         target:
           entity_id: input_boolean.waking_up
-      # the dawn lamps (light_dawn, colour ones): the first 40% of the sunrise is theirs alone, red
-      # warming to amber, then the sunrise lights come up under them for the brightness while they
-      # go to a warm white. Without one it's the sunrise lights alone, the whole way, as it was
+      # the dawn lamps (light_dawn): the first 40% of the sunrise is theirs alone, red warming to
+      # amber, then the sunrise lights come up under them. Without one it's the sunrise lights alone
       - variables:
           dawn: "{{ label_entities('light_dawn') | select('match', 'light[.]') | list }}"
           span: "{{ [as_timestamp(wake_at) - started_ts | float(0), 60] | max }}"
@@ -281,7 +220,7 @@ script:
                if dawn | count > 0 and n | int >= 5 else 0 }}
       - variables:
           nm: "{{ [n | int - nd | int, 1] | max }}"
-      # 1a. dawn: the dawn lamps alone, one step a minute. One switched off by hand drops out
+      # 1a. dawn: the dawn lamps alone, one step a minute
       - repeat:
           while:
             - "{{ repeat.index <= nd | int }}"
@@ -298,15 +237,13 @@ script:
               continue_on_error: true
               data:
                 lamps: "{{ dawn_lit }}"
-                # by the clock, so a restart mid-sunrise carries on at the right colour. A sunrise under
-                # five minutes is the alarm, not a dawn (the backstop runs one of a minute), so it
-                # starts at the end of the colours instead of at deep red. Rounded: the very first step
-                # once came out as 1.07e-05, which Home Assistant keeps as text (30 November)
+                # by the clock, so a restart mid-sunrise carries on at the right colour. Under five
+                # minutes is the alarm, not a dawn, so it starts at the end of the colours. Rounded:
+                # 1.07e-05 once came out, which Home Assistant keeps as text
                 p: "{{ 1.0 if span | float < 300 else ((now().timestamp() - started_ts | float(0)) / span | float) | round(4) }}"
             - delay: "00:01:00"
-      # 1. the sunrise: one step a minute from the bulbs' first glow (floor) to full, squared so
-      # the start is slow. A sunrise light switched off by hand drops out, and the fade stops when
-      # they're all off (and the dawn lamps too), or when the wake-up is called off
+      # 1. the sunrise: one step a minute from the bulbs' first glow (floor) to full, squared so the
+      # start is slow. Stops when the lights are all off by hand, or the wake-up is called off
       - repeat:
           while:
             - "{{ repeat.index <= nm | int }}"
@@ -327,7 +264,6 @@ script:
               continue_on_error: true
               data:
                 lamps: "{{ dawn_lit }}"
-                # (the same sum as above)
                 p: "{{ 1.0 if span | float < 300 else ((now().timestamp() - started_ts | float(0)) / span | float) | round(4) }}"
             - repeat:
                 for_each: "{{ lit }}"
@@ -346,11 +282,9 @@ script:
       - condition: state
         entity_id: input_boolean.waking_up
         state: "on"
-      # 2. wake time. Morning puts the sunrise lights at 60, so wait for the look to land before
-      # taking them to full
+      # 2. wake time. Morning puts the sunrise lights at 60, so wait for the look to land first
       - variables:
-          # up: the house's one answer to that (sensor.seen_up, packages/estimates.yaml), since this
-          # morning's start
+          # sensor.seen_up (packages/estimates.yaml), since this morning's start
           up_already: "{{ not testing and as_timestamp(states('sensor.seen_up'), 0) >= started_ts | float(0) }}"
       - if: "{{ not testing }}"
         then:
@@ -463,9 +397,8 @@ script:
                         - action: WAKE_UP_CONFIRMED
                           title: "I'm up"
 
-  # the dawn lamps' colours at one point of the sunrise: p is how far along it is, 0 to 1. Deep red
-  # warming to amber for the first three quarters, then white for the rest. The wake-up and its
-  # preview (packages/alarms.yaml) both come here, so they can't drift apart
+  # the dawn lamps' colours at one point of the sunrise (p, 0 to 1). The wake-up and its preview
+  # (packages/alarms.yaml) both come here, so they can't drift apart
   wake_up_dawn_lamps:
     alias: "Dawn colours"
     icon: mdi:weather-sunset-up
@@ -501,8 +434,8 @@ script:
                 hold: "{% from 'control.jinja' import param %}{{ hold | default(param('alarm_hold_minutes')) }}"
                 source: "{{ source | default('wake-up') }}"
 
-  # the sunrise lights full and the bedside lamp on, as the alarm (priority 1, custom_components/house_control):
-  # nothing else, a look or a light switched by hand earlier, can take them back down for the morning
+  # the sunrise lights full and the bedside lamp on, as the alarm (priority 1, house_control), so
+  # nothing else can take them back down
   wake_up_bedroom_full:
     alias: "Bedroom full, for the alarm"
     icon: mdi:lightbulb-on
@@ -517,8 +450,8 @@ script:
               data:
                 entity: "{{ repeat.item }}"
                 level: 100
-                # a white every time, where the sunrise ends: the brightness alone turns a lamp still
-                # on a dawn colour into full red, and the hold keeps it there
+                # a white every time, where the sunrise ends: brightness alone turns a lamp still on
+                # a dawn colour into full red, and the hold keeps it there
                 kelvin: >-
                   {{ 3200 if state_attr(repeat.item, 'supported_color_modes') | default([], true)
                      | reject('in', ['onoff', 'brightness', 'white']) | list | count > 0 else none }}
@@ -527,7 +460,6 @@ script:
                 hold: "{% from 'control.jinja' import param %}{{ param('alarm_hold_minutes') }}"
                 source: wake-up
 
-  # the computer back to how loud it was before the alarm
   wake_up_computer_back:
     alias: "Computer volume back after the alarm"
     icon: mdi:volume-medium
@@ -555,9 +487,8 @@ script:
       - action: script.turn_off
         target:
           entity_id: script.wake_up
-      # called off in the middle of the dawn: a lamp still on its red goes to a warm white where it
-      # is, and the house gets it back, or the alarm's hold would keep it red for over an hour. Not on
-      # the way out, where Away is switching it off at the same moment
+      # called off mid-dawn: a lamp still on its red goes to a warm white, or the alarm's hold would
+      # keep it red. Not on the way out, where Away is switching it off at the same moment
       - repeat:
           for_each: >-
             {{ expand(label_entities('light_dawn') | select('match', 'light[.]') | list) | selectattr('state', 'eq', 'on')
@@ -583,23 +514,19 @@ automation:
       - trigger: time_pattern
         minutes: "/1"
     conditions:
-      # home: the phone says so, or it's on the home Wi-Fi. The house not being Away (below) covers a
-      # GPS that wandered off in the night
+      # home: the phone says so, or it's on the home Wi-Fi (the house not being Away covers wandering GPS)
       - "{{ is_state('person.resident', 'home') or is_state('binary_sensor.phone_on_home_wifi', 'on') or not is_state('input_select.house_mode', 'Away') }}"
       - condition: state
         entity_id: [input_boolean.waking_up, input_boolean.skip_wake_up]
         state: "off"
-      # not already up and about. Morning counts as asleep too: it can come from a trip past the Hub
-      # in the night, and the alarm mustn't hang on that
+      # not already up and about. Morning counts as asleep too: a trip past the Hub in the night can cause it
       - condition: state
         entity_id: input_select.house_mode
         state: [Night, Calm, Evening, Morning]
       - "{{ (states('input_datetime.wake_up_started') | as_datetime(none)) is none or (states('input_datetime.wake_up_started') | as_datetime | as_local).date() < now().date() }}"
-      # inside the sunrise window of this morning's planned wake time (a restart halfway through
-      # still gets the rest of it), and this kind of day isn't set to Off
-      # (if the plan's broken or never rolled over to today, a workday still has a wake time: the
-      # arrival time worked back, the same sum the plan does, or the day's set time from the week
-      # (packages/alarms.yaml). The alarm can't hang on the plan)
+      # inside the sunrise window of this morning's wake time (a restart halfway still gets the
+      # rest), and this kind of day isn't set to Off. If the plan's broken, a workday still has a
+      # wake time (arrival worked back, or the day's set time from packages/alarms.yaml)
       - >-
         {% set w = state_attr('sensor.bedtime_plan', 'wake') | as_datetime(none) %}
         {% set wd = state_attr('sensor.bedtime_plan', 'workday') %}
@@ -641,7 +568,6 @@ automation:
             until_plan: true
             alarm: "{{ setting == 'Sunrise and alarm' or (setting == 'Off' and is_state('input_boolean.wake_up_once', 'on')) }}"
 
-  # Seen up: the Hub saw you, or you said so. Ends the alarm part and starts the watch
   - id: wake_up_seen
     alias: "Wake-up: seen up"
     triggers:
@@ -679,8 +605,8 @@ automation:
       - condition: state
         entity_id: input_boolean.waking_up
         state: "on"
-      # in the shower (the bathroom door shut with the light on), or watching TV, is up. A bathroom
-      # light left on with the door open would otherwise count as a shower all morning
+      # in the shower (door shut, light on), or watching TV, is up. A bathroom light on with the door
+      # open would otherwise count as a shower all morning
       - condition: state
         entity_id: [binary_sensor.bathroom_occupied, binary_sensor.tv_picture]
         state: "off"
@@ -693,11 +619,10 @@ automation:
            and now() < as_local(at) + timedelta(minutes=58)
            and (life is none or (now() - life).total_seconds() > 12 * 60)
            and (nudged is none or (now() - as_local(nudged)).total_seconds() > 5 * 60) }}
-    # As loud as the alarm, and out of the computer too. On 30 November these were the Hub alone at
-    # its everyday volume (and the Hub's in the cafe, not the bedroom) plus phone alerts, which don't
-    # wake me, and they gave up 45 minutes after the wake time. Four went by and I slept through all
-    # of them. Now the first is most of the way up, every one after is full, the computer says it in
-    # the bedroom, and they keep coming until the morning's over (wake_up_ends, an hour in)
+    # As loud as the alarm, and out of the computer too. The first version was the Hub alone at its
+    # everyday volume plus phone alerts, which don't wake me, and I slept through all four. Now the
+    # first is most of the way up, every one after is full, and they keep coming until the morning's
+    # over (wake_up_ends, an hour in)
     actions:
       - variables:
           second: "{{ states('input_datetime.wake_up_nudged') >= states('input_datetime.wake_up_seen') }}"
@@ -741,8 +666,7 @@ automation:
               - action: WAKE_UP_CONFIRMED
                 title: "I'm up"
 
-  # A sign of life after a nudge: the Hub and the computer back to their everyday volume, so the
-  # rest of the morning isn't shouted
+  # A sign of life after a nudge: the Hub and the computer back to everyday volume
   - id: wake_up_nudge_answered
     alias: "Wake-up: a nudge answered"
     triggers:
@@ -765,9 +689,8 @@ automation:
         data:
           volume_level: "{{ states('input_number.jarvis_normal_volume') | float(0.66) }}"
 
-  # A restart in the middle of the morning kills the running script but not input_boolean.waking_up.
-  # If it's still on and the morning isn't over, carry on: the rest of the sunrise if it's not wake
-  # time yet, otherwise straight to the alarm part (unless you've already been seen up)
+  # A restart kills the running script but not input_boolean.waking_up. If it's on and the morning
+  # isn't over, carry on: the rest of the sunrise, or straight to the alarm part unless seen up
   - id: wake_up_resumes
     alias: "Wake-up carries on after a restart"
     triggers:
@@ -786,7 +709,6 @@ automation:
           setting: "{{ state_attr('sensor.bedtime_plan', 'setting') or states('input_select.wake_up_workdays' if state_attr('sensor.bedtime_plan', 'workday') else 'input_select.wake_up_weekends') }}"
           seen_up: "{{ states('input_datetime.wake_up_seen') >= states('input_datetime.wake_up_started') }}"
       - choose:
-          # too late to matter, or already up: just tidy up
           - conditions: "{{ left < -30 or seen_up }}"
             sequence:
               - if: "{{ left < -30 }}"
@@ -804,10 +726,9 @@ automation:
                 alarm: "{{ setting == 'Sunrise and alarm' or is_state('input_boolean.wake_up_once', 'on') }}"
                 resume: true
 
-  # The backstop. Deliberately dumb: every minute, is it an alarm morning, 3 to 60 minutes past
-  # the wake time, the wake-up script not running (never started, or stopped thinking you were up
-  # when you weren't), nobody seen at the Hub or the computer since half an hour before and no "I'm
-  # up", and it hasn't gone off yet today. Then the loud things, directly
+  # The backstop. Deliberately dumb: every minute, is it an alarm morning, 3 to 60 minutes past the
+  # wake time, the wake-up script not running, nobody seen at the Hub or computer since half an hour
+  # before, no "I'm up", and not gone off yet today. Then the loud things, directly
   - id: wake_up_backstop
     alias: "Wake-up backstop: the alarm never got going"
     triggers:
@@ -871,8 +792,8 @@ automation:
               - action: WAKE_UP_CONFIRMED
                 title: "I'm up"
         continue_on_error: true
-      # straight to the lights, past the arbiter: the backstop shares nothing it doesn't have to. It
-      # still says what it asked for, so the lights answering don't look like someone at the switch
+      # straight to the lights, past the arbiter. It still says what it asked for, so the lights
+      # answering don't look like someone at the switch
       - repeat:
           for_each: "{{ bedroom }}"
           sequence:
@@ -905,7 +826,6 @@ automation:
           variables:
             message: "«Sir, »it's {{ now().strftime('%-I:%M') }}. Time to get up."
             volume: 1.0
-      # and the real alarm from here, getting louder until you're up
       - action: script.turn_on
         continue_on_error: true
         target:
@@ -925,13 +845,11 @@ automation:
     actions:
       - event: wake_up_confirmed
 
-  # an hour after the wake time, or leaving, or Away, it's over
   - id: wake_up_ends
     alias: "Wake-up ends"
     triggers:
       - trigger: time_pattern
         minutes: "/5"
-      # Away is the leaving routine having run (gone and off the Wi-Fi), not one bad GPS fix
       - trigger: state
         entity_id: input_select.house_mode
         to: Away

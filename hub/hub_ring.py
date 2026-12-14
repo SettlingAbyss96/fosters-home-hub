@@ -11,9 +11,8 @@ sets the ring to match:
 
 The ring hangs off the USB audio device (17ef:a017) and has only white, green and red. Driving it
 is the method from Radeon24/lnxlink-thinksmart-hub-500: one HID feature report to wake the LED
-controller up, then a few vendor register writes over ep0 per change. Nothing is written to
-flash and no USB interface gets detached, so the speakers and mics carry on regardless. Each
-change takes about 7 ms. Runs as root for the raw USB access.
+controller, then vendor register writes over ep0 per change (about 7 ms). Nothing is written to
+flash and no interface is detached, so the audio carries on. Runs as root for raw USB access.
 """
 import asyncio
 import fcntl

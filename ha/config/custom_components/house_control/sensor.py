@@ -41,8 +41,7 @@ class _Base(SensorEntity):
 
 
 class ArbiterSensor(_Base, RestoreEntity):
-    """What the arbiter holds and remembers. The memory itself is the core's (it reads this one's
-    last state back at startup); this is how the rest of the house sees it"""
+    """What the arbiter holds and remembers: how the rest of the house sees the core's memory"""
 
     def __init__(self, core: Core) -> None:
         super().__init__(core, "light_arbiter", "Light arbiter", "mdi:traffic-light-outline")
@@ -115,8 +114,7 @@ class AsleepBelief(_Base, RestoreEntity):
 
 
 class LightCurve(_Base):
-    """The light curve, worked out every minute and whenever tonight's plan changes. The looks work
-    it out fresh for themselves; this is for reading (the dashboard, and when Calm starts)"""
+    """The light curve, worked out every minute and when tonight's plan changes, for reading"""
 
     _attr_native_unit_of_measurement = "%"
     _attr_state_class = SensorStateClass.MEASUREMENT

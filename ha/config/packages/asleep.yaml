@@ -1,25 +1,8 @@
-# Falling asleep with the lights on. A sleep tracker can't say "asleep" while it's happening: a ring
-# like the Oura only syncs when its app wakes up, its newest heart rate usually hours old, so it
-# confirms a night afterwards and never during. What the house can see live is enough: late (past
-# tonight's planned bedtime, or after 11), you're home, lights or the TV still on, and the house's
-# asleep estimate (binary_sensor.asleep, custom_components/house_control) saying so for ten minutes, with
-# nothing at all for twenty: no movement at the Hub, no light switched by hand, the computer
-# untouched, the phone not taken off the charger (sensor.last_sign_of_life, packages/wake.yaml). Its
-# lights go through the arbiter at the same priority as a hand at the switch, so a lamp switched on
-# before dozing off doesn't hold it off all night.
-#
-# Reading in bed looks the same from out here, so it goes in two steps and either can be undone by
-# doing anything:
-#   1. whatever's on dims (the dimmers to a third, nothing switched on that was off) and the TV goes
-#      to ambient mode, no sound. Ten minutes to move, touch a light, pick up the phone or say
-#      something
-#   2. still nothing: goodnight, quietly (Night, the TV off, the computer locked), and the bedside
-#      lamp off too, since Night leaves it on for reading.
-# It runs in Night mode as well, for the reading lamp left on after saying goodnight: then step 2 is
-# just the lights that are still on going off. Then the alarm gets checked: on a workday night the
-# wake-up has to be on for the morning. If the workday setting is Off and nobody said "don't wake
-# me", input_boolean.wake_up_once turns it on for this one morning. A quiet note on the phone says
-# what happened and when the alarm is
+# Falling asleep with the lights on. The ring only syncs after the fact, so this goes on what the house
+# sees live: late, home, lights or TV on, binary_sensor.asleep saying so for ten minutes and no sign of
+# life for twenty. Two steps, either undone by doing anything: dim and TV to ambient, then goodnight
+# quietly with the bedside lamp off too. Also runs in Night. Then it checks the alarm is on for a
+# workday morning, and a phone note says what happened.
 input_boolean:
   wake_up_once:
     name: "Wake me this once"
@@ -54,7 +37,7 @@ automation:
       - condition: time
         after: "21:00:00"
         before: "04:30:00"
-      # late for tonight: past the planned bedtime, or after 11 whatever the plan says
+      # late: past the planned bedtime, or after 11
       - >-
         {% set bed = states('sensor.bedtime_plan') | as_datetime(none) %}
         {{ now().hour < 5 or now().hour >= 23 or (bed is not none and now() >= as_local(bed)) }}

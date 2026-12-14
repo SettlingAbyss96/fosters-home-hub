@@ -1,12 +1,9 @@
-# Reminders. "Remind me to unplug the car in an hour" would otherwise set a delayed command: Home
-# Assistant's own "do this in an hour" hears the whole sentence as a command to run later, and an
+# Reminders. HA's own "do this in an hour" hears the whole sentence as a command to run later, and an
 # hour on tries to carry out "I just started charging my car". This is a real one.
-#
-#   script.remind_me {message, minutes}   what Jarvis calls, by voice (custom_sentences/en/reminders.yaml)
-#                                          or from the cloud agent for anything looser
-#   sensor.reminders                       what's coming, kept through restarts in its own attributes
-# When one's due, Jarvis says it and the phone always gets it too (script.tell_resident), checked
-# every minute, so a restart in between only makes it a minute late
+#   script.remind_me {message, minutes}   by voice (custom_sentences/en/reminders.yaml) or the cloud agent
+#   sensor.reminders                       what's coming, kept through restarts in its attributes
+# When due, Jarvis says it and the phone always gets it too (script.tell_resident), checked every
+# minute, so a restart only makes it a minute late.
 template:
   - trigger:
       - trigger: event

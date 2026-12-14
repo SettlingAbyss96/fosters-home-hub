@@ -1,12 +1,10 @@
 #!/usr/bin/env bash
-# Only Home Assistant gets to use Ollama. It has to listen on the LAN because Home Assistant lives
-# in the VM on its own address, and Ollama has no login of its own, so without this anything on
-# the home network could run the model (and keep the Hub's CPU pinned while it does).
-#
-# Matches the VM by its MAC rather than its IP, so it holds over IPv4 and IPv6 and doesn't care
-# what the router does. Everything else gets a TCP reset rather than a silent drop, so a client
-# trying the wrong address family falls back right away instead of hanging. Its own nftables
-# table in its own unit, so it doesn't fight /etc/nftables.conf (which flushes everything).
+# Only Home Assistant gets to use Ollama. It listens on the LAN because Home Assistant lives in
+# the VM, and Ollama has no login, so without this anything on the home network could run the
+# model (and keep the Hub's CPU pinned).
+# Matches the VM by MAC, so it holds over IPv4 and IPv6. Everything else gets a TCP reset, not a
+# silent drop, so a client on the wrong address family falls back at once. Its own nftables table
+# and unit, so it doesn't fight /etc/nftables.conf (which flushes everything).
 # From the PC: tools/push.sh host/81-ollama-fence.sh
 set -euo pipefail
 vm_mac=${VM_MAC:-$(virsh domiflist haos | awk '/bridge/ {print $5}')}

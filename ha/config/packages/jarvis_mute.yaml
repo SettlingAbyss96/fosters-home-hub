@@ -1,10 +1,7 @@
-# Jarvis's mute, kept. The satellite forgets it whenever it restarts (a deploy, a reboot, a power
-# cut), so input_boolean.jarvis_muted is the one that remembers, and the dashboard's mute button
-# flips it. Muting from anywhere else (the satellite's own switch) gets copied back here, and when
-# the satellite reconnects it gets told the remembered state. A Home Assistant restart is the
-# sneaky case: the satellite reconnects and says "unmuted" before automations are even loaded, so
-# nothing sees the change. So it also checks a minute after startup, and any time after that the
-# two disagree (it used to look every minute, 1,438 runs a day in the logbook for nothing)
+# Jarvis's mute, kept. The satellite forgets it on every restart, so input_boolean.jarvis_muted remembers it: the
+# dashboard button flips it, the satellite's own switch is copied back, and a reconnecting satellite is told the state.
+# After a Home Assistant restart the satellite says "unmuted" before automations load, so it also checks a minute
+# after startup and whenever the two disagree
 input_boolean:
   jarvis_muted:
     name: "Jarvis muted"

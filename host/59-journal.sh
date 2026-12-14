@@ -1,11 +1,8 @@
 #!/usr/bin/env bash
-# hub-journal: Jarvis asking how it went once you're home (hub/hub_journal.py). Home Assistant sends
-# it every phone position (ha/config/packages/journal.yaml), it works out where you stayed and what
-# kind of place it was from a monthly copy of OpenStreetMap around home, and it hands Home Assistant
-# a question after the welcome home. The questions come from hub/journal.toml (or
-# hub/journal.example.toml, if you haven't made your own). The answers are kept in SQLite in
-# /var/lib/hub-journal, which survives reinstalls, and in Home Assistant's /config/journal. Python's
-# standard library only. Port 10231 is fenced to the Home Assistant VM like the digest's.
+# hub-journal: Jarvis asking how it went once you're home (hub/hub_journal.py), docs/journal.md.
+# Questions come from hub/journal.toml (or journal.example.toml). Answers are kept in SQLite in
+# /var/lib/hub-journal, which survives reinstalls, and in Home Assistant's /config/journal.
+# Python's standard library only. Port 10231 is fenced to the Home Assistant VM like the digest's.
 # From this computer: tools/push.sh host/59-journal.sh
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)

@@ -2,11 +2,10 @@
 """CPU, memory, temperatures and disk for the Hub's Debian host, as Home Assistant sensors over
 MQTT, on the same "Hub 500" device as hub_screen.py.
 
-Home Assistant's own System Monitor only sees inside its VM. On this box the interesting part is
-everything around it: the VM, Ollama, the kiosk and the voice satellite all sharing 4 cores and
-8 GB. So besides the totals it splits CPU and memory by part. Memory per part is PSS, which
-splits shared pages between the processes using them, so Chromium's dozen processes don't count
-the same libraries a dozen times.
+Home Assistant's own System Monitor only sees inside its VM, and here the interesting part is
+everything around it (the VM, Ollama, the kiosk and the satellite share 4 cores and 8 GB), so
+besides the totals it splits CPU and memory by part. Memory is PSS, which splits shared pages
+between the processes using them, so Chromium's dozen processes don't count libraries a dozen times.
 
 Every INTERVAL seconds it publishes one JSON state, and each sensor picks its value out of it.
 """

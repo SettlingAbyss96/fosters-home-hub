@@ -1,12 +1,10 @@
 #!/usr/bin/env bash
 # parakeet-wyoming: Parakeet speech-to-text for Home Assistant (hub/parakeet_wyoming.py), all local.
-# It replaced Whisper in the VM: the same accuracy on my own recordings, a bit better even, and the
-# words are ready about 0.4 s after I stop talking instead of 2.9 s (docs/voice.md).
-# The house's own words (names, brands, rooms) get a boost while it decodes: hub/parakeet-words.txt
-# has the ones every house running this has, and hub/parakeet-words.local.txt yours, which git
-# never sees (people's names, the places you talk about).
-# Pinned: the Python packages by version, the model by sha256. Port 10310 is fenced to the Home
-# Assistant VM like Kokoro's. ha-apps.sh adds it to Home Assistant over Wyoming.
+# It replaced Whisper in the VM: same accuracy, words ready about 0.4 s after I stop talking
+# instead of 2.9 s (docs/voice.md). The house's words get a boost while it decodes:
+# hub/parakeet-words.txt is shared, hub/parakeet-words.local.txt is yours and git never sees it.
+# Pinned: packages by version, the model by sha256. Port 10310 is fenced to the Home Assistant VM
+# like Kokoro's. ha-apps.sh adds it to Home Assistant over Wyoming.
 # From the PC: tools/push.sh host/76-parakeet.sh
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
@@ -46,8 +44,8 @@ User=hub
 ExecStart=/opt/ha-hub/parakeet/venv/bin/python /usr/local/lib/ha-hub/parakeet_wyoming.py
 Restart=always
 RestartSec=5
-# Never out to swap. After a quiet spell the model was on the disk, and the first thing said to Jarvis
-# waited 3.5 s to be understood instead of 0.4. Out of memory, this goes before the house does
+# Never out to swap: after a quiet spell the first thing said waited 3.5 s to be understood, not 0.4.
+# Out of memory, this goes before the house does
 MemorySwapMax=0
 OOMScoreAdjust=300
 

@@ -1,13 +1,8 @@
 # The Hub 500 box itself, as opposed to its screen (screen.yaml) or its voice (hub_volume.yaml).
 
 automation:
-  # The kiosk watchdog asks for the whole box to restart after the screen freezes with the GPU on
-  # (host/40-kiosk.sh has why: the one time it happened, the next alarm came out of the speaker as
-  # static, and a power cycle fixed it). Restarting the box restarts Home Assistant with it, so this
-  # waits for a quiet moment: no alarm going, the charger alarm and the wake-up not due within the
-  # hour and 20 minutes, nothing playing or being said, and nobody near the screen for 10 minutes.
-  # Both alarms carry on after a restart anyway, this is so they never have to. No notification,
-  # it's the house looking after itself
+  # The kiosk watchdog asks for a restart of the whole box after the screen freezes with the GPU on (host/40-kiosk.sh
+  # has why). It waits for a quiet moment: no alarm going or due within 1h20, nothing playing or said, nobody near the screen for 10 minutes. No notification
   - id: hub_restart_when_quiet
     alias: "Hub: restart when it's quiet"
     mode: single

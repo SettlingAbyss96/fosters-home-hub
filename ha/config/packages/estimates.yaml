@@ -1,24 +1,9 @@
-# What the house believes about the person living in it, each worked out once, here, and read by
-# everything else. The separation idea from docs/control.md: build the best estimate there is, then
-# let the automations act on it, instead of each automation reading the raw sensors and coming to
-# its own conclusion. Three versions of "are they up" in three places is how an alarm decides
-# you're up when you aren't.
-#
-#   sensor.seen_up          the last time something said you're up and about: the Hub seeing
-#                           someone, hands on the computer, the bedroom door in the morning, or you
-#                           saying so ("I'm up", the phone's button). The wake-up reads this and
-#                           nothing else. A bed sensor would go in here too
-#   sensor.asleep_belief    how sure the house is you're asleep, 0 to 100, updated every minute by a
-#                           Bayes filter (custom_components/house_control/asleep.py). It has memory:
-#                           asleep a minute ago means probably still asleep
-#   binary_sensor.asleep    the same with hysteresis: on at 85%, off at 35%, so a value near the line
-#                           doesn't flick back and forth. Both are the control core's, not here
-#
-# The filter replaced a naive Bayes sensor that counted the late hour and the house being in Night as
-# two separate pieces of evidence (they're mostly the same one) and had no memory, so one odd minute
-# could flip it. With a sleep tracker (the Oura module, packages/health.yaml), every morning
-# sensor.asleep_guess_error (packages/inference.yaml) says how far off the filter's "asleep" was from
-# the ring's bedtime, which is what tunes the numbers in control.jinja's param()
+# What the house believes about the person living in it, each worked out once here and read by everything else
+# (docs/control.md), so an alarm can't decide you're up on its own reading of the raw sensors.
+# sensor.seen_up is the last sign you're up (Hub, computer, bedroom door, "I'm up") and the only thing the wake-up
+# reads. sensor.asleep_belief and binary_sensor.asleep (on at 85%, off at 35%) are the control core's
+# (custom_components/house_control/asleep.py). With an Oura ring, sensor.asleep_guess_error (packages/inference.yaml)
+# tunes the numbers in control.jinja's param().
 template:
   - trigger:
       - trigger: state
@@ -26,11 +11,8 @@ template:
         from: "off"
         to: "on"
         id: hub
-      # Not while the house is the one using the computer: the alarm talking out of it, or putting
-      # its volume back, then a minute and a bit after. On 30 November the computer counted as
-      # active 19 s after the alarm spoke through it and kept at it for a minute, and the alarm
-      # stopped right there. Whether that was a hand on the mouse or Windows answering the house's
-      # own commands, it isn't proof of anyone up, and a real touch a minute later still counts
+      # Not while the house is using the computer: the alarm talking out of it or putting its volume back, then a
+      # minute and a bit after. A real touch a minute later still counts
       - trigger: template
         value_template: >-
           {% set t = states('sensor.computer_last_active') | as_datetime(none) %}
@@ -44,8 +26,7 @@ template:
       - trigger: event
         event_type: wake_up_confirmed
         id: said
-      # the bedroom door opening in the morning: walking out of the bedroom. Not proof (it could be
-      # opened and back to bed), which is what the wake-up's 45-minute watch is for
+      # the bedroom door opening in the morning. Not proof (it could be opened and back to bed), hence the wake-up's 45-minute watch
       - trigger: state
         entity_id: binary_sensor.bedroom_door
         from: "off"
@@ -65,9 +46,7 @@ template:
           how: "{{ {'hub': 'the Hub saw someone', 'laptop': 'typing at the «computer»', 'said': 'said so', 'bedroom_door': 'out of the bedroom'}[trigger.id] }}"
 
   - binary_sensor:
-      # someone in the bathroom: the door shut with the light (and fan) on. Nothing switches that
-      # light off because of it; it's for the logic that has to know the bathroom isn't empty. Both
-      # names are the standard ones (docs/devices.md); without them it's simply never on
+      # someone in the bathroom: the door shut with the light (and fan) on. For the logic that needs to know it isn't empty; both names are the standard ones (docs/devices.md)
       - name: "Bathroom occupied"
         unique_id: bathroom_occupied
         icon: mdi:shower-head

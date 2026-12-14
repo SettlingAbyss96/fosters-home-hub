@@ -1,24 +1,10 @@
-# Someone home, phone or no phone. "Home" meaning "the phone is home" breaks the first time the phone
-# spends an afternoon somewhere without you (a repair, a drawer at a friend's): you come back to a
-# house that thinks it's empty, and leave again with the house none the wiser. A guest on their own
-# has the same problem. The front door is the fix: nobody gets in or out without it.
+# Someone home, phone or no phone. "Phone is home" breaks when the phone spends an afternoon
+# somewhere without you, and a guest on their own has the same problem. The front door is the fix.
 #
 # binary_sensor.someone_home is the "wasp in a box" (custom_templates/estimates.jinja): the door
-# closes, and if anything inside moves after that, someone's in, and stays in until the door opens
-# again. If nothing moves inside for 5 minutes after it closes, the house is empty (docs/control.md
-# says why it's 5 and not 10). It's on while it's still checking, so a door closing never makes the
-# house empty by itself. Without a door sensor (binary_sensor.front_door, docs/devices.md) it's
-# simply the phone being home.
-#
-# What uses it:
-#   - leaving (packages/presence.yaml): Away needs the phone gone and the house empty. A guest still
-#     moving about keeps the house as it is, with a note on the phone and a "Nobody's home" button.
-#     And without the phone (left somewhere) the house going empty is enough
-#   - arriving without the phone: the door, then something moving inside, while the house is Away,
-#     is someone coming in. Maybe you, maybe a guest with a key: the lights come on the same either
-#     way, without the welcome home, and the phone gets "Someone came in" with That's a guest and
-#     Not me (packages/security.yaml answers those)
-#   - Jarvis talks out loud when someone's home, not only when the phone is (packages/tell.yaml)
+# closes, and if anything inside moves after that, someone's in until the door opens again. Nothing
+# for 5 minutes means empty (docs/control.md says why 5). It's on while checking, so a closing door
+# never empties the house by itself. Without a door sensor it's just the phone being home.
 template:
   - trigger:
       - trigger: state
@@ -35,14 +21,12 @@ template:
         from: "off"
         to: "on"
         id: hub
-      # a door inside the home opening or closing is someone inside, as sure as anything gets
       - trigger: state
         entity_id: [binary_sensor.bedroom_door, binary_sensor.bathroom_door]
         from: ["on", "off"]
         to: ["on", "off"]
         id: room_door
-      # a light switched at the wall. Not from the app: that works from anywhere, and turning a lamp
-      # off from the stairs on the way out would keep the house "in" after you'd left
+      # a light switched at the wall. Not from the app, which works from anywhere
       - trigger: event
         event_type: light_manual
         event_data:
@@ -75,7 +59,6 @@ template:
       - variables:
           labels: {'hub': 'the Hub saw someone', 'light': 'a light switched at the wall', 'tv': 'the TV came on',
                    'laptop': 'typing at the «computer»', 'voice': 'someone talked to Jarvis', 'said': "I'm up", 'room_door': 'a door inside opened or closed'}
-          # where the wasp in the box is now, and since when
           box: >-
             {% from 'estimates.jinja' import occupancy_next %}
             {{ occupancy_next('inside' if trigger.id in labels else trigger.id, labels.get(trigger.id, '')) | from_json }}
@@ -96,9 +79,7 @@ template:
 
 automation:
   # In without the phone: the house is Away, the door opened in the last ten minutes, and something
-  # inside has moved since. The phone way in (packages/presence.yaml) handles it when the phone's
-  # here; this is for when it isn't. The snapshot needs a doorbell camera (camera.doorbell); without
-  # one the notification just comes without a picture
+  # inside has moved since. Needs camera.doorbell for the snapshot, otherwise no picture
   - id: arrived_without_the_phone
     alias: "Someone came in (no phone)"
     mode: single
@@ -147,8 +128,8 @@ automation:
                 title: "Not me"
                 destructive: true
 
-  # The phone left but the house isn't empty: someone moved inside after the door closed. Leave
-  # everything as it is and say so, with a way to go Away anyway
+  # The phone left but someone moved inside after the door closed: leave the house as it is and say
+  # so, with a way to go Away anyway
   - id: left_but_someone_home
     alias: "Left, but someone's still home"
     mode: single

@@ -1,27 +1,10 @@
-# Lately: the things that change without you deciding they should. A dashboard already says what's
-# on and what's running, and what you chose to do (print something, run the vacuum) you know about.
-# What nobody notices is the drift: going to sleep 40 minutes later than a month ago, a fortnight of
-# lower HRV, a week out of the house twice as much as usual, laundry that used to be every four days
-# and is now every nine. sensor.lately puts those lines together once an hour, each one the number,
-# how far it is from your own usual, and whether that's good, bad or only different
-# (custom_templates/lately.jinja):
-#
-#   sleep   from the nightly log (packages/health.yaml): when you fall asleep and wake, hours, how
-#           far short of the goal, how regular, whether it's drifting week on week, weekends
-#           against weeknights, runs of short nights, how long it takes to drop off, deep sleep
-#   body    HRV, resting heart rate, skin temperature against the ring's own baseline, steps
-#   places  from the Hub (hub/hub_places.py): new places, ones you've stopped going to, how far you
-#           range, driving, the commute and its route, evenings out
-#   life    time out of the house, the washer (finished cycles: the running flag flickers several
-#           times a load), the desk, the TV
-#   vacuum  for its own page: runs that didn't mop, the part due next, when the water runs out
-#
-# "Usual" is the three weeks before this one for the house's hours and counts, and the four weeks
-# before the last seven nights for sleep and the body, so one odd week is measured against something
-# steadier than another week. The Trends page shows every line, Home the four that moved furthest.
-#
-# The hours and counts are history_stats over the recorder, rolling windows, so they're right from
-# the first start instead of a week later
+# Lately: the things that drift without you deciding. sensor.lately puts the lines together once an hour, each one
+# the number, how far it is from your own usual, and whether that's good, bad or only different
+# (custom_templates/lately.jinja): sleep (nightly log, packages/health.yaml), body (HRV, resting heart rate, skin
+# temperature, steps), places (the Hub, hub/hub_places.py), life (time out, washer finished cycles, desk, TV) and
+# vacuum, for its own page. "Usual" is the three weeks before this one for hours and counts, and the four weeks
+# before the last seven nights for sleep and the body. The hours and counts are history_stats over the recorder,
+# rolling windows, so they're right from the first start. The Trends page shows every line, Home the four that moved most.
 sensor:
   - platform: history_stats
     name: "Lately home"

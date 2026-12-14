@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
-# hub-digest: what Jarvis talks about in the welcome home (hub/hub_digest.py). It reads the sources
-# in hub/digest.toml (or hub/digest.example.toml, if you haven't made your own) on its own schedule
-# and keeps every item in SQLite, so nothing gets said twice, and Home Assistant asks it for a kit
-# on the way in (ha/config/packages/digest.yaml). Python's standard library only. The database
-# lives in /var/lib/hub-digest and survives reinstalls. Port 10230 is fenced to the Home Assistant
-# VM like Kokoro's.
+# hub-digest: what Jarvis talks about in the welcome home (hub/hub_digest.py). Reads the sources in
+# hub/digest.toml (or digest.example.toml) on its own schedule into SQLite, and Home Assistant asks
+# for a kit on the way in (ha/config/packages/digest.yaml). Python's standard library only. The
+# database lives in /var/lib/hub-digest and survives reinstalls. Port 10230 is fenced to the
+# Home Assistant VM like Kokoro's.
 # From the PC: tools/push.sh host/58-digest.sh
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)

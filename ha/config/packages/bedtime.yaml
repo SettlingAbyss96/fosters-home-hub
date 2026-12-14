@@ -1,34 +1,16 @@
-# The bedtime nudge, planned from real data every afternoon and evening.
+# The bedtime nudge, planned from real data. Plan (sensor.bedtime_plan): wake time minus the sleep goal
+# minus how long falling asleep takes (the ring's latest latency, or 15 minutes). Workdays count back
+# from input_datetime.work_arrival (arrive early, commute, morning prep), other days use the usual wake
+# time from the ring, either earlier for tomorrow's first meeting; a set time or a one-off beats all
+# (packages/alarms.yaml). Starting values are in tools/ha-apps.sh.
 #
-# The plan (sensor.bedtime_plan): when you need to be up tomorrow, minus the sleep goal
-# (input_number.sleep_goal), minus how long falling asleep takes (the Oura ring's latest sleep
-# latency, or 15 minutes without one). "When you need to be up":
-#   - workdays (Monday to Friday, unless "I'm off tomorrow"): settled at work by
-#     input_datetime.work_arrival, so there input_number.arrive_early_minutes before that, minus
-#     the trip (input_number.commute_minutes) and the morning before it, shower included
-#     (input_number.morning_prep_minutes). An alarm time moves around from week to week, the time you
-#     have to be somewhere doesn't, so that's the anchor
-#   - other days: the usual weekend wake time, learned from the ring (sensor.usual_wake_time)
-#   - either way, earlier if tomorrow's first meeting on calendar.work needs it
-#   - unless that day of the week has a set time, or the morning has one just this once, which
-#     beat all of the above (packages/alarms.yaml)
-# The starting values (tools/ha-apps.sh) are a 9:00 start, 10 minutes early, a 30-minute commute,
-# 45 minutes of morning and 8 hours of sleep. Yours go on the Routines page of the dashboard.
-#
-# The nudge: half an hour before bedtime, and again at it (the plan, or the stepped target in
-# packages/patterns.yaml when that's later), if you're home and the house
-# isn't already in Night. Jarvis says it on the Hub when the Hub has seen someone in the last 20
-# minutes or you're at the computer (up and about). Otherwise it goes to the phone if you're awake
-# (the TV on, or a sign of life in the last half hour, and the house doesn't think you're asleep),
-# and when you've been quiet for half an hour it's skipped, with the reason in the logbook. It used to
-# skip the second one whenever the Hub hadn't seen anyone, on the idea that you'd be in bed, but the
-# Hub is in the cafe and sleep came a median three hours after the nudge, so 17 of the first 57 went
-# nowhere. And the stepped target, 15 minutes before last week's bedtimes, can land after you've
-# dozed off, which is what the quiet half hour is for. At the computer it pops up on the screen as well.
-# The first one also takes Evening down to Calm, if the clock somehow didn't an hour before bed (a
-# restart right then, say)
-# "Keep me awake" stops it for the night, "remind me in an hour" pushes it back an hour. Both reset
-# at noon. Sentences: custom_sentences/en/routines.yaml
+# The nudge: half an hour before bedtime and again at it (or the stepped target in packages/patterns.yaml
+# when later), if you're home and not in Night. Jarvis says it at the Hub if someone was seen in the last
+# 20 minutes or you're at the computer, otherwise the phone if you're awake, otherwise it's skipped with
+# the reason in the logbook. It no longer skips just because the Hub saw nobody: the Hub is in the cafe
+# and sleep came a median three hours after the nudge. The first nudge also takes Evening down to Calm
+# if the clock didn't. "Keep me awake" stops it for the night, "remind me in an hour" pushes it back;
+# both reset at noon. Sentences: custom_sentences/en/routines.yaml
 input_number:
   sleep_goal:
     name: "Sleep goal"
@@ -85,10 +67,8 @@ input_datetime:
     has_time: true
 
 template:
-  # The plan itself is worked out by the automation below (bedtime_plan_works_out) and handed over
-  # in an event. It used to be this trigger template's own action, and those run one at a time:
-  # two changes close together (a restart, a deploy setting eight helpers) turned the second away,
-  # and the sensor rendered with no plan and went unavailable. An automation can queue them
+  # The plan is worked out by an automation (bedtime_plan_works_out) and handed over in an event, because
+  # a trigger template's own action runs one at a time and turned a second change away
   - trigger:
       - trigger: event
         event_type: bedtime_plan_worked_out
@@ -169,9 +149,7 @@ automation:
               {% set why = 'usual weekend wake' %}
             {% endif %}
             {% set evs = (cal['calendar.work'].events if cal is defined and cal and 'calendar.work' in cal else []) %}
-            {# a meeting is one with a time, from 4 AM on: an all-day event or one at 2 AM (a placeholder, or
-               something on the other side of the world) once made the first meeting 2:00, the wake-up
-               00:25 and the plan 4:47 in the afternoon #}
+            {# a meeting is one with a time, from 4 AM on: all-day or 2 AM placeholders don't count #}
             {% set mt = namespace(l=[]) %}
             {% for e in evs if 'T' in (e.start ~ '') %}
               {% set t = as_local(as_datetime(e.start)) %}
@@ -195,8 +173,7 @@ automation:
             {% elif mode == 'Set time' and at | regex_match('^\\d\\d:\\d\\d') %}
               {% set wake = (at[:2] | int) * 60 + (at[3:5] | int) %}{% set why = 'every ' ~ d.strftime('%A') %}{% set source = 'week' %}
             {% endif %}
-            {# what the morning does: the kind of day's setting, except a day set to No alarm is off,
-               and a time set on purpose is an alarm even on a day that's normally off #}
+            {# the day's setting, except No alarm is off, and a time set on purpose is an alarm #}
             {% set kind = states('input_select.wake_up_workdays' if workday else 'input_select.wake_up_weekends') %}
             {% set chosen_off = mode == 'No alarm' and source != 'once' %}
             {% set setting = 'Off' if chosen_off else ('Sunrise and alarm' if source != 'plan' and kind == 'Off' else kind) %}
@@ -220,9 +197,7 @@ automation:
           setting: "{{ plan.setting }}"
           chosen_off: "{{ plan.chosen_off }}"
 
-  # The nudge goes by the stepped target (packages/patterns.yaml) when that's later than the plan: a
-  # quarter of an hour earlier than last week's real bedtime, so it asks for a night that can happen.
-  # A nudge for a bedtime hours before the real one only teaches you to ignore it
+  # Goes by the stepped target (packages/patterns.yaml) when later than the plan: a bedtime hours off only teaches you to ignore it
   - id: bedtime_nudge
     alias: "Bedtime nudge"
     mode: single

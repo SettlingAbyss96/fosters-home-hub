@@ -1,38 +1,11 @@
 # The robot vacuum (vacuum.robot_vacuum, tested with a Roborock) and the doors. A room behind a
-# closed door can't be cleaned, and sending it anyway means it bumps the door, decides the room's
-# gone, and sometimes gives up on the rest. So every "go clean" the house sends by itself goes
-# through script.vacuum_clean: all doors open, a whole clean; a door closed, only the rooms it can
-# get to (vacuum.clean_area). The vacuum's own rooms get tied to the house's areas by
-# tools/ha-apps.sh, which also labels those areas vacuum_room. A door's room is the area its sensor
-# is in: binary_sensor.bedroom_door and binary_sensor.bathroom_door, and any other door sensor
-# labelled room_door. A door whose sensor isn't answering counts as open: worst case it bumps it,
-# the way it always did
-#
-# "Start the vacuum in 15 minutes" is a timer here too (timer.vacuum_later). Home Assistant has its
-# own "do this in so many minutes", but it forgets it on a restart and then runs the plain
-# vacuum.start, doors or no doors. "Don't vacuum" (packages/controls.yaml) cancels it
-#
-# Starting a clean by hand is three choices and a button (the Appliances page): what (vacuum and
-# mop, vacuum, mop), where (everywhere it can get to, or the rooms tapped) and how (quick, standard,
-# deep), held in the vacuum_plan_ helpers until Start (script.vacuum_go) and back to the usual run
-# after. Every clean the house starts sets the robot's suction, water and mop route for that run, so
-# a quick vacuum-only pass on Tuesday doesn't leave Wednesday's leaving clean dry
-#
-# The robot's own record of its runs isn't to be trusted here. This one lists its last twenty runs
-# oldest first, and the library under Home Assistant 2026.11 takes the first one as the newest, so
-# "last clean" sat on 31 October all through November, and the leaving routine thought it hadn't
-# cleaned in a month every time (python-roborock fixed it in October; Home Assistant hadn't picked
-# it up yet). So the house keeps its own: sensor.vacuum_last_run, written from the robot's live
-# readings, with the rooms it went through, how long, how much floor, and how many times it went
-# back to wash the mop
-#
-# The dock's two water tanks and the parts that wear get counted the same way. A mop wash is the
-# unit for both tanks: the clean tank lasted 10 washes every time it was measured (five whole
-# mopping runs here), the dirty one about 12. When the dock says a tank's empty or full the count so
-# far teaches the tank's size, and refilling or emptying it starts the count again. The robot
-# doesn't say a word when the clean tank runs dry, it just stops mopping: twelve runs between 31
-# October and 17 November went out vacuum-only before anyone noticed. Roborock gives the mop pads 1 to 3 months and the
-# dust bag "as required", so those are counted from the day they were changed
+# closed door can't be cleaned (it bumps the door and sometimes gives up on the rest), so every
+# clean the house starts goes through script.vacuum_clean: all doors open is a whole clean, a door
+# closed only the rooms it can get to. Rooms are tied to areas by tools/ha-apps.sh. A door sensor
+# that isn't answering counts as open. The robot's own run record can't be trusted (the library took
+# the oldest run as the newest), so sensor.vacuum_last_run is the house's own, and the dock's tank
+# and wear counts are kept the same way: a mop wash is the unit for both tanks, the empty or full
+# dock teaches the size, and the robot says nothing when the clean tank runs dry.
 timer:
   vacuum_later:
     name: "Vacuum later"
@@ -52,7 +25,6 @@ input_select:
     initial: "Standard"
 
 input_text:
-  # area ids, comma separated; empty is everywhere it can get to
   vacuum_plan_rooms:
     name: "Vacuum: rooms"
     icon: mdi:floor-plan
@@ -78,7 +50,6 @@ counter:
     restore: true
 
 input_number:
-  # learned (automation vacuum_tanks), 0 until the dock has said empty or full once
   vacuum_clean_tank_size:
     name: "Vacuum clean water: washes per tank"
     icon: mdi:water
@@ -128,7 +99,6 @@ template:
         from: "off"
         to: "on"
         id: mop
-      # the run's own readings (time, area) land a poll or two after it stops
       - trigger: state
         entity_id: binary_sensor.robot_vacuum_cleaning
         from: "on"
@@ -136,12 +106,10 @@ template:
         for:
           seconds: 20
         id: end
-      # script.vacuum_clean, just before it starts one: whether it's the whole home
       - trigger: event
         event_type: vacuum_asked
         id: asked
-      # earlier runs, worked out from the history once (tools, by hand), so the estimates have
-      # something to go on before the first run
+      # earlier runs, worked out from the history once (tools, by hand)
       - trigger: event
         event_type: vacuum_runs_seed
         id: seed
@@ -162,7 +130,6 @@ template:
             {% else %}{{ this.attributes.running | default(false) }}{% endif %}
           started: >-
             {{ now().isoformat() if trigger.id == 'start' else this.attributes.started | default(none) }}
-          # the robot's names for the rooms, in the order it first went into each
           rooms: >-
             {% set r = this.attributes.rooms | default([]) %}
             {% if trigger.id == 'start' %}{{ [] }}
@@ -190,7 +157,6 @@ template:
             {% elif trigger.id == 'start' %}{{ 0 }}
             {% elif trigger.id == 'seed' %}{{ trigger.event.data.area | default(0) }}
             {% else %}{{ this.attributes.area | default(0) }}{% endif %}
-          # started from here for a few rooms, or the whole home (here, or its own app)
           whole: >-
             {{ this.attributes.next_whole | default(true) if trigger.id == 'start' else this.attributes.whole | default(true) }}
           next_whole: >-
@@ -209,8 +175,7 @@ template:
                          'whole': this.attributes.whole | default(true)}])[-12:] }}
             {% elif trigger.id == 'seed' %}{{ trigger.event.data.runs | default(rs) }}
             {% else %}{{ rs }}{% endif %}
-          # how long a whole clean usually takes, in the robot's own cleaning minutes (washing the
-          # mop doesn't count), from the last few: what "about 20 minutes left" is measured against
+          # a whole clean's usual length, in cleaning minutes (washing the mop doesn't count)
           typical_minutes: >-
             {% set rs = trigger.event.data.runs | default([]) if trigger.id == 'seed' else this.attributes.runs | default([]) %}
             {% set ms = rs | selectattr('whole') | map(attribute='minutes') | select('gt', 15) | sort | list %}
@@ -251,7 +216,6 @@ script:
                 + label_entities('room_door') | select('match', 'binary_sensor[.]') | list) | unique | list }}
           shut: "{{ doors | select('is_state', 'off') | map('area_id') | reject('none') | unique | list }}"
           known: "{{ label_areas('vacuum_room') }}"
-          # a list from the dashboard's text helper or from an area picker
           asked: >-
             {% set r = rooms if rooms is defined and rooms else [] %}
             {{ (r.split(',') if r is string else r) | map('trim') | reject('eq', '') | unique | list }}
@@ -259,7 +223,6 @@ script:
           blocked: "{{ wanted | select('in', shut) | list }}"
           open_rooms: "{{ wanted | reject('in', shut) | list }}"
           whole: "{{ not asked and (blocked | count == 0 or known | count == 0) }}"
-          # suction off is mop only, water off is vacuum only
           fan: "{{ 'off' if w == 'Mop' else {'Quick': 'quiet', 'Standard': 'balanced', 'Deep': 'max'}[h] }}"
           water: "{{ 'off' if w == 'Vacuum' else {'Quick': 'low', 'Standard': 'medium', 'Deep': 'high'}[h] }}"
           route: "{{ {'Quick': 'fast', 'Standard': 'standard', 'Deep': 'deep_plus'}[h] }}"
@@ -272,7 +235,7 @@ script:
                 note: "(not the {{ blocked | map('area_name') | map('lower') | join(' or the ') }}, the door's shut)"
           - stop: "Nowhere to go"
             response_variable: result
-      # only what this robot has: another make may not have a water setting or a mop route
+          # only what this robot has: another make may lack a water setting or a mop route
       - if: "{{ fan in (state_attr('vacuum.robot_vacuum', 'fan_speed_list') or []) }}"
         then:
           - action: vacuum.set_fan_speed
@@ -300,7 +263,6 @@ script:
       - event: vacuum_asked
         event_data:
           whole: "{{ whole }}"
-      # nothing shut and no rooms picked, or no rooms known to pick from: a whole clean
       - if: "{{ whole }}"
         then:
           - action: vacuum.start
@@ -325,7 +287,6 @@ script:
       - stop: "Started"
         response_variable: result
 
-  # the page's Start: whatever's picked, then the picks go back to the usual run
   vacuum_go:
     alias: "Vacuum: start what's picked"
     description: "Start the «vacuum» the way the Appliances page has it set."
@@ -354,7 +315,6 @@ script:
         data:
           value: ""
 
-  # a room tapped on the page goes in the plan, or out of it if it was in; "all" is everywhere
   vacuum_plan_room:
     alias: "Vacuum: pick a room"
     icon: mdi:floor-plan
@@ -376,9 +336,8 @@ script:
         data:
           value: "{{ picked | join(',') }}"
 
-  # Done, from the page: a tank refilled or emptied early, new mop pads or a new dust bag, or one of
-  # the parts the robot counts itself (its own reset buttons, which Home Assistant leaves switched
-  # off until tools/setup_ha.py turns them on)
+  # Done, from the page: a tank refilled or emptied early, new mop pads or dust bag, or a part the
+  # robot counts itself (its reset buttons stay off until tools/setup_ha.py turns them on)
   vacuum_maintained:
     alias: "Vacuum: something looked after"
     icon: mdi:wrench-check
@@ -447,10 +406,8 @@ script:
         response_variable: result
 
 automation:
-  # Counting the tanks, the mop pads and the dust bag. A wash takes water from the clean tank and
-  # puts it in the dirty one. The dock saying empty or full is the measurement; taking the tank out
-  # and putting it back (the dock sees it) starts again. Topping one up early can't be seen, which
-  # is what the Done buttons on the page are for (script.vacuum_maintained)
+  # Counting the tanks, mop pads and dust bag. The dock saying empty or full is the measurement;
+  # topping one up early can't be seen, hence the Done buttons (script.vacuum_maintained)
   - id: vacuum_tanks
     alias: "Vacuum: counting the tanks"
     mode: queued
@@ -507,7 +464,6 @@ automation:
               - action: counter.increment
                 target:
                   entity_id: counter.vacuum_dust_bag
-          # a few washes in is a tank someone half filled, not its size
           - conditions: "{{ trigger.id in ['clean_empty', 'dirty_full'] }}"
             sequence:
               - variables:
@@ -572,8 +528,7 @@ intent_script:
       text: >-
         {{ 'Cancelled, the vacuum stays docked«, sir».' if action_response is not defined or action_response.waiting
            else "There wasn't one waiting«, sir»." }}
-  # The whole home, by voice, goes the door-aware way too. Single rooms ("clean the kitchen") are
-  # Home Assistant's own and go straight to that room
+  # The whole home goes the door-aware way too. Single rooms are Home Assistant's own
   VacuumCleanNow:
     description: "Vacuum every room the «vacuum» can get to."
     action:

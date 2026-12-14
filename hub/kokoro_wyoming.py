@@ -2,13 +2,10 @@
 """Kokoro text-to-speech as a Wyoming server, so Home Assistant can use it like Piper.
 
 Kokoro (82M parameters, kokoro-onnx with the int8 model) sounds far more natural than Piper and
-still runs on the Hub's CPU, at about twice real time. Nobody ships it for Home Assistant yet, so
-this is the whole bridge: Home Assistant connects over Wyoming, asks what voices there are, and
-sends text; this answers with 24 kHz 16-bit mono audio.
-
-It speaks sentence by sentence. With streaming on (Home Assistant sends the reply as it's being
-written), each sentence goes to Kokoro the moment it's complete and its audio goes straight back,
-so the first words play while the rest are still being made. That hides most of the 2x.
+still runs on the Hub's CPU, at about twice real time. Home Assistant connects over Wyoming, asks
+what voices there are and sends text; this answers with 24 kHz 16-bit mono audio. It speaks
+sentence by sentence: with streaming on, each sentence goes to Kokoro the moment it's complete and
+its audio straight back, so the first words play while the rest are made.
 
   --uri         where to listen (default tcp://0.0.0.0:10210; fenced to the VM by host/74-kokoro.sh)
   --voice       default voice (bm_daniel)
@@ -64,9 +61,8 @@ class Speaker:
             audio, _ = await asyncio.get_running_loop().run_in_executor(
                 None, partial(self.kokoro.create, text, voice=voice, speed=self.speed, lang=lang))
         pcm = (np.clip(audio, -1, 1) * 32767).astype("<i2").tobytes()
-        # Home Assistant keeps whole messages, but "Good morning, sir." followed by today's news is a
-        # new message every day. The short sentences are kept here, so one like that starts at once
-        # instead of after 0.7 s of being made again. 64 of them is under 20 MB
+        # Home Assistant keeps whole messages, but "Good morning, sir." plus today's news is new
+        # every day. Short sentences are kept here so one like that starts at once. 64 are under 20 MB
         if len(text) <= 80:
             self.said[text, voice] = pcm
             if len(self.said) > 64:
@@ -87,10 +83,9 @@ class Handler(AsyncEventHandler):
         text = text.strip()
         if not text:
             return
-        # Nothing has played yet, so the wait is all down to this first piece: speak up to its first
-        # comma on its own, and the rest of the sentence gets made while that plays. Only for a real
-        # clause, four words or more, and never in a list ("Genius, billionaire, playboy,
-        # philanthropist" came out in two halves with a gap in the middle)
+        # Nothing has played yet, so the wait is all this first piece: speak up to its first comma
+        # on its own while the rest is made. Only for a real clause (four words or more), never in a
+        # list ("Genius, billionaire, playboy, philanthropist" came out in two halves with a gap)
         cut = text.find(", ", 15)
         if (not self.started and len(text) > 60 and cut != -1 and len(text) - cut > 25
                 and len(text[:cut].split()) >= 4 and text.count(", ") < 3):

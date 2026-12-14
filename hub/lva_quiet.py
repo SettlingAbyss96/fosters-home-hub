@@ -1,13 +1,10 @@
 """Lets the big wake word model rest while the room is silent.
 
-openWakeWord runs three models every 80 ms, all day, and most of the day it's listening to nothing.
-So while the mic is under QUIET dBFS the audio is kept instead of listened to, and the moment
-something is louder the model gets what it missed first. It only ever looks at the last 2.1 seconds,
-so with HELD of them kept back it hears exactly what it would have heard, and "Hey Jarvis" scores
-the same (docs/voice.md has the test).
-
-A quiet flat is around -80 dBFS on this mic and the faintest "Hey Jarvis" the model still gets is
-about -65. LVA_QUIET moves the line, and LVA_QUIET=-201 is the same as not having this.
+openWakeWord runs three models every 80 ms all day, mostly on nothing. While the mic is under QUIET
+dBFS the audio is kept instead, and when something louder comes the model gets what it missed
+first. It only looks at the last 2.1 s, so with HELD kept back it hears exactly what it would have
+and "Hey Jarvis" scores the same (docs/voice.md). A quiet flat is around -80 dBFS on this mic, the
+faintest "Hey Jarvis" it still gets about -65. LVA_QUIET moves the line, -201 is the same as off.
 
 host/70-voice.sh installs it as linux_voice_assistant/quiet.py, and lva-quiet.patch calls it.
 """

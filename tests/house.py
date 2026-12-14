@@ -7,10 +7,9 @@ every other service recorded instead of called, and a clock that only moves when
     assert house.said("Good morning")
 
 Lights are fakes that behave like the real ones: a command changes the state with the command's
-context (like a Matter light answering inside a second), a person changing one doesn't carry any
-(house.by_hand), house.dead marks a light that errors on every command, house.cant_fade one whose
-firmware ignores a fade (a faded brightness leaves it where it was, like the Govee floor lamp), and
-house.lands_short one that lands a point under each new level it's asked for (the same lamp again).
+context, a person changing one carries none (house.by_hand), house.dead errors on every command,
+house.cant_fade ignores a fade (like the Govee floor lamp), house.lands_short lands a point under
+each new level (the same lamp again).
 """
 
 from __future__ import annotations
@@ -58,8 +57,8 @@ DOMAINS = ["input_boolean", "input_datetime", "input_number", "input_select", "i
            "template", "house_control", "script", "automation", "intent_script"]
 
 # The bench's made-up home: a colour floor lamp and a strip in the living room, a kitchen ceiling
-# whose bulbs can't dim, a bathroom light on the fan's switch, a bedroom with a dimmable overhead (the
-# sunrise) and a plug lamp by the bed, and two printers' lights in the hall.
+# whose bulbs can't dim, a bathroom light on the fan's switch, a bedroom with a dimmable overhead
+# and a plug lamp by the bed, and two printers' lights in the hall.
 # light, area, layer, dims, colour, jobs (the other light_ labels, packages/lights.yaml)
 LIGHTS = [
     ("light.living_room_lamp", "living_room", "ambient", True, True, []),
@@ -77,10 +76,9 @@ LABELS = ["light_ambient", "light_task", "light_accent", "light_sunrise", "light
           "light_no_fade", "light_stand_in", "light_keep", "room_door", "vacuum_room"]
 HOME_WIFI = "HomeNet"
 
-# The bench household's own routine, set after the deploy's neutral starting values: an early
-# start (settled at work by 7:00, 40 minutes away, 45 minutes of morning, 10 early), so a workday's
-# wake time is 5:25 and the tests can name the minutes. Made up, and fixed here so a change to the
-# starting values in tools/setup_ha.py doesn't move every test
+# The bench household's routine, set after the deploy's neutral starting values: at work by 7:00,
+# 40 minutes away, 45 minutes of morning, 10 early, so a workday's wake time is 5:25. Fixed here so
+# a change to the starting values in tools/setup_ha.py doesn't move every test
 ROUTINE = [
     ("input_datetime.work_arrival", "input_datetime/set_datetime", {"time": "07:00:00"}),
     ("input_number.commute_minutes", "input_number/set_value", {"value": 40}),
@@ -132,8 +130,7 @@ class BenchLight(LightEntity):
             self._attr_supported_color_modes = {ColorMode.ONOFF}
             self._attr_color_mode = ColorMode.ONOFF
         self._dims = dims or colour
-        # a Matter light that dims says it can fade too. Without it Home Assistant drops the
-        # transition before the light hears it, and every fade the tests checked was a 0
+        # a Matter light that dims says it can fade too, or Home Assistant drops the transition
         if self._dims:
             self._attr_supported_features = LightEntityFeature.TRANSITION
         self._attr_is_on = False
@@ -189,8 +186,7 @@ async def _unloads(hass, entry):
 
 class BenchTV:
     """The far end of the ADB connection: wakes, goes to ambient or off, and opens apps, some trips
-    after it was asked to. It reads the commands the house sends rather than running them. With
-    says it's one fixed answer to everything instead"""
+    after it was asked to. It reads the commands the house sends rather than running them"""
 
     def __init__(self, hass, wake: str = "", front: str = "com.amazon.tv.launcher", slow: int = 0, says: str | None = None) -> None:
         self.wake, self.front, self.slow, self.says = wake, front, slow, says
@@ -212,7 +208,6 @@ class BenchTV:
         if self.says is not None:
             return self.says
         said = []
-        # the house's own condition, word for word: press only if it's (or isn't) like this now
         test = re.search(r"if (! )?is '?([A-Za-z|]+)'?; then input keyevent (\w+)", command)
         if test and bool(re.fullmatch(test[2], self.wake)) != bool(test[1]):
             self.keys.append(test[3])
@@ -237,8 +232,8 @@ class BenchTV:
         return "\n".join(said)
 
 
-# The packages don't change while the tests run, so each worker reads them once. Every house gets its
-# own copy (pickled: Home Assistant writes into the config it's given)
+# The packages don't change while the tests run, so each worker reads them once. Every house gets
+# its own pickled copy (Home Assistant writes into the config it's given)
 @functools.cache
 def _packages() -> bytes:
     return pickle.dumps({p.stem: {k: _plain(v) for k, v in load_yaml_dict(p).items() if k in DOMAINS}
@@ -270,8 +265,8 @@ def _actions() -> set[tuple[str, str]]:
 
 @functools.cache
 def defaults_from_deploy_script() -> list[tuple[str, str, dict]]:
-    """The starting values tools/setup_ha.py gives the helpers, read out of it so there's one list
-    (not imported: setup_ha.py reads house.toml the moment it loads)"""
+    """The starting values tools/setup_ha.py gives the helpers, read out of it (not imported:
+    setup_ha.py reads house.toml the moment it loads)"""
     text = (REPO / "tools" / "setup_ha.py").read_text(encoding="utf-8")
     block = text[text.index("DEFAULTS = ["):]
     block = block[: block.index("\n]") + 2]
@@ -292,9 +287,8 @@ class House:
         self.cant_fade: set[str] = set()
         self.lands_short: set[str] = set()
         self.late: dict[str, asyncio.Event] = {}
-        # what a faked service answers, by "domain.service": the cloud agent's words, say. A list is
-        # one answer per call, a function works the answer out (or takes its time), an exception
-        # is raised
+        # what a faked service answers, by "domain.service": a list is one answer per call, a
+        # function works the answer out (or takes its time), an exception is raised
         self.replies: dict = {}
         # what's running in a thread (a file being read), so settle knows to wait for it
         self.jobs: list = []
@@ -313,16 +307,14 @@ class House:
         house = cls(hass, freezer)
         await hass.config.async_set_time_zone(TZ)
         start = dt_util.as_utc(datetime.fromisoformat(at).replace(tzinfo=dt_util.get_time_zone(TZ)))
-        # the furniture goes in a day early: in a real house the vacuum docked and the lights went
-        # off hours ago, not the instant the test began
+        # the furniture goes in a day early: in a real house the vacuum docked and the lights went off hours ago
         freezer.move_to(start - timedelta(days=1))
 
         house._lists()
         templates = pathlib.Path(hass.config.config_dir) / "custom_templates"
         templates.mkdir(parents=True, exist_ok=True)
-        # the workers share this folder, so each file is swapped in whole: written next to it and
-        # renamed over it. Written in place, another worker could read it half written, and its
-        # house_control came up without param() about one run in two
+        # the workers share this folder, so each file is written next to it and renamed over: written
+        # in place, another worker could read it half written (house_control came up without param())
         for f in (CONFIG / "custom_templates").glob("*.jinja"):
             text = f.read_text(encoding="utf-8")
             dest = templates / f.name
@@ -343,21 +335,19 @@ class House:
         BenchTV(hass, "Asleep")
         for domain in DOMAINS:
             if domain == "automation":
-                # in a real house no automation runs before everything's loaded. Without this one could
-                # beat a template entity it reads, about one run in twenty
+                # in a real house no automation runs before everything's loaded; otherwise one
+                # could beat a template entity it reads, about one run in twenty
                 await hass.async_block_till_done()
             assert await async_setup_component(hass, domain, config), f"{domain} didn't set up"
         await hass.async_block_till_done()
-        # A state set here before the packages load takes the name, and the package's own entity
-        # comes up as name_2 with nothing reading it. sensor.tv_status was a stand-in like that, so
-        # the TV tests were checking the stand-in. The bench's own lights replace the package's on
-        # purpose (the Klipper case light's template)
+        # A state set before the packages load takes the name and the package's own entity comes up
+        # as name_2 with nothing reading it (sensor.tv_status was a stand-in like that). The
+        # bench's own lights replace the package's on purpose (the Klipper case light's template)
         doubled = [e.entity_id for e in er.async_get(hass).entities.values()
                    if e.entity_id.endswith("_2") and e.entity_id[:-2] not in house.lights]
         assert not doubled, f"set before the packages loaded, so the packages' own are {doubled}"
         # A template entity's id comes from its name unless default_entity_id pins it, so one whose
-        # name doesn't spell its id comes up somewhere nothing reads. "Phone on the home Wi-Fi" was
-        # binary_sensor.phone_on_the_home_wi_fi while everything read binary_sensor.phone_on_home_wifi
+        # name doesn't spell its id comes up where nothing reads it
         named = _named()
         astray = [f"{e.entity_id} (the packages read {e.domain}.{e.unique_id})"
                   for e in er.async_get(hass).entities.values()
@@ -367,9 +357,8 @@ class House:
         assert not astray, f"package entities under ids nothing reads: {astray}"
         hass.bus.async_fire("tv_changed", {})
 
-        # a lived-in house: every date-and-time helper starts long ago, the way a real one has been
-        # set some day before today (a brand new one says midnight today, which reads as "already
-        # happened today")
+        # a lived-in house: every date-and-time helper starts long ago (a new one says midnight
+        # today, which reads as "already happened today")
         for st in hass.states.async_all("input_datetime"):
             if st.attributes.get("has_date") and st.attributes.get("has_time"):
                 await hass.services.async_call("input_datetime", "set_datetime",
@@ -500,10 +489,9 @@ class House:
 
     # -- time -------------------------------------------------------------------------------------
     async def settle(self) -> None:
-        """Let everything that can run, run. Not hass.async_block_till_done: that waits for every
-        script to finish, and the wake-up sits in a one-minute delay that only the next tick of the
-        frozen clock lets go of, so it would wait forever. This stops the moment nothing is queued:
-        the loop is only waiting on timers, and no file is still being read in a thread"""
+        """Let everything that can run, run. Not hass.async_block_till_done, which waits for every
+        script and would wait forever on the wake-up's one-minute delay. This stops when nothing
+        is queued, the loop is only waiting on timers and no file is being read in a thread"""
         loop = self.hass.loop
         for _ in range(10000):
             await asyncio.sleep(0)
@@ -524,8 +512,8 @@ class House:
             total -= d
 
     def _fire_timers(self) -> None:
-        """Run every timer that's due by now. The test package's async_fire_time_changed does the
-        same and builds two mocks per timer to do it, which came to more than the timers did"""
+        """Run every timer that's due by now (the test package's async_fire_time_changed builds
+        two mocks per timer, more work than the timers)"""
         loop = self.hass.loop
         # the half second is Home Assistant's own: it spreads its timers over the first 500 ms
         at = dt_util.utcnow() + timedelta(microseconds=event_helper.RANDOM_MICROSECOND_MAX)
