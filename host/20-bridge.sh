@@ -15,7 +15,7 @@ apt-get install -y -qq bridge-utils
 # bridge_hw pins the bridge to the Ethernet MAC: otherwise it takes the lowest port MAC, libvirt's
 # 52:54:00:... taps are lower, and the host's MAC (and lease) would change each time the VM starts.
 cat >/etc/network/interfaces.d/br0 <<EOF
-# Written by fosters-home-hub/host/20-bridge.sh
+# Written by fosters-house-os/host/20-bridge.sh
 auto br0
 iface br0 inet dhcp
     bridge_ports $eth

@@ -17,7 +17,7 @@ diff -ru a/pymicro_wakeword/wakeword.py b/pymicro_wakeword/wakeword.py
          lib.TfLiteInterpreterInvoke.argtypes = [c_void_p]
          lib.TfLiteInterpreterInvoke.restype = TfLiteStatus
  
-+        # fosters-home-hub patch: one thread. Left to itself TensorFlow Lite starts four for a
++        # fosters-house-os patch: one thread. Left to itself TensorFlow Lite starts four for a
 +        # model that takes a few milliseconds, and they mostly wait for each other
 +        lib.TfLiteInterpreterOptionsCreate.argtypes = []
 +        lib.TfLiteInterpreterOptionsCreate.restype = c_void_p
@@ -66,7 +66,7 @@ diff -ru a/pyopen_wakeword/wakeword.py b/pyopen_wakeword/wakeword.py
          lib.TfLiteInterpreterInvoke.argtypes = [c_void_p]
          lib.TfLiteInterpreterInvoke.restype = TfLiteStatus
  
-+        # fosters-home-hub patch: one thread. Left to itself TensorFlow Lite starts four for a
++        # fosters-house-os patch: one thread. Left to itself TensorFlow Lite starts four for a
 +        # model that takes a few milliseconds, and they mostly wait for each other
 +        lib.TfLiteInterpreterOptionsCreate.argtypes = []
 +        lib.TfLiteInterpreterOptionsCreate.restype = c_void_p

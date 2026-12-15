@@ -859,7 +859,7 @@ def copy_config(copy):
       [ $COPY = 1 ] && { keep .ha-hub-files; keep configuration.yaml; cp /tmp/ha-hub-files /config/.ha-hub-files; }
       grep -q "^homeassistant:" /config/configuration.yaml || {
         echo "changed configuration.yaml (packages)"
-        [ $COPY = 1 ] && printf "\\n# Packages: one file per feature, from the fosters-home-hub repo\\nhomeassistant:\\n  packages: !include_dir_named packages\\n" >>/config/configuration.yaml
+        [ $COPY = 1 ] && printf "\\n# Packages: one file per feature, from the fosters-house-os repo\\nhomeassistant:\\n  packages: !include_dir_named packages\\n" >>/config/configuration.yaml
         changed=1; }
       # the journal writes there (packages/journal.yaml)
       [ $COPY = 1 ] && mkdir -p /config/journal

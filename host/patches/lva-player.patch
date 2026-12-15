@@ -5,7 +5,7 @@
              # Only process "eof" (reason=0) events as actual track completion.
              # Other reasons are from track changes, stops, or errors.
 -            if not is_eof:
-+            # fosters-home-hub patch: an error (4) is the end of the track too. A TTS stream
++            # fosters-house-os patch: an error (4) is the end of the track too. A TTS stream
 +            # that broke off used to leave the satellite stuck in "responding" for good
 +            if reason == 4:
 +                self._log.warning("_on_end_file: playback ended with an error, treating it as finished")

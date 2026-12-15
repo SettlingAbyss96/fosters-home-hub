@@ -21,7 +21,7 @@
                          assert oww_features is not None
                          oww_inputs.clear()
 -                        oww_inputs.extend(oww_features.process_streaming(audio_chunk))
-+                        # fosters-home-hub patch: nothing while the room is silent, and everything
++                        # fosters-house-os patch: nothing while the room is silent, and everything
 +                        # held back the moment it is not (quiet.py)
 +                        for held in quiet.take(audio_chunk):
 +                            oww_inputs.extend(oww_features.process_streaming(held))

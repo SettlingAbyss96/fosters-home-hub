@@ -5,7 +5,7 @@
  
                      if stopped and (state.stop_word.id in state.active_wake_words) and not state.muted:
 -                        _LOGGER.debug("Stop word detected")
-+                        # fosters-home-hub patch: in the journal, since it cuts off whatever's playing
++                        # fosters-house-os patch: in the journal, since it cuts off whatever's playing
 +                        _LOGGER.info("Stop word heard, stopping what's playing")
                          state.satellite.stop()
 +                    elif stopped and getattr(state.satellite, "_tts_playing", False) and not state.muted:
@@ -30,7 +30,7 @@
              urls.append(msg.media_id)
  
 -            self.state.active_wake_words.add(self.state.stop_word.id)
-+            # fosters-home-hub patch: no stop word while an announcement plays. The stop model
++            # fosters-house-os patch: no stop word while an announcement plays. The stop model
 +            # fires on everyday speech ("Spotify", "Help", "Where am I?", in about one request in
 +            # seventeen) and scores those the same as a real "stop", so anyone talking near the Hub
 +            # cut the welcome home off after its first sentence, and the house counted it as heard.
@@ -45,7 +45,7 @@
              _LOGGER.debug("Ignoring wake word - pipeline already active")
              return
  
-+        # fosters-home-hub patch: "Hey Jarvis" over an announcement ends it properly. The wake sound
++        # fosters-house-os patch: "Hey Jarvis" over an announcement ends it properly. The wake sound
 +        # used to swap it out without a word to Home Assistant, which then sat waiting five minutes
 +        # for it to finish, and so did whatever was meant to come after it
 +        if self._tts_playing:

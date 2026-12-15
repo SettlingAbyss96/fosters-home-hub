@@ -3,7 +3,7 @@
   "name": "House control",
   "after_dependencies": ["template", "input_text"],
   "codeowners": [],
-  "documentation": "https://github.com/SettlingAbyss96/fosters-home-hub/blob/main/docs/control.md",
+  "documentation": "https://github.com/SettlingAbyss96/fosters-house-os/blob/main/docs/control.md",
   "iot_class": "calculated",
   "requirements": [],
   "version": "1.0.0"

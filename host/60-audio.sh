@@ -24,7 +24,7 @@ usb=${HUB_AUDIO:-$(ls /dev/snd/by-id 2>/dev/null | grep -m1 -o '^usb-Generic_USB
 usb=${usb:-usb-Generic_USB_Audio_201405280001-00}
 install -d /etc/pipewire/pipewire.conf.d
 cat >/etc/pipewire/pipewire.conf.d/50-hub-echo-cancel.conf <<EOF
-# Written by fosters-home-hub/host/60-audio.sh
+# Written by fosters-house-os/host/60-audio.sh
 # After any sound the canceller's filters fade toward zero without reaching it, and the processor
 # is many times slower on numbers that small (denormals): a third of a core busy with silence.
 # This rounds them to zero, far below anything audible

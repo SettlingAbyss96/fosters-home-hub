@@ -14,7 +14,7 @@
  
  
 +
-+# Phrases that end a conversation, as Whisper writes them (fosters-home-hub patch)
++# Phrases that end a conversation, as Whisper writes them (fosters-house-os patch)
 +_CLOSING = re.compile(
 +    r"^(no,? )?(thanks|thank you|that'?s (all|it|everything)|that('ll| will) be (all|it)|nothing( else)?|"
 +    r"i'?m good|i'?m all set|all good|we'?re (good|done)|never ?mind|perfect|great|awesome|cheers|got it|"
@@ -44,7 +44,7 @@
          self._tts_url: Optional[str] = None
          self._tts_played = False
          self._continue_conversation = False
-+        # Follow-up window (fosters-home-hub patch): after every spoken answer the mic stays open
++        # Follow-up window (fosters-house-os patch): after every spoken answer the mic stays open
 +        # for a few seconds, so the conversation carries on without the wake word. Closes quietly
 +        # if nobody speaks. Announcements don't open it.
 +        self._spoke = False

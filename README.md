@@ -1,6 +1,6 @@
 <div align="center">
 
-# Foster's Home Hub
+# Foster's House OS
 
 A retired Teams Rooms console on the counter, running a whole house: touchscreen, ears, voice, and a
 control system behind them. Set up the way I set up mine, for anyone with the same box.

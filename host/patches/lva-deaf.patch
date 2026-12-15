@@ -5,7 +5,7 @@
      except Exception:  # pylint: disable=broad-except
          _LOGGER.exception("Unexpected error processing audio")
 -        sys.exit(1)
-+        # fosters-home-hub patch: sys.exit here only ends this thread, and leaves a satellite that
++        # fosters-house-os patch: sys.exit here only ends this thread, and leaves a satellite that
 +        # looks fine and hears nothing. Gone for real, systemd starts it again
 +        import os
 +

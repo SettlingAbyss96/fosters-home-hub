@@ -42,15 +42,15 @@ On your computer, the repo and next to it a folder for your house, which can be 
 its own (`git init` in it) if you'd like its history:
 
 ```bash
-git clone https://github.com/SettlingAbyss96/fosters-home-hub.git
+git clone https://github.com/SettlingAbyss96/fosters-house-os.git
 ```
 
 ```bash
-mkdir my-house && cp fosters-home-hub/house.example.toml my-house/house.toml
+mkdir my-house && cp fosters-house-os/house.example.toml my-house/house.toml
 ```
 
 ```bash
-cd fosters-home-hub && python tools/house.py use ../my-house && python tools/privacy_check.py --install
+cd fosters-house-os && python tools/house.py use ../my-house && python tools/privacy_check.py --install
 ```
 
 The first tells the clone where your house is (it remembers in its own `.git/config`), and the
