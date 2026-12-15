@@ -94,8 +94,12 @@ class EndOfTurn:
         self._turn_id = 0
         self.reset()
 
-    def reset(self):
+    def reset(self, deaf=0.0):
+        """A new turn. The first `deaf` seconds are the end of "Hey Jarvis" (the satellite sends the
+        moments before the wake word fired), so they can't count as me talking. Before this, "Hey
+        Jarvis" and a breath before the question ended the turn on the wake word's own tail"""
         with self._lock:
+            self._deaf = int(deaf * RATE)
             self._state = np.zeros((2, 1, 128), dtype=np.float32)
             self._context = np.zeros((1, 64), dtype=np.float32)
             self._audio = np.zeros(0, dtype=np.float32)
@@ -125,7 +129,11 @@ class EndOfTurn:
             n = len(buf) // VAD_CHUNK * VAD_CHUNK
             self._rest = buf[n:]
             for i in range(0, n, VAD_CHUNK):
-                if self._speech(buf[i:i + VAD_CHUNK]):
+                speech = self._speech(buf[i:i + VAD_CHUNK])
+                if self._deaf > 0:
+                    self._deaf -= VAD_CHUNK
+                    continue
+                if speech:
                     self._run += 1
                     if self._run >= MIN_RUN:
                         self._heard, self._pause, self._next = True, 0.0, 0

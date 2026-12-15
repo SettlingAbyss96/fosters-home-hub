@@ -134,7 +134,10 @@ turns the whole thing off.
 The second one is what `host/patches/lva-preroll.patch` is for. It keeps the last 0.256 s of mic in a
 ring buffer, holds the audio until Home Assistant reports the speech-to-text stage started
 (`STT_START`, with a 2 s fallback), then sends the lot in one go. That sometimes catches the tail of
-"Jarvis" too, so Parakeet's server strips a leading "Jarvis" or "vis" off the transcript.
+"Jarvis" too, so Parakeet's server strips a leading "Jarvis" or "vis" off the transcript. Smart Turn
+doesn't get to count that tail as me talking, though. It used to, and a breath between "Hey Jarvis"
+and the question ended the turn on the wake word itself, Parakeet heard "Yeah.", and Jarvis stayed
+politely quiet.
 
 ## Speech to text
 

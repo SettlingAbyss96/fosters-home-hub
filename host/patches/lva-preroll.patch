@@ -35,7 +35,7 @@
              self._is_streaming_audio = False
              if not self._tts_played:
                  self._pipeline_active = False
-@@ -955,10 +969,35 @@
+@@ -955,10 +969,37 @@
      def handle_audio(self, audio_chunk: bytes, audio_chunk_2: Optional[bytes] = None) -> None:
 +        if not hasattr(self, "_stt_ready"):
 +            return  # the mic is already running while __init__ is still loading Smart Turn
@@ -51,13 +51,15 @@
 +                    self._preroll.pop(0)
 +            return
 +        if not self._eot_streaming:  # a new turn
-+            if self._end_of_turn is not None:
-+                self._end_of_turn.reset()
              self._eot_streaming = True
 +            # a follow-up window opens right after Jarvis spoke, nothing before it is mine
 +            self._held = [] if self._followup_run else list(self._preroll)
 +            self._held_since = time.monotonic()
 +            self._preroll = []
++            if self._end_of_turn is not None:
++                # the held audio and a moment after it are the end of the wake word, not my question
++                tail = sum(len(c) for c, _ in self._held) / 32000
++                self._end_of_turn.reset(deaf=tail + 0.25 if tail else 0.0)
 +        if self._held is not None:
 +            self._held.append((audio_chunk, audio_chunk_2))
 +            if not self._stt_ready and time.monotonic() - self._held_since < 2.0:
